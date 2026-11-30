@@ -1,11 +1,15 @@
 package applications
 
 import (
+	"context"
 	"testing"
 
 	agentcontract "panel/internal/agent/contract"
+	"panel/internal/agent/executionevents"
 	appruntime "panel/internal/modules/applications/runtime"
 	controlplane "panel/internal/orchestrator"
+	"panel/internal/platform/events"
+	"panel/internal/platform/logging"
 )
 
 // 入口代理镜像版本线守卫：期望 minor 从受管标签解析，实际 minor 从 Agent
@@ -49,5 +53,66 @@ func TestProxyImageMinorParsers(t *testing.T) {
 	}
 	if got := proxyImageMinorFromVersionOutput("unexpected"); got != "" {
 		t.Fatalf("unexpected version parsed = %q", got)
+	}
+}
+
+func TestResolveExecutionAppliesFacilityProxyImageVersionGuard(t *testing.T) {
+	ctx := context.Background()
+	svc, base, _, closeStore := newTestService(t)
+	defer closeStore()
+	logging.SetContextStore(events.NewStore(svc.db))
+	defer logging.SetContextStore(nil)
+
+	spool, err := executionevents.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spool.Close()
+
+	req := controlplane.ReconcileRequestRPC{
+		OperationID:         "op-proxy-guard",
+		RunID:               "op-proxy-guard",
+		JobID:               "job-proxy-guard",
+		ExecutionID:         "exec-proxy-guard",
+		ApplicationID:       FacilityProxyApplicationID,
+		InstanceID:          FacilityProxyApplicationID + "-srv-a",
+		ServerID:            "srv-a",
+		Action:              controlplane.ActionApply,
+		DesiredGeneration:   2,
+		DesiredSpecHash:     "proxy-hash",
+		RenderedRuntimeSpec: []byte(`{"image":"nginx:1.27-alpine"}`),
+	}
+	client := &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.db, serverID: req.ServerID}
+	svc.runtimeClient = client
+
+	session, _, err := spool.Begin(ctx, agentcontract.RuntimeReconcileRequest{
+		OperationID:       req.OperationID,
+		RunID:             req.RunID,
+		JobID:             req.JobID,
+		ExecutionID:       req.ExecutionID,
+		ApplicationID:     req.ApplicationID,
+		InstanceID:        req.InstanceID,
+		ServerID:          req.ServerID,
+		Action:            req.Action,
+		DesiredGeneration: req.DesiredGeneration,
+		DesiredSpecHash:   req.DesiredSpecHash,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Finish(ctx, agentcontract.RuntimeReconcileResponse{
+		ObservedState: "running",
+		ImageVersion:  "nginx version: nginx/1.29.0",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	reconciler := &serviceRuntimeReconciler{service: svc}
+	out, finished, err := reconciler.ResolveExecution(ctx, req)
+	if err != nil || !finished {
+		t.Fatalf("ResolveExecution finished=%v err=%v", finished, err)
+	}
+	if out.ErrorCode != "image_version_line_invalid" || out.ErrorClass != "image_preflight" || out.Retryable {
+		t.Fatalf("expected facility proxy version guard rejection, got %#v", out)
 	}
 }

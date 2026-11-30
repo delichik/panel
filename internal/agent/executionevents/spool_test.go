@@ -3,6 +3,7 @@ package executionevents
 import (
 	"context"
 	"errors"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -159,5 +160,54 @@ func TestCancelledExecutionRemainsFencedAfterDurableResult(t *testing.T) {
 	}
 	if _, _, err = s.Begin(ctx, request("new")); err == nil {
 		t.Fatal("unknown effect lost its conflict fence")
+	}
+}
+
+type timeoutNetErr struct{}
+
+func (timeoutNetErr) Error() string   { return "registry dial timeout" }
+func (timeoutNetErr) Timeout() bool   { return true }
+func (timeoutNetErr) Temporary() bool { return true }
+
+var _ net.Error = timeoutNetErr{}
+
+func TestPreMutationNetworkOrTimeoutFailureFinishesWithoutLockingInstance(t *testing.T) {
+	cases := []struct {
+		name   string
+		runErr error
+	}{
+		{name: "deadline_exceeded", runErr: context.DeadlineExceeded},
+		{name: "net_error", runErr: timeoutNetErr{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := openTest(t, t.TempDir())
+			req := request("pull-fail-" + tc.name)
+			run, _, err := s.Begin(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := contract.RuntimeReconcileResponse{
+				ErrorCode:    "image_pull_failed",
+				ErrorClass:   "registry_unavailable",
+				ErrorMessage: tc.runErr.Error(),
+				Retryable:    true,
+			}
+			if err = run.Finish(ctx, resp, tc.runErr); err != nil {
+				t.Fatal(err)
+			}
+			result, err := s.Result(ctx, req.ExecutionID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.State != "finished" || result.EndSeq == 0 || result.Result == nil || result.Result.ErrorCode != "image_pull_failed" {
+				t.Fatalf("expected deterministic finished pull failure, got %+v", result)
+			}
+			nextRun, _, err := s.Begin(ctx, request("retry-"+tc.name))
+			if err != nil || nextRun == nil {
+				t.Fatalf("expected instance to accept retry after pre-mutation pull failure, got run=%v err=%v", nextRun, err)
+			}
+		})
 	}
 }

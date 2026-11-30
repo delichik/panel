@@ -682,7 +682,7 @@ func (c *Controller) acceptResponse(ctx context.Context, job Job, response Recon
 func (c *Controller) resolveUncertain(ctx context.Context, job Job) error {
 	resolver, ok := c.runtime.(ExecutionResultResolver)
 	if ok {
-		rpc := ReconcileRequestRPC{OperationID: job.IntentID, RunID: job.IntentID, JobID: job.ID, ExecutionID: job.ExecutionID, ApplicationID: job.ApplicationID, InstanceID: job.InstanceID, ServerID: job.ServerID, Action: job.Action, DesiredGeneration: job.DesiredGeneration, DesiredSpecHash: job.DesiredSpecHash, DesiredRevisionID: job.DesiredRevisionID}
+		rpc := ReconcileRequestRPC{OperationID: job.IntentID, RunID: job.IntentID, JobID: job.ID, ExecutionID: job.ExecutionID, ApplicationID: job.ApplicationID, InstanceID: job.InstanceID, ServerID: job.ServerID, Action: job.Action, DesiredGeneration: job.DesiredGeneration, DesiredSpecHash: job.DesiredSpecHash, DesiredRevisionID: job.DesiredRevisionID, RenderedRuntimeSpec: job.DesiredSpecJSON}
 		response, finished, err := resolver.ResolveExecution(ctx, rpc)
 		if finished {
 			return c.acceptResponse(ctx, job, response)

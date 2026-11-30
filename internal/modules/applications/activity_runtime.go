@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	agentcontract "panel/internal/agent/contract"
+	appruntime "panel/internal/modules/applications/runtime"
 	controlplane "panel/internal/orchestrator"
 	"panel/internal/platform/activitylog"
 	"panel/internal/platform/events"
@@ -410,7 +411,26 @@ func (r *serviceRuntimeReconciler) ResolveExecution(ctx context.Context, req con
 		// finalizers and reconcile-failure accounting cannot be skipped.
 		return controlplane.ReconcileResponse{}, false, err
 	}
-	return reconcileResponseFromAgent(*result.Result), true, nil
+	out := reconcileResponseFromAgent(*result.Result)
+	if req.ApplicationID == FacilityProxyApplicationID && req.Action == controlplane.ActionApply {
+		var spec appruntime.Spec
+		rawSpec := req.RenderedRuntimeSpec
+		if len(rawSpec) == 0 || strings.TrimSpace(string(rawSpec)) == "{}" {
+			if req.DesiredRevisionID != "" {
+				if rev, revErr := controlplane.NewStore(r.service.db).GetRevisionByID(ctx, req.DesiredRevisionID); revErr == nil {
+					rawSpec = rev.RenderedRuntimeSpec
+				}
+			}
+		}
+		if len(rawSpec) > 0 {
+			_ = json.Unmarshal(rawSpec, &spec)
+		}
+		out = applyFacilityProxyImageVersionGuard(out, agentcontract.RuntimeReconcileRequest{
+			Spec:                spec,
+			ImageVersionCommand: []string{"nginx", "-v"},
+		}, *result.Result)
+	}
+	return out, true, nil
 }
 func (r *serviceRuntimeReconciler) callTracked(ctx context.Context, endpoint string, req controlplane.ReconcileRequestRPC, client AgentRuntimeReconcileClient, input agentcontract.RuntimeReconcileRequest) (controlplane.ReconcileResponse, error) {
 	runCtx, cancel := context.WithCancel(ctx)

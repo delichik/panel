@@ -958,7 +958,6 @@ func (s *Service) CollectApplicationReconcileTasks(ctx context.Context, _ string
 		result, err := s.apps.PlanApplicationDeployment(ctx, applications.DeploymentPlanRequest{
 			ApplicationID: app.ID,
 			Purge:         true,
-			Force:         true,
 			TriggerType:   triggerType,
 			Reason:        "deletion_requested",
 		})

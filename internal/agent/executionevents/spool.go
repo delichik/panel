@@ -231,6 +231,15 @@ func (s *Session) appendTx(ctx context.Context, tx *sql.Tx, event contract.Execu
 	return err
 }
 
+func isPreMutationReconcileFailure(code string) bool {
+	switch strings.TrimSpace(code) {
+	case "image_pull_failed", "image_preflight_failed", "inspect_failed", "docker_unavailable":
+		return true
+	default:
+		return false
+	}
+}
+
 // Finish saves the exact result and the final sequence in one durable commit.
 // Even after ACK the result remains available for Panel uncertainty recovery.
 func (s *Session) Finish(ctx context.Context, result contract.RuntimeReconcileResponse, runErr error) error {
@@ -257,7 +266,7 @@ func (s *Session) Finish(ctx context.Context, result contract.RuntimeReconcileRe
 	}
 	var networkError net.Error
 	var persistenceError *contract.EventPersistenceError
-	if errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded) || errors.As(runErr, &networkError) || errors.As(runErr, &persistenceError) {
+	if errors.Is(runErr, context.Canceled) || errors.As(runErr, &persistenceError) || ((errors.Is(runErr, context.DeadlineExceeded) || errors.As(runErr, &networkError)) && !isPreMutationReconcileFailure(result.ErrorCode)) {
 		outcome = "unknown"
 		state = "unknown"
 	}

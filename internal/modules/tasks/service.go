@@ -1069,7 +1069,7 @@ func (s *Service) FinishExecution(taskID string) {
 	if err == nil && status == StatusRunning && !s.isRemoteFenceTaskType(taskType) {
 		return
 	}
-	s.releaseRemoteFenceExecution(taskID)
+	s.releaseExecution(taskID)
 }
 
 func (s *Service) isRemoteFenceTaskType(taskType string) bool {
@@ -1077,7 +1077,7 @@ func (s *Service) isRemoteFenceTaskType(taskType string) bool {
 	return ok && normalizeRecoveryPolicy(def.RecoveryPolicy) == RecoveryRemoteFence
 }
 
-func (s *Service) releaseRemoteFenceExecution(taskID string) {
+func (s *Service) releaseExecution(taskID string) {
 	s.runningMu.Lock()
 	defer s.runningMu.Unlock()
 	s.unregisterRunningExecutionLocked(taskID)

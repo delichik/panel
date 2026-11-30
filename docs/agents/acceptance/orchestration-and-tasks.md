@@ -290,10 +290,10 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 - **前置**：RuntimeReconcile 返回结构化错误或普通 error。
 - **动作**：Controller fail。
-- **结果**：保存 error_code/class/message/detail、last steps/stage；Reconciler 同时返回结构化失败和实现 error 时以结构化结果进入正常重试；只有未返回可信终态的传输中断才进入 monitor mode（`error_class=uncertainty` / `error_code=execution_monitoring`），并继续投影 Agent 步骤，不得把传输超时写成用户部署失败。
-- **失败**：不得把原始 Docker/Agent 诊断压成仅一条翻译文案或 secret/full env/file content。
+- **结果**：保存 error_code/class/message/detail、last steps/stage；Reconciler 同时返回结构化失败和实现 error 时以结构化结果进入正常重试；只有未返回可信终态的传输中断才进入 monitor mode（`error_class=uncertainty` / `error_code=execution_monitoring`），并继续投影 Agent 步骤，不得把传输超时写成用户部署失败。Agent 侧尚未修改容器前的确定性前置失败（`image_pull_failed`/`image_preflight_failed`/`inspect_failed`/`docker_unavailable`）即使底层携带网络或超时错误，仍必须提交为确定性 `finished` 失败结果，不得标记为 `unknown`。
+- **失败**：不得把原始 Docker/Agent 诊断压成仅一条翻译文案或 secret/full env/file content；不得将拉镜像/预检网络超时写入 Agent `state='unknown'` 导致 30 分钟不确定卡死和实例 `ErrInFlight` 锁死。
 - **不变量**：任务表不得反写 Job 错误或状态；有步骤轨迹的 apply 须满足 `ORCH-CTRL-007` 才可 Succeed。
-- **验证**：error propagation/trace redaction tests、monitor progress projection tests。
+- **验证**：error propagation/trace redaction tests、monitor progress projection tests、`TestPreMutationNetworkOrTimeoutFailureFinishesWithoutLockingInstance`。
 
 ### ORCH-RETRY-002 backoff 与终止
 
@@ -310,8 +310,8 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - **动作**：worker 在 `DispatchWait`（默认 15s；测试可缩短；负值表示一直等到 RPC 结束）内等待同步结果。
 - **结果**：窗口内拿到可信终态则按 `acceptResponse`/`fail` 结算；超时则 `MarkUncertain`（`execution_monitoring`）并释放 worker，后台 RPC 结果不直接 settle，由 `resolveUncertain` 消费同一 execution 的 durable 证据。
 - **失败**：不得因派活窗口超时二次 Claim 或再次 kick ensure；不得清空 `lease_token`。
-- **不变量**：与 `ORCH-LEASE-003..005` 同一 remote-fence；进度投影仍写入 `last_stage`/`last_steps_json`。同一 `executionId` 的证据拉取/ACK（后台 `callTracked` 轮询或收尾与 monitor `resolveUncertain`）必须按 `executionId` 串行化，防止并发读到陈旧 `last_source_seq` 后触发误报 `evidence.gap_detected` 并锁死 `events.finished_at`。
-- **验证**：`TestDispatchWaitReleasesWorkerIntoMonitorWithoutSecondKick`、`TestBindRunEngineWorkerResolvesUncertainDeployAfterDispatchWait`。
+- **不变量**：与 `ORCH-LEASE-003..005` 同一 remote-fence；进度投影仍写入 `last_stage`/`last_steps_json`。同一 `executionId` 的证据拉取/ACK（后台 `callTracked` 轮询或收尾与 monitor `resolveUncertain`）必须按 `executionId` 串行化，防止并发读到陈旧 `last_source_seq` 后触发误报 `evidence.gap_detected` 并锁死 `events.finished_at`。`ResolveExecution` 监控结算入口代理 `apply` 时必须执行与同步 `callTracked` 一致的版本线守卫（`applyFacilityProxyImageVersionGuard`）。
+- **验证**：`TestDispatchWaitReleasesWorkerIntoMonitorWithoutSecondKick`、`TestBindRunEngineWorkerResolvesUncertainDeployAfterDispatchWait`、`TestResolveExecutionAppliesFacilityProxyImageVersionGuard`。
 
 ### ORCH-LEASE-003 过期租约恢复（monitor mode）
 
@@ -345,9 +345,9 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - **前置**：Agent report cache 显示 missing/stopped/failed、generation/hash 或 managed-file manifest 漂移。
 - **动作**：5 秒 `application_reconcile` collector 直接请求 Planner。
 - **结果**：只把明确 drift 的 app/server 交给 Planner 创建/复用 Job；健康目标保持不动。该轮不写 `event_runs`。
-- **失败**：collector 不直接访问远端、不创建 `application_reconcile_batch` 监控壳或 `application_target_*` 任务、不以日志推断漂移。
+- **失败**：collector 不直接访问远端、不创建 `application_reconcile_batch` 监控壳或 `application_target_*` 任务、不以日志推断漂移；周期扫描 `deletion_requested` 待删除应用时不得传 `Force: true` 导致每 5 秒重生成 `forceNonce` 击穿 `samePlannedWork`/`sameRunningInstanceWork` 静默合并与清理退避。
 - **不变量**：nil 容器快照不表示空；明确空 full snapshot 才可清空观测。漂移比对必须以实例级 `desired_spec_hash` 为期望哈希（普通应用在 `desired_generation == app.Generation` 时优先采用实例级 hash；设施应用同时按节点 `desired_generation` 与 `desired_spec_hash` 比对），不得把按节点差异化的哈希（如入口代理或 `storage_share` 挂载）直接拿来与 `applications.spec_hash` 比对而触发死循环重部署。
-- **验证**：container drift/missing/nil-vs-empty tests、`TestApplicationReconcileUsesInstanceDesiredSpecHashAndGeneration`。
+- **验证**：container drift/missing/nil-vs-empty tests、`TestApplicationReconcileUsesInstanceDesiredSpecHashAndGeneration`、`TestApplicationReconcilePendingDeletionDoesNotForcePlanEveryScan`。
 
 ### ORCH-DRIFT-002 应用级熔断与恢复
 
@@ -512,10 +512,10 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 - **前置**：queued/scheduled/retryable task 准备执行。
 - **动作**：Manager.Run/Service.Start。
-- **结果**：进入 running 前原子注册 context/cancel；start 对已活跃 execution 幂等；completed/failed/retryable/blocked/cancelled 后注销。
-- **失败**：数据库终态写失败且仍 running 时 `FinishExecution` 保留 registry，避免 orphan 误判。
+- **结果**：进入 running 前原子注册 context/cancel；start 对已活跃 execution 幂等；completed/failed/retryable/blocked/cancelled 后注销。`Manager.Run`/`RunParent`/`runRecover` 结束后的状态结算必须使用脱离取消的上下文（`context.WithoutCancel` + 有界超时），且单次 `Manager.Run` 拥有者在退出时无条件释放其 `runningExecutions` 占位，防止取消上下文或写库瞬时错误导致并发键永久锁死、`orphanLoop` 无法介入。
+- **失败**：数据库终态写失败且仍 running 时，`Service.FinishExecution` 对本地超时类保留数据库视角的 tracking，而 `Manager.Run` 拥有者退出释放锁以交由 `orphanLoop`（`TASK-WORK-003`）接管恢复。
 - **不变量**：同 task 不得有两个活跃 execution。
-- **验证**：execution lifecycle/idempotent start tests。
+- **验证**：execution lifecycle/idempotent start tests、`TestManagerRunSettlesAndReleasesLockWhenContextCanceled`。
 
 ### TASK-RUN-002 executor 完成约定
 

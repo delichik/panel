@@ -773,6 +773,36 @@ func TestApplicationReconcileUsesInstanceDesiredSpecHashAndGeneration(t *testing
 	})
 }
 
+func TestApplicationReconcilePendingDeletionDoesNotForcePlanEveryScan(t *testing.T) {
+	svc, _, _, store := newContainerizationTestService(t)
+	ctx := context.Background()
+	app := applications.Application{
+		ID:                "app-deleting",
+		Name:              "deleting",
+		Enabled:           false,
+		DeletionRequested: true,
+		Generation:        2,
+		SpecHash:          "hash-2",
+	}
+	insertReconcileFixtureRows(t, store, app)
+	if _, err := store.AppDB().Exec(`UPDATE applications SET deletion_requested=1,enabled=0 WHERE id=?`, app.ID); err != nil {
+		t.Fatal(err)
+	}
+	updater := &fakeApplicationUpdater{apps: []applications.Application{app}}
+	svc.apps = updater
+
+	if _, err := svc.CollectApplicationReconcileTasks(ctx, "op-del-1", tasks.PeriodicTrigger{Type: "scheduler"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(updater.plans) != 1 {
+		t.Fatalf("expected 1 deletion plan, got %#v", updater.plans)
+	}
+	plan := updater.plans[0]
+	if plan.ApplicationID != app.ID || !plan.Purge || plan.Force {
+		t.Fatalf("periodic deletion plan must keep Purge=true and Force=false so backoff/silent merge hold, got %#v", plan)
+	}
+}
+
 // ORCH-ACT-002: scanning cached reports must not replay observations or create rejection noise.
 func TestApplicationReconcileScanDoesNotRewriteCachedInstanceObservation(t *testing.T) {
 	svc, _, fakeAgent, store := newContainerizationTestService(t)

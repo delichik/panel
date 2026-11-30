@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -437,5 +438,45 @@ func TestManagerRemoteFenceClaimDoesNotMutateStatusOrLease(t *testing.T) {
 	// No-op Execute + remote-fence: Manager must not Complete a still-queued row.
 	if got.Status != StatusQueued {
 		t.Fatalf("no-op remote-fence Execute must not be Completed by Manager, got %#v", got)
+	}
+}
+
+func TestManagerRunSettlesAndReleasesLockWhenContextCanceled(t *testing.T) {
+	svc := newTestService(t)
+	runCtx, cancel := context.WithCancel(context.Background())
+	svc.MustRegister(Definition{
+		Type: "cancel_local_timeout",
+		Execute: func(tc TaskContext) error {
+			cancel()
+			return context.Canceled
+		},
+	})
+	manager := NewManager(svc)
+	task, created, err := manager.Create(context.Background(), CreateInput{
+		Type:    "cancel_local_timeout",
+		Summary: "cancel test",
+	}, Trigger{Manual: true})
+	if err != nil || !created {
+		t.Fatalf("create: task=%#v created=%v err=%v", task, created, err)
+	}
+
+	if err := manager.Run(runCtx, task); err != nil {
+		t.Fatalf("manager.Run failed: %v", err)
+	}
+
+	got, err := svc.Get(context.Background(), task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusFailed || !strings.Contains(got.Error, "canceled") {
+		t.Fatalf("expected failed settled task after canceled ctx, got %#v", got)
+	}
+	if svc.HasRunningExecution(task.ID) || svc.RunningExecutionCount() != 0 {
+		t.Fatalf("canceled task must not leak running execution lock, count=%d", svc.RunningExecutionCount())
+	}
+	// TriggerFinish explicitly too, matching Worker/CreateAndRun cleanup.
+	svc.FinishExecution(task.ID)
+	if svc.RunningExecutionCount() != 0 {
+		t.Fatalf("FinishExecution left running executions: %d", svc.RunningExecutionCount())
 	}
 }

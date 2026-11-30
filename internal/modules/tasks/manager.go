@@ -244,9 +244,7 @@ func (m *Manager) Run(ctx context.Context, task Task) error {
 	if !claimed {
 		return nil
 	}
-	if normalizeRecoveryPolicy(def.RecoveryPolicy) == RecoveryRemoteFence {
-		defer m.service.releaseRemoteFenceExecution(task.ID)
-	}
+	defer m.service.releaseExecution(task.ID)
 	if task.ChildCount > 0 && task.ParentTaskID == "" {
 		return m.RunParent(ctx, task)
 	}
@@ -265,20 +263,22 @@ func (m *Manager) Run(ctx context.Context, task Task) error {
 		// must not Complete/Fail around a still-running remote-fence row.
 		return err
 	}
+	settleCtx, settleCancel := settlementContext(ctx)
+	defer settleCancel()
 	if err != nil {
-		latest, latestErr := m.service.Get(ctx, task.ID)
+		latest, latestErr := m.service.Get(settleCtx, task.ID)
 		if latestErr == nil && (isTerminalStatus(latest.Status) || latest.Status == StatusFailedRetryable) {
 			return nil
 		}
 		if def.OnFailure != nil {
-			_ = def.OnFailure(ctx, task, err)
+			_ = def.OnFailure(settleCtx, task, err)
 		}
 		if task.MaxRetries > 0 {
-			return m.service.FailRetryable(ctx, task.ID, err)
+			return m.service.FailRetryable(settleCtx, task.ID, err)
 		}
-		return m.service.Fail(ctx, task.ID, err)
+		return m.service.Fail(settleCtx, task.ID, err)
 	}
-	latest, latestErr := m.service.Get(ctx, task.ID)
+	latest, latestErr := m.service.Get(settleCtx, task.ID)
 	// Execute may have already settled the run (complete/fail/retryable/block/cancel).
 	if latestErr == nil && (isTerminalStatus(latest.Status) || latest.Status == StatusFailedRetryable) {
 		return nil
@@ -287,7 +287,15 @@ func (m *Manager) Run(ctx context.Context, task Task) error {
 	if def.Summary != "" {
 		summary = def.Summary
 	}
-	return m.service.Complete(ctx, task.ID, summary)
+	return m.service.Complete(settleCtx, task.ID, summary)
+}
+
+func settlementContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	base := context.Background()
+	if ctx != nil {
+		base = context.WithoutCancel(ctx)
+	}
+	return context.WithTimeout(base, 10*time.Second)
 }
 
 func (m *Manager) waitForQueueTurn(ctx context.Context, task Task) error {
@@ -388,17 +396,19 @@ func (m *Manager) RunParent(ctx context.Context, parent Task) error {
 	if err != nil {
 		return err
 	}
+	settleCtx, settleCancel := settlementContext(ctx)
+	defer settleCancel()
 	if len(children) == 0 {
-		return m.service.Complete(ctx, parent.ID, parent.Summary)
+		return m.service.Complete(settleCtx, parent.ID, parent.Summary)
 	}
 	if err := m.service.Start(ctx, parent.ID); err != nil {
 		return err
 	}
 	err = m.RunChildren(ctx, parent, children)
 	if err != nil {
-		return m.service.Fail(ctx, parent.ID, err)
+		return m.service.Fail(settleCtx, parent.ID, err)
 	}
-	return m.service.Complete(ctx, parent.ID, parent.Summary)
+	return m.service.Complete(settleCtx, parent.ID, parent.Summary)
 }
 
 func (m *Manager) RunChildren(ctx context.Context, parent Task, children []Task) error {
@@ -496,7 +506,9 @@ func (m *Manager) runRecover(ctx context.Context, task Task) (err error) {
 			err = fmt.Errorf("task %s panicked: %v", task.ID, recovered)
 			logging.From(logging.With(ctx, logging.Context{Module: "tasks"})).Error("task worker recovered from panic while running task", zap.String("task_id", task.ID), zap.Any("panic", recovered))
 			if m != nil && m.service != nil {
-				_ = m.service.Fail(ctx, task.ID, err)
+				settleCtx, settleCancel := settlementContext(ctx)
+				defer settleCancel()
+				_ = m.service.Fail(settleCtx, task.ID, err)
 			}
 		}
 	}()
