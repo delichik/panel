@@ -819,6 +819,36 @@ func TestFinishExecutionClearsNonRunningDatabaseTask(t *testing.T) {
 	}
 }
 
+func TestFinishExecutionClearsRemoteFenceRunningTask(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	svc.MustRegister(Definition{
+		Type:           "deploy_remote_fence_finish",
+		Hidden:         true,
+		RecoveryPolicy: RecoveryRemoteFence,
+	})
+	task, err := svc.Create(ctx, CreateInput{Type: "deploy_remote_fence_finish", Summary: "deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.db.ExecContext(ctx, `UPDATE event_runs SET status=?, error_class='uncertainty' WHERE id=?`, StatusRunning, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := svc.claimExecution(ctx, task.ID)
+	if err != nil || !claimed {
+		t.Fatalf("claimExecution: claimed=%v err=%v", claimed, err)
+	}
+	if !svc.HasRunningExecution(task.ID) {
+		t.Fatal("expected claimed remote-fence execution to be tracked during Execute")
+	}
+
+	svc.FinishExecution(task.ID)
+
+	if svc.HasRunningExecution(task.ID) {
+		t.Fatal("remote-fence running database task must clear its per-call in-process execution lock on FinishExecution")
+	}
+}
+
 func TestExpireStaleQueuedMarksOnlySelectedOldQueuedTasksFailed(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()

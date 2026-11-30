@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"panel/internal/platform/activitylog"
 )
@@ -163,5 +164,131 @@ func TestAutomaticEquivalentPlanPreservesRetryBackoffAndDoesNotAppendIntent(t *t
 	}
 	if duplicateEvents != 0 {
 		t.Fatalf("equivalent automatic reconcile appended %d duplicate events", duplicateEvents)
+	}
+}
+
+func TestAutomaticScanDoesNotResupersedeRunningJobWhenInstanceDesiredMatches(t *testing.T) {
+	db := newOrchestratorTestDB(t)
+	if _, err := db.Exec(`INSERT INTO applications(id,name) VALUES('app','hermes')`); err != nil {
+		t.Fatal(err)
+	}
+	store := NewStore(db)
+	planner := NewPlanner(store)
+	ctx := context.Background()
+
+	gen1 := PlanInput{
+		ApplicationID:     "app",
+		ServerID:          "srv-1",
+		InstanceID:        "app-srv-1",
+		IntentID:          "intent-gen1",
+		Action:            ActionApply,
+		DesiredState:      DesiredRunning,
+		DesiredGeneration: 1,
+		DesiredSpecHash:   "hash-1",
+		DesiredRevisionID: "rev-1",
+	}
+	first, err := planner.Plan(ctx, gen1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, ok, err := store.Claim(ctx, first.Job.ID, "worker", time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim failed: ok=%v err=%v", ok, err)
+	}
+	if err := store.MarkUncertain(ctx, claimed, "dispatch wait exceeded"); err != nil {
+		t.Fatal(err)
+	}
+	const uncertainUpdatedAt = "2026-09-14T00:00:00Z"
+	if _, err := db.Exec(`UPDATE event_runs SET updated_at=? WHERE type='application_deploy' AND id=?`, uncertainUpdatedAt, claimed.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Updating to gen 2 while gen 1 is running+uncertainty adopts intent-gen2 once,
+	// persists gen 2 on application_instances, and preserves uncertainty updated_at.
+	gen2 := PlanInput{
+		Automatic:         true,
+		ApplicationID:     "app",
+		ServerID:          "srv-1",
+		InstanceID:        "app-srv-1",
+		IntentID:          "intent-gen2",
+		Action:            ActionApply,
+		DesiredState:      DesiredRunning,
+		DesiredGeneration: 2,
+		DesiredSpecHash:   "hash-2",
+		DesiredRevisionID: "rev-2",
+		TriggerType:       "scheduler",
+	}
+	adopted, err := planner.Plan(ctx, gen2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !adopted.Merged || adopted.Job.ID != claimed.ID || adopted.Job.IntentID != "intent-gen2" {
+		t.Fatalf("expected running job to adopt gen2 intent once, got %#v", adopted.Job)
+	}
+	var gotUpdatedAt string
+	if err := db.QueryRow(`SELECT COALESCE(updated_at,'') FROM event_runs WHERE id=?`, claimed.ID).Scan(&gotUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if gotUpdatedAt != uncertainUpdatedAt {
+		t.Fatalf("adopting intent on uncertain job reset updated_at: got %q want %q", gotUpdatedAt, uncertainUpdatedAt)
+	}
+
+	// Subsequent 5s automatic scans for gen 2 must silently merge without emitting
+	// supersede/request events, overwriting intent_id, or sliding updated_at.
+	for i := 0; i < 5; i++ {
+		scan := gen2
+		scan.IntentID = fmt.Sprintf("intent-scan-%d", i)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, effects, err := planner.planTx(ctx, tx, scan)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if !res.Merged || res.Job.ID != claimed.ID || res.Job.IntentID != "intent-gen2" {
+			t.Fatalf("scan %d rewrote running job intent: %#v", i, res.Job)
+		}
+		if len(effects.processes) != 0 {
+			t.Fatalf("scan %d emitted %d duplicate process events", i, len(effects.processes))
+		}
+		if err := db.QueryRow(`SELECT COALESCE(updated_at,'') FROM event_runs WHERE id=?`, claimed.ID).Scan(&gotUpdatedAt); err != nil {
+			t.Fatal(err)
+		}
+		if gotUpdatedAt != uncertainUpdatedAt {
+			t.Fatalf("scan %d changed uncertain job updated_at: got %q want %q", i, gotUpdatedAt, uncertainUpdatedAt)
+		}
+	}
+
+	// Moving to gen 3 again updates application_instances and adopts intent-gen3 once
+	// while still keeping the uncertain job's updated_at intact.
+	gen3 := gen2
+	gen3.IntentID = "intent-gen3"
+	gen3.DesiredGeneration = 3
+	gen3.DesiredSpecHash = "hash-3"
+	gen3.DesiredRevisionID = "rev-3"
+	resGen3, err := planner.Plan(ctx, gen3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resGen3.Merged || resGen3.Job.IntentID != "intent-gen3" {
+		t.Fatalf("expected gen3 to adopt new intent, got %#v", resGen3.Job)
+	}
+	var instGen int
+	if err := db.QueryRow(`SELECT desired_generation FROM application_instances WHERE application_id='app' AND server_id='srv-1'`).Scan(&instGen); err != nil {
+		t.Fatal(err)
+	}
+	if instGen != 3 {
+		t.Fatalf("instance desired_generation = %d, want 3", instGen)
+	}
+	if err := db.QueryRow(`SELECT COALESCE(updated_at,'') FROM event_runs WHERE id=?`, claimed.ID).Scan(&gotUpdatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if gotUpdatedAt != uncertainUpdatedAt {
+		t.Fatalf("gen3 adopt changed uncertain job updated_at: got %q want %q", gotUpdatedAt, uncertainUpdatedAt)
 	}
 }

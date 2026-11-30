@@ -19,9 +19,9 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - **前置**：可领取工作同时存在于部署协调与通用任务。
 - **动作**：部署 Run 收进 `event_runs`；生产路径经同一 Manager.Execute 分派。诊断 Event 不参与。
 - **结果**：部署 Run 与通用 Run 共用 AppDB `event_runs`（步骤在 `event_run_steps`；部署步骤事实仍在 `last_steps_json`）。部署行 `type='application_deploy'`，定义带 `Execute` 与 `RecoveryRemoteFence`。Go 领域类型仍是 `orchestrator.Job`，状态词在扫描/写入边界映射：`queued`↔`pending`，`completed`↔`succeeded`。存量 `jobs` 由迁移 `merge_jobs_into_event_runs` 拷入；ORM 不再注册该表。**due/wake 由统一 `tasks.Worker` 拥有**（部署活跃约 250ms + Wake；空队列空闲扫描约 2s 以降低空载 CPU；通用约 30s；通用 due 跳过 remote-fence 类型以免双派发）。生产分派：`Manager.Run` → `application_deploy` Execute → `Controller.RunJob` → `Store.Claim`/lease renew/RuntimeReconcile。Controller 进程池只做 per-app:server 串行与队列深度；**不再有绕过 Manager 的第二套 claim**。两侧都必须满足 `ENG-RUN-002..005` 与 `ENG-RET-001`。
-- **失败**：不得把诊断表 `events` 并入 Run；不得让日志 upsert 覆盖 lease、status 或 fence `execution_id`；不得把部署 `attempts` 写成 `retry_count`；不确定时不得清空 `lease_token`；不得新增第三套 due 扫描环；绑定统一 Worker 后不得再跑并行的 Controller `scanLoop`；Manager 不得对仍 `running`（含 uncertainty）的 remote-fence 行做 Complete/Fail。
-- **不变量**：Run 的 HTTP 面仍只有 `/api/v1/executions*`，且 `application_deploy` 经 Hidden 不出现在公开列表。未绑定 `JobRunner` 的测试/harness 仍可直接 `RunJob`。`attempts` 与 `retry_count` 保持两种计数（`ENG-RUN-005`）。remote-fence 的进程内 claim 只登记 running execution，不抢写 status/lease。
-- **验证**：迁移后 schema 见到 `event_runs`/`event_run_steps`；Panel 在 orphan 循环之前注册 `application_deploy`（`RecoveryRemoteFence`）；`RegisterTasks`/`BindRunEngineWorker` 挂上 Execute 与 JobRunner；orchestrator/applications/tasks 相关测试通过。
+- **失败**：不得把诊断表 `events` 并入 Run；不得让日志 upsert 覆盖 lease、status 或 fence `execution_id`；不得把部署 `attempts` 写成 `retry_count`；不确定时不得清空 `lease_token`；不得新增第三套 due 扫描环；绑定统一 Worker 后不得再跑并行的 Controller `scanLoop`；Manager 不得对仍 `running`（含 uncertainty）的 remote-fence 行做 Complete/Fail；`FinishExecution` 不得因 `event_runs.status='running'` 而滞留 remote-fence 的进程内 `runningExecutions` 锁导致后续 `deployLoop`/`resolveUncertain` 被 `HasRunningExecution` 永久跳过。
+- **不变量**：Run 的 HTTP 面仍只有 `/api/v1/executions*`，且 `application_deploy` 经 Hidden 不出现在公开列表。未绑定 `JobRunner` 的测试/harness 仍可直接 `RunJob`。`attempts` 与 `retry_count` 保持两种计数（`ENG-RUN-005`）。remote-fence 的进程内 claim 只登记单次 `Manager.Run`/`Execute` 期间的 running execution，不抢写 status/lease，并在该次调用返回时无条件释放（即使 DB 行保持 `running` / monitor 态）。
+- **验证**：迁移后 schema 见到 `event_runs`/`event_run_steps`；Panel 在 orphan 循环之前注册 `application_deploy`（`RecoveryRemoteFence`）；`RegisterTasks`/`BindRunEngineWorker` 挂上 Execute 与 JobRunner；`TestFinishExecutionClearsRemoteFenceRunningTask`、`TestWorkerRunDeployJobReleasesRemoteFenceLockWhenLeftRunning`、`TestBindRunEngineWorkerResolvesUncertainDeployAfterDispatchWait` 及 orchestrator/applications/tasks 相关测试通过。
 
 ### ENG-RUN-002 Run 不是 Event
 
@@ -160,12 +160,12 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 ### ORCH-PLAN-004 running Job 合并与 force nonce
 
-- **前置**：冲突域 Job 正 running，新的 force 操作到达。
+- **前置**：冲突域 Job 正 running，新的 force 操作、配置变更或自动巡检到达。
 - **动作**：Plan。
-- **结果**：不替换 in-flight snapshot、不创建新 Job；仅当新 forceNonce 更大时更新该行 nonce，worker 回写后通过 desired-change 检测 requeue 最新 desired。
-- **失败**：旧 RPC 成功不得吞掉重启/新配置意图。
-- **不变量**：旧 lease/token 继续 fence 当前执行；运行中非 force desired 由 Instance 最新值触发 requeue。
-- **验证**：stop-during-apply、force nonce integration tests。
+- **结果**：不替换 in-flight snapshot、不创建新 Job；仅当新期望变化或 forceNonce 更大时更新该行 intent/nonce，worker 回写后通过 desired-change 检测 requeue 最新 desired。当 `application_instances` 已持久化相同期望态时，后续无更大 `forceNonce` 的 `automatic` 巡检必须静默复用运行中 Job，不得重复创建新 intent 或写入重复 `intent.superseded` 事件；对 `error_class='uncertainty'` 的运行中 Job 采纳新 `intent_id` 或 `force_nonce` 时不得刷新其 `updated_at`。
+- **失败**：旧 RPC 成功不得吞掉重启/新配置意图；不得因运行中 Job 与 `application_instances` 存在代差而在每次自动巡检中反复触发 `intent.superseded` 事件风暴或无限后延 `ORCH-LEASE-004`/`ORCH-LEASE-005` 计时窗口。
+- **不变量**：旧 lease/token 继续 fence 当前执行；运行中非 force desired 由 Instance 最新值触发 requeue；uncertainty 态的 `updated_at` 仅代表进入监控或推进远端步骤证据的时间，不受重复 Plan 影响。
+- **验证**：stop-during-apply、force nonce integration tests、`TestAutomaticScanDoesNotResupersedeRunningJobWhenInstanceDesiredMatches`。
 
 ### ORCH-PLAN-006 规划失败记录与应用间隔离
 
@@ -310,8 +310,8 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - **动作**：worker 在 `DispatchWait`（默认 15s；测试可缩短；负值表示一直等到 RPC 结束）内等待同步结果。
 - **结果**：窗口内拿到可信终态则按 `acceptResponse`/`fail` 结算；超时则 `MarkUncertain`（`execution_monitoring`）并释放 worker，后台 RPC 结果不直接 settle，由 `resolveUncertain` 消费同一 execution 的 durable 证据。
 - **失败**：不得因派活窗口超时二次 Claim 或再次 kick ensure；不得清空 `lease_token`。
-- **不变量**：与 `ORCH-LEASE-003..005` 同一 remote-fence；进度投影仍写入 `last_stage`/`last_steps_json`。
-- **验证**：`TestDispatchWaitReleasesWorkerIntoMonitorWithoutSecondKick`。
+- **不变量**：与 `ORCH-LEASE-003..005` 同一 remote-fence；进度投影仍写入 `last_stage`/`last_steps_json`。同一 `executionId` 的证据拉取/ACK（后台 `callTracked` 轮询或收尾与 monitor `resolveUncertain`）必须按 `executionId` 串行化，防止并发读到陈旧 `last_source_seq` 后触发误报 `evidence.gap_detected` 并锁死 `events.finished_at`。
+- **验证**：`TestDispatchWaitReleasesWorkerIntoMonitorWithoutSecondKick`、`TestBindRunEngineWorkerResolvesUncertainDeployAfterDispatchWait`。
 
 ### ORCH-LEASE-003 过期租约恢复（monitor mode）
 

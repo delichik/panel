@@ -95,6 +95,7 @@ type Service struct {
 	events                runtimeevents.EventWriter
 	orchestrator          *controlplane.Controller
 	planningLocks         [64]sync.Mutex
+	evidenceLocks         [64]sync.Mutex
 	editCleanupOnce       sync.Once
 	editCleanupStopOnce   sync.Once
 	editCleanupStop       chan struct{}
@@ -300,6 +301,16 @@ func (s *Service) BindRunEngineWorker(worker *tasks.Worker) {
 	s.orchestrator.SetJobRunner(func(ctx context.Context, jobID string) error {
 		return worker.RunDeployJob(ctx, jobID)
 	})
+}
+
+func (s *Service) lockExecutionEvidence(executionID string) func() {
+	if s == nil {
+		return func() {}
+	}
+	key := sha256.Sum256([]byte(strings.TrimSpace(executionID)))
+	lock := &s.evidenceLocks[int(key[0])%len(s.evidenceLocks)]
+	lock.Lock()
+	return lock.Unlock
 }
 
 // StartOrchestrator starts the durable AppDB job controller. Runtime

@@ -244,6 +244,9 @@ func (m *Manager) Run(ctx context.Context, task Task) error {
 	if !claimed {
 		return nil
 	}
+	if normalizeRecoveryPolicy(def.RecoveryPolicy) == RecoveryRemoteFence {
+		defer m.service.releaseRemoteFenceExecution(task.ID)
+	}
 	if task.ChildCount > 0 && task.ParentTaskID == "" {
 		return m.RunParent(ctx, task)
 	}

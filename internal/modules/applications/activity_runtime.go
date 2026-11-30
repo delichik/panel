@@ -40,12 +40,16 @@ func (r *serviceRuntimeReconciler) collectExecutionProgress(ctx context.Context,
 	if !ok {
 		return executionProgress{}, errors.New("agent does not support durable execution events")
 	}
+	if r.service != nil {
+		unlock := r.service.lockExecutionEvidence(req.ExecutionID)
+		defer unlock()
+	}
 	ctxStore := events.NewStore(r.service.db)
 	var after int64
 	var epoch, stream string
 	if rec, err := ctxStore.Get(ctx, req.ExecutionID); err == nil {
 		after = rec.LastSourceSeq
-		if rec.FinishedAt != "" && after > 0 {
+		if rec.FinishedAt != "" && after > 0 && !rec.HadError && rec.State != logging.ProcessFailed {
 			return executionProgress{EndSeq: after}, nil
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {

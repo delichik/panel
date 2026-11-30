@@ -217,6 +217,17 @@ func (p *Planner) planTx(ctx context.Context, tx *sql.Tx, in PlanInput) (PlanRes
 		in.DesiredSpecJSON = json.RawMessage(`{}`)
 	}
 	in.Reason = activitylog.Redact(in.Reason)
+	prevInstance, hasPrevInstance, err := scanInstanceDesiredSnapshot(ctx, tx, in.ApplicationID, in.ServerID)
+	if err != nil {
+		return PlanResult{}, effects, err
+	}
+	active, found, err := scanActiveJob(ctx, tx, in.ApplicationID, in.ServerID)
+	if err != nil {
+		return PlanResult{}, effects, err
+	}
+	if found && in.Automatic && sameRunningInstanceWork(prevInstance, hasPrevInstance, active, in) {
+		return PlanResult{Job: active, Merged: true}, effects, nil
+	}
 	now := p.store.now().UTC().Format(time.RFC3339Nano)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO application_instances(id,application_id,server_id,container_name,container_id,desired_state,desired_generation,desired_spec_hash,desired_revision_id,desired_spec_json,status,runtime_spec_json,last_deployed_generation,last_error,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?, 'pending','{}',0,'',?,?)
@@ -226,10 +237,6 @@ func (p *Planner) planTx(ctx context.Context, tx *sql.Tx, in PlanInput) (PlanRes
 			desired_revision_id=excluded.desired_revision_id,desired_spec_json=excluded.desired_spec_json,updated_at=excluded.updated_at`,
 		in.InstanceID, in.ApplicationID, in.ServerID, in.ContainerName, "", in.DesiredState, in.DesiredGeneration, in.DesiredSpecHash,
 		in.DesiredRevisionID, string(in.DesiredSpecJSON), now, now); err != nil {
-		return PlanResult{}, effects, err
-	}
-	active, found, err := scanActiveJob(ctx, tx, in.ApplicationID, in.ServerID)
-	if err != nil {
 		return PlanResult{}, effects, err
 	}
 	// Periodic/report reconciliation may observe the same drift many times
@@ -269,7 +276,7 @@ func (p *Planner) planTx(ctx context.Context, tx *sql.Tx, in PlanInput) (PlanRes
 			if in.ForceNonce > forceNonce {
 				forceNonce = in.ForceNonce
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE event_runs SET intent_id=?,operation_id=CASE WHEN TRIM(?)<>'' THEN ? ELSE id END,force_nonce=?,updated_at=? WHERE type=? AND id=? AND status='running'`, in.IntentID, in.IntentID, in.IntentID, forceNonce, now, deployRunType, active.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE event_runs SET intent_id=?,operation_id=CASE WHEN TRIM(?)<>'' THEN ? ELSE id END,force_nonce=?,updated_at=CASE WHEN error_class='uncertainty' THEN updated_at ELSE ? END WHERE type=? AND id=? AND status='running'`, in.IntentID, in.IntentID, in.IntentID, forceNonce, now, deployRunType, active.ID); err != nil {
 				return PlanResult{}, effects, err
 			}
 			active.IntentID = in.IntentID
@@ -333,6 +340,45 @@ func (p *Planner) planTx(ctx context.Context, tx *sql.Tx, in PlanInput) (PlanRes
 		fields: []zap.Field{zap.String("reason", "no_active_job")},
 	})
 	return PlanResult{Job: job, Created: true}, effects, nil
+}
+
+type instanceDesiredSnapshot struct {
+	ID            string
+	ContainerName string
+	DesiredState  string
+	Generation    int
+	SpecHash      string
+	RevisionID    string
+	SpecJSON      string
+}
+
+func scanInstanceDesiredSnapshot(ctx context.Context, tx *sql.Tx, appID, serverID string) (instanceDesiredSnapshot, bool, error) {
+	var snap instanceDesiredSnapshot
+	err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(id,''),COALESCE(container_name,''),COALESCE(desired_state,''),COALESCE(desired_generation,0),COALESCE(desired_spec_hash,''),COALESCE(desired_revision_id,''),COALESCE(desired_spec_json,'{}') FROM application_instances WHERE application_id=? AND server_id=?`,
+		appID, serverID,
+	).Scan(&snap.ID, &snap.ContainerName, &snap.DesiredState, &snap.Generation, &snap.SpecHash, &snap.RevisionID, &snap.SpecJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return instanceDesiredSnapshot{}, false, nil
+	}
+	if err != nil {
+		return instanceDesiredSnapshot{}, false, err
+	}
+	return snap, true, nil
+}
+
+func sameRunningInstanceWork(prev instanceDesiredSnapshot, hasPrev bool, active Job, in PlanInput) bool {
+	return hasPrev &&
+		active.State == JobRunning &&
+		prev.ID == in.InstanceID &&
+		prev.DesiredState == in.DesiredState &&
+		prev.Generation == in.DesiredGeneration &&
+		strings.TrimSpace(prev.SpecHash) == strings.TrimSpace(in.DesiredSpecHash) &&
+		strings.TrimSpace(prev.RevisionID) == strings.TrimSpace(in.DesiredRevisionID) &&
+		sameJSON(prev.SpecJSON, in.DesiredSpecJSON) &&
+		(strings.TrimSpace(in.ContainerName) == "" || prev.ContainerName == in.ContainerName) &&
+		(in.Action != ActionPurge || active.RemoveData == in.RemoveData) &&
+		(in.ForceNonce == 0 || active.ForceNonce == in.ForceNonce)
 }
 
 func samePlannedWork(job Job, in PlanInput) bool {

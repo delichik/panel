@@ -328,3 +328,60 @@ func TestWorkerDoesNotRunTaskBehindAnotherActiveTask(t *testing.T) {
 		t.Fatalf("second task must not run while the queue head is active, got %#v", gotSecond)
 	}
 }
+
+func TestWorkerRunDeployJobReleasesRemoteFenceLockWhenLeftRunning(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	calls := 0
+	svc.MustRegister(Definition{
+		Type:           "application_deploy",
+		Hidden:         true,
+		RecoveryPolicy: RecoveryRemoteFence,
+		Execute: func(tc TaskContext) error {
+			calls++
+			if calls == 1 {
+				if _, err := tc.Service.db.ExecContext(tc.Context,
+					`UPDATE event_runs SET status=?, error_class='uncertainty', error_code='execution_monitoring', error='dispatch wait exceeded' WHERE id=?`,
+					StatusRunning, tc.Task.ID,
+				); err != nil {
+					return err
+				}
+				return nil
+			}
+			_, err := tc.Service.db.ExecContext(tc.Context,
+				`UPDATE event_runs SET status=?, error_class='', error_code='', error='', finished_at=? WHERE id=?`,
+				StatusCompleted, time.Now().UTC().Format(time.RFC3339Nano), tc.Task.ID,
+			)
+			return err
+		},
+	})
+	task, err := svc.Create(ctx, CreateInput{Type: "application_deploy", Summary: "deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := NewWorker(svc)
+
+	if err := worker.RunDeployJob(ctx, task.ID); err != nil {
+		t.Fatalf("first RunDeployJob failed: %v", err)
+	}
+	if svc.HasRunningExecution(task.ID) || svc.RunningExecutionCount() != 0 {
+		t.Fatalf("remote-fence monitor handoff must release in-process execution lock, count=%d", svc.RunningExecutionCount())
+	}
+
+	if err := worker.RunDeployJob(ctx, task.ID); err != nil {
+		t.Fatalf("second RunDeployJob failed: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("expected second RunDeployJob to resolve uncertain execution, calls=%d", calls)
+	}
+	got, err := svc.Get(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusCompleted {
+		t.Fatalf("expected uncertain deploy run to complete, got %#v", got)
+	}
+	if svc.HasRunningExecution(task.ID) || svc.RunningExecutionCount() != 0 {
+		t.Fatalf("completed deploy run must not leak in-process execution lock, count=%d", svc.RunningExecutionCount())
+	}
+}

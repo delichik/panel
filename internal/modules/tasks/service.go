@@ -1061,14 +1061,23 @@ func (s *Service) ExecutionContext(taskID string) context.Context {
 }
 
 func (s *Service) FinishExecution(taskID string) {
-	var status string
-	err := orm.New(s.db).From("event_runs").Select("status").Where("id = ?", taskID).ScanValue(context.Background(), &status)
+	var status, taskType string
+	err := s.db.QueryRowContext(context.Background(), `SELECT status, type FROM event_runs WHERE id = ?`, taskID).Scan(&status, &taskType)
 	if err != nil && err != sql.ErrNoRows {
 		return
 	}
-	if err == nil && status == StatusRunning {
+	if err == nil && status == StatusRunning && !s.isRemoteFenceTaskType(taskType) {
 		return
 	}
+	s.releaseRemoteFenceExecution(taskID)
+}
+
+func (s *Service) isRemoteFenceTaskType(taskType string) bool {
+	def, ok := s.Registry().Definition(taskType)
+	return ok && normalizeRecoveryPolicy(def.RecoveryPolicy) == RecoveryRemoteFence
+}
+
+func (s *Service) releaseRemoteFenceExecution(taskID string) {
 	s.runningMu.Lock()
 	defer s.runningMu.Unlock()
 	s.unregisterRunningExecutionLocked(taskID)
