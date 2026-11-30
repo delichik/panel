@@ -440,38 +440,38 @@
 ### FAC-RP-002 单条配置编辑会话
 
 - **前置**：稳定管理员主体在**单条**配置记录编辑页完成本地编辑后点击保存。
-- **动作**：保存流水线 POST facility edit-session，绑定唯一 `recordId`（设施域名为 domain）；请求体省略业务 draft 时由服务端已提交该记录播种。
-- **结果**：会话草稿等于该条已提交记录；返回 draft/assets/revision/baseResourceVersion（base 为**该记录** version）；idle TTL 24h、absolute TTL 7d；mutation/validate/preview 延长 idle。
-- **失败**：过期 session mutation 不得复活；保存失败须 discard 并保留本地草稿。
+- **动作**：保存流水线 POST facility edit-session，绑定源记录 `recordId`（设施域名为原 domain）；请求体省略业务 draft 时由服务端已提交该记录播种。若用户修改了域名，PATCH 后的 `draft.domain` 承载目标域名而 `session.recordId` 仍指向源记录以维持 CAS 与资产迁移。
+- **结果**：会话草稿等于该条已提交记录（若传入目标域名则保留目标域名）；返回 draft/assets/revision/baseResourceVersion（base 为**源记录** version）；idle TTL 24h、absolute TTL 7d；mutation/validate/preview 延长 idle；校验期按目标域名检查格式与与其他设施域名/应用路由的冲突（不将源记录自身判为重复）。
+- **失败**：过期 session mutation 不得复活；目标域名冲突返回 `facility_domain_duplicate` 或 `facility_domain_owner_conflict`；保存失败须 discard 并保留本地草稿。
 - **不变量**：一次会话不得编辑多条记录；进入编辑不得创建会话；资产只引用本记录私有源。
-- **验证**：per-record begin/TTL tests；begin 后 draft 与 GetRecord 一致。
+- **验证**：per-record begin/TTL tests；begin 后 draft 与 GetRecord 一致；rename validate/conflict tests。
 
 ### FAC-RP-003 记录私有资产
 
 - **前置**：单条记录编辑会话已创建；本地 pending 含 text/binary uploaded_file 或 binary uploaded_bundle。
-- **动作**：flush 时按**该记录内**唯一 assetName PUT/替换/下载/删除。
-- **结果**：正文存放在内容寻址的内部目录 `{dataRoot}/facility-apps/static-assets/{assetId}/content/`（asset id 只是存储键，不属于公开契约），元数据行以 `record_id` 绑定该配置记录，同一记录内 `name` 唯一；跨记录允许同名但互不覆盖。alpha 迁移把共享旧资产按引用域名拆成记录级行，并在启动时从内容哈希/文件名一致的 donor 补齐缺失的私有目录。text ≤1 MiB UTF-8；bundle 只能 binary；kind/contentMode 对同名不可变；仅改资产再 commit 不得回滚未改路由字段。
-- **失败**：跨记录引用、重复 name、仍被本记录 static path 引用的删除在 mutation 前拒绝；`recordId` 归属的已提交资产不带 `recordId` 下载返回校验错误，未归属记录（迁移前无引用）的 legacy 资产仍可按名兼容读取。
+- **动作**：flush 时按**该记录内**唯一 assetName PUT/替换/下载/删除；提交时若记录改名，把该记录的私有资产归属迁移至新域名。
+- **结果**：正文存放在内容寻址的内部目录 `{dataRoot}/facility-apps/static-assets/{assetId}/content/`（asset id 只是存储键，不属于公开契约），元数据行以 `record_id` 绑定该配置记录，同一记录内 `name` 唯一；跨记录允许同名但互不覆盖。记录改名在同一数据库事务内先完成 `reverse_proxy_routes.domain` 更新，再把本记录 `facility_static_assets.record_id` 原子迁移到新域名（磁盘内容目录仍按 `assetId` 寻址，未改动文件不搬迁）。alpha 迁移把共享旧资产按引用域名拆成记录级行，并在启动时从内容哈希/文件名一致的 donor 补齐缺失的私有目录。text ≤1 MiB UTF-8；bundle 只能 binary；kind/contentMode 对同名不可变；仅改资产再 commit 不得回滚未改路由字段。
+- **失败**：跨记录引用、重复 name、仍被本记录 static path 引用的删除在 mutation 前拒绝；改名冲突时不得改写或删掉源/目标记录资产；`recordId` 归属的已提交资产不带 `recordId` 下载返回校验错误（新域名提交后仅可通过新 `recordId` 下载，旧 `recordId` 返回 404），未归属记录（迁移前无引用）的 legacy 资产仍可按名兼容读取。
 - **不变量**：不同记录的同名资产互不覆盖；无全设施共享资产表作为写路径。
-- **验证**：per-record asset isolation/reference/backfill tests、带 recordId 的已提交资产下载测试。
+- **验证**：per-record asset isolation/reference/backfill/rename-migration tests、带 recordId 的已提交资产下载测试。
 
 ### FAC-RP-004 单条 CAS 与提交互斥
 
 - **前置**：两个会话基于同一**记录** version，或会话已 conflict。
-- **动作**：并发 commit 同一 recordId，或 PATCH rebase。
-- **结果**：该记录 CAS 仅一方成功；另一方 `resource_version_conflict`；其他记录 version 不变。
-- **失败**：origin 不在当前代理平面网关集合、删除仍被引用资产均阻断。
+- **动作**：并发 commit 同一 recordId，或对已有记录改名并发提交，或 PATCH rebase。
+- **结果**：该记录 CAS 仅一方成功；另一方 `resource_version_conflict`；其他记录 version 不变。允许在同一事务内原子更新设施域名记录的 `domain` 主键并递增 `version`（`version=base+1`，保留 `created_at`），同步校验目标域名不与其它设施域名或应用反代冲突。
+- **失败**：origin 不在当前代理平面网关集合、删除仍被引用资产均阻断；并发改名或落入已存在域名返回 `facility_domain_duplicate` / `facility_domain_owner_conflict`，源版本过期返回 `resource_version_conflict`，均不得部分提交。
 - **不变量**：commit/recovery 锁按 recordId 分隔，不得阻塞无关记录提交。
-- **验证**：concurrent per-record commit tests。
+- **验证**：concurrent per-record commit tests、rename conflict/stale-version tests。
 
 ### FAC-RP-005 单条 manifest 恢复
 
-- **前置**：某记录 commit manifest 已记录，进程可能在文件移动或 DB 前后崩溃。
+- **前置**：某记录 commit manifest 已记录（含原地修改或域名改名），进程可能在文件移动或 DB 前后崩溃。
 - **动作**：启动或 lease 过期恢复。
-- **结果**：DB 未提交则回滚该记录文件并恢复 session；DB 已提交或该记录 version=base+1 且资产 hash 匹配则标 committed。
+- **结果**：DB 未提交则回滚该记录文件并恢复 session（源域名与源资产保持不变）；DB 已提交（目标域名行存在且 `version=base+1`、内容与目标 `record_id` 下资产 hash 均匹配）则标 committed 并以目标域名触发 reload 与受影响域名（含改名前旧域名与新域名）DNS 同步。
 - **失败**：不满足精确条件不得猜测成功；不得改写其他记录。
 - **不变量**：恢复路径可直接请求该记录的 config-plane apply；apply 失败仍为 committed warning。
-- **验证**：per-record crash recovery tests。
+- **验证**：per-record crash recovery tests、rename crash recovery tests。
 
 ### FAC-RP-006 域名源站与 AnyAccess
 
@@ -513,18 +513,18 @@
 
 ### FAC-RP-010 单条配置提交后的协调
 
-- **前置**：单条配置记录已 commit，或应用反代记录变更。
-- **动作**：commit 只持久化该记录并返回 `applyNeeded`；随后请求 **config-plane apply**（受该记录 origins∪relays 覆盖的网关；空 relay AnyAccess 时为全部非源站网关）。崩溃恢复可服务端直接 apply。
-- **结果**：未变 `ConfigContentHash` 的网关跳过；变了的网关只发 reload Job。代理平面 ensure 仅在缺容器时由代理 API/网关变更触发，不因普通配置保存 recreate。
+- **前置**：单条配置记录已 commit（含原地修改或域名改名），或应用反代记录变更。
+- **动作**：commit 只持久化该记录并返回 `applyNeeded` 与 `applyServerIds`（新旧源站/中转覆盖网关的并集）；随后请求 **config-plane apply**（`POST .../config-records/{recordId}/apply` 支持可选 `{serverIds}` 与当前网关取交集并入重载范围；空请求体则按该记录 origins∪relays 覆盖的网关计算，空 relay AnyAccess 时为全部非源站网关）。崩溃恢复可服务端直接 apply。
+- **结果**：未变 `ConfigContentHash` 的网关跳过；变了的网关（含改名且同时移走 origin 的旧网关）只发 reload Job。代理平面 ensure 仅在缺容器时由代理 API/网关变更触发，不因普通配置保存 recreate。
 - **失败**：apply 错误须为稳定 `panelerr` 或 committed warning；**不得**用裸 500 否定 commit 成功。
 - **不变量**：不得同步执行远端 Docker；同一次 apply 只加载一次应用路由目录并按网关复用。
-- **验证**：single-record commit applyNeeded、reload job、unaffected record version unchanged tests。
+- **验证**：single-record commit applyNeeded、reload job、unaffected record version unchanged、rename+origin change multi-gateway apply tests。
 
 ### FAC-RP-011 DNS 联动
 
-- **前置**：单条设施域名记录保存新增、修改或删除，或应用反向代理路由变更/删除，DNS zone 与服务器地址可能不完整。
-- **动作**：触发 `dns_proxy_records_sync`（`ConcurrencyPolicy=resource_queue`，同资源串行排队而非复用活跃任务）；手动重试/接管走 `POST /api/v1/facility-apps/reverse-proxy/dns-sync`；设施 DNS 页对 `pending`/`failed`/`skipped`/`unknown` 均提供重试。
-- **结果**：全部当前设施域名与应用反向代理域名及需清理旧域名进入 pending；任务读取并合并数据库中所有 pending（接管请求除外）；只在期望 A/AAAA 与实际不同时增删改；每域名持久化 pending/synced/failed/skipped；任务成功完成后若仍有 pending（同步过程中新写入），必须再触发 `pending_drain`，不得长期停在「DNS 同步中」。
+- **前置**：单条设施域名记录保存新增、修改（含域名改名）或删除，或应用反向代理路由变更/删除，DNS zone 与服务器地址可能不完整。
+- **动作**：触发 `dns_proxy_records_sync`（`ConcurrencyPolicy=resource_queue`，同资源串行排队而非复用活跃任务）；设施记录改名时同时将旧域名与新域名加入本次同步；手动重试/接管走 `POST /api/v1/facility-apps/reverse-proxy/dns-sync`；设施 DNS 页对 `pending`/`failed`/`skipped`/`unknown` 均提供重试。
+- **结果**：全部当前设施域名与应用反向代理域名及需清理旧域名进入 pending；任务读取并合并数据库中所有 pending（接管请求除外）；只在期望 A/AAAA 与实际不同时增删改，已改名或删除的旧域名会清理托管记录并从 `dns_sync_json` 移除；每域名持久化 pending/synced/failed/skipped；任务成功完成后若仍有 pending（同步过程中新写入），必须再触发 `pending_drain`，不得长期停在「DNS 同步中」。
 - **失败**：服务器列表读取失败或 `servers` 依赖未装配使任务失败且域名保留 pending，不得按“无服务器”误删；无 IPv4/IPv6 的域名 skipped 并带提示；接管缺少确认返回校验错误。
 - **不变量**：anyAccess 关闭目标=origins，开启目标=全局 gateways；活跃/排队任务期间新增 pending 不得因旧 params 或任务复用遗漏；应用域名与设施域名共用同一同步状态与托管 comment。
 - **验证**：dns sync all-current/merge-pending/pending-drain/application-domain/server-error/status/takeover tests；同值非托管记录见 `DNS-SYNC-001/004`。

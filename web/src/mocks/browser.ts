@@ -984,14 +984,25 @@ export function installMockApi() {
     if (facilityCommitMatch && method(init) === 'POST') {
       const sessionId = decodeURIComponent(facilityCommitMatch[1]);
       const session = facilitySession(sessionId);
-      if (session && facilityDiagnostics(session).some((item) => item.code === 'facility_client_max_body_size_invalid')) {
-        return error('facility_client_max_body_size_invalid', 'The request body limit must use nginx size syntax between 1k and 1024m.', 422);
+      if (session) {
+        const diagnostics = facilityDiagnostics(session);
+        const bodyLimitError = diagnostics.find((item) => item.code === 'facility_client_max_body_size_invalid');
+        if (bodyLimitError) {
+          return error('facility_client_max_body_size_invalid', 'The request body limit must use nginx size syntax between 1k and 1024m.', 422);
+        }
+        const domainConflict = diagnostics.find((item) => item.code === 'facility_domain_duplicate' || item.code === 'facility_domain_owner_conflict');
+        if (domainConflict) {
+          return error(domainConflict.code, domainConflict.message, 409);
+        }
       }
       try {
         const result = commitFacilitySession(sessionId);
         return result ? json(result) : error('facility_edit_session_not_found', 'Facility edit session was not found.', 404);
       } catch (err) {
-        return error('facility_commit_failed', err instanceof Error ? err.message : 'Gateway commit failed after preview.', 409);
+        const code = err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : 'facility_commit_failed';
+        return error(code, err instanceof Error ? err.message : 'Gateway commit failed after preview.', 409);
       }
     }
 

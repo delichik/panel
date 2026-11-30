@@ -115,7 +115,10 @@ export const reverseProxyFacilityApi = {
   deleteConfigRecord(recordId: string, version: number) {
     return apiClient.delete<void>(`/facility-apps/reverse-proxy/config-records/${id(recordId)}?version=${encodeURIComponent(String(version))}`);
   },
-  applyConfigRecord(recordId: string) {
+  applyConfigRecord(recordId: string, serverIds?: string[]) {
+    if (serverIds?.length) {
+      return apiClient.post<void>(`/facility-apps/reverse-proxy/config-records/${id(recordId)}/apply`, { serverIds: [...serverIds] });
+    }
     return apiClient.post<void>(`/facility-apps/reverse-proxy/config-records/${id(recordId)}/apply`);
   },
   reconcile(input?: ReverseProxyReconcileInput) {

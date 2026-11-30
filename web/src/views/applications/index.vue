@@ -628,13 +628,19 @@ const facilityRecordErrors = computed(() => {
   const errors = validateFacilityRecordDraft(facilityRecordDraft, facilityGatewayIds.value);
   const directiveValidation = validateCustomDirectives(parseCustomDirectivesText(facilityCustomDirectivesText.value), 'server');
   if (directiveValidation.errors.length) errors.customDirectives = directiveValidation.errors[0].key;
-  if (facilityRecordIsNew.value && !errors.domain) {
+  if (!errors.domain) {
     const value = (facilityRecordDraft.domain ?? '').trim().toLowerCase();
-    if (value && configRecords.value.some((record) => record.recordId === value)) {
+    const selfId = facilityRecordIsNew.value ? '' : facilityRecordId.value;
+    if (value && configRecords.value.some((record) => record.recordId === value && record.recordId !== selfId)) {
       errors.domain = 'applicationsPage.validationDomainDuplicate';
     }
   }
   return errors;
+});
+const facilityRecordDomainRenamed = computed(() => {
+  if (facilityRecordIsNew.value) return false;
+  const next = (facilityRecordDraft.domain ?? '').trim().toLowerCase();
+  return Boolean(facilityRecordId.value && next && next !== facilityRecordId.value);
 });
 const facilityRecordRelayServers = computed(() => {
   const origins = new Set(facilityRecordDraft.originServerIds);
@@ -2237,15 +2243,15 @@ async function startFacilityRecordEditorCore() {
     proxyPlane.value = plane;
     proxyPlaneDraft.value = [...plane.deploymentServers];
     proxyPlaneDraftTouched.value = false;
+    // Load the record index so creating or renaming a domain detects collisions immediately.
+    try {
+      const records = await reverseProxyFacilityApi.listConfigRecords({ signal: controller.signal });
+      if (requestId !== editorQueryRequestId || mode.value !== modeAtStart) return;
+      configRecords.value = records;
+    } catch {
+      // Fall through: the save pipeline re-checks uniqueness before commit.
+    }
     if (isNew) {
-      // Load the record index so a new domain cannot silently overwrite an existing record.
-      try {
-        const records = await reverseProxyFacilityApi.listConfigRecords({ signal: controller.signal });
-        if (requestId !== editorQueryRequestId || mode.value !== modeAtStart) return;
-        configRecords.value = records;
-      } catch {
-        // Fall through: the save pipeline re-checks uniqueness before begin.
-      }
       Object.assign(facilityRecordDraft, makeNewFacilityDomainRecord());
       // Object.assign keeps stale keys: drop an HSTS override left over from a previous record.
       delete facilityRecordDraft.hstsEnabled;
@@ -2429,7 +2435,7 @@ function facilityRecordSaveDraft(): FacilityRouteDomain {
     ...facilityRecordDraft,
     customServerDirectives: validation.errors.length ? directives : validation.normalized,
   });
-  draft.domain = (facilityRecordIsNew.value ? draft.domain : facilityRecordId.value).trim().toLowerCase();
+  draft.domain = (draft.domain ?? '').trim().toLowerCase();
   draft.originServerIds = (draft.originServerIds ?? []).filter((serverId) => facilityGatewayIdSet.value.has(serverId));
   const enabled = Boolean(draft.anyAccess?.enabled);
   const strategy = enabled ? (draft.anyAccess?.strategy || 'round_robin') : '';
@@ -2448,6 +2454,13 @@ function facilityRecordSaveDraft(): FacilityRouteDomain {
 
 function isConflictError(error: unknown) {
   if (error instanceof ApiError) {
+    if (
+      error.code === 'facility_domain_duplicate'
+      || error.code === 'facility_domain_owner_conflict'
+      || error.code === 'reverse_proxy_domain_owner_conflict'
+    ) {
+      return false;
+    }
     return error.status === 409 || error.code === 'resource_version_conflict' || error.code === 'conflict';
   }
   return false;
@@ -2461,16 +2474,19 @@ async function commitFacilityRecord() {
     return;
   }
   const draft = facilityRecordSaveDraft();
-  const recordId = facilityRecordIsNew.value ? draft.domain : facilityRecordId.value;
-  if (!recordId) {
+  const targetDomain = draft.domain;
+  const recordId = facilityRecordIsNew.value ? targetDomain : facilityRecordId.value;
+  if (!recordId || !targetDomain) {
     actionError.value = t('applicationsPage.facilityRecordMissing');
     return;
   }
-  if (facilityRecordIsNew.value) {
+  const renamed = !facilityRecordIsNew.value && targetDomain !== recordId;
+  if (facilityRecordIsNew.value || renamed) {
     try {
       const records = await reverseProxyFacilityApi.listConfigRecords();
       configRecords.value = records;
-      if (records.some((record) => record.recordId === recordId)) {
+      const selfId = facilityRecordIsNew.value ? '' : recordId;
+      if (records.some((record) => record.recordId === targetDomain && record.recordId !== selfId)) {
         actionError.value = t('applicationsPage.validationDomainDuplicate');
         return;
       }
@@ -2515,7 +2531,7 @@ async function commitFacilityRecord() {
     let applyFailed = false;
     if (result.applyNeeded) {
       try {
-        await reverseProxyFacilityApi.applyConfigRecord(result.record.recordId);
+        await reverseProxyFacilityApi.applyConfigRecord(result.record.recordId, result.applyServerIds);
       } catch (err) {
         applyFailed = true;
         // 记录已提交，但后续应用请求失败：属于用户保存操作的失败结果，用阻塞错误弹窗告知。
@@ -3394,7 +3410,7 @@ onBeforeUnmount(() => {
               <div class="grid gap-3 p-4 sm:grid-cols-2">
                 <FormField :label="t('applicationsPage.domain')" :error="facilityRecordErrors.domain ? t(facilityRecordErrors.domain) : ''">
                   <template #default="{ id, describedBy, invalid }">
-                    <Input :id="id" :aria-describedby="describedBy" v-model="facilityRecordDraft.domain" :invalid="invalid" :disabled="!facilityRecordIsNew" @input="markDirty" />
+                    <Input :id="id" :aria-describedby="describedBy" v-model="facilityRecordDraft.domain" :invalid="invalid" @input="markDirty" />
                   </template>
                 </FormField>
                 <div class="grid content-start gap-0.5">
@@ -3402,7 +3418,9 @@ onBeforeUnmount(() => {
                   <div class="flex items-center gap-2"><Badge tone="neutral">{{ facilityRecord ? facilityRecord.version : t('applicationsPage.facilityRecordNewVersion') }}</Badge></div>
                 </div>
               </div>
-              <p v-if="!facilityRecordIsNew" class="m-0 px-4 pb-4 text-caption text-muted-foreground">{{ t('applicationsPage.facilityRecordDomainReadonly') }}</p>
+              <div v-if="facilityRecordDomainRenamed" class="px-4 pb-4">
+                <InfoBar tone="info">{{ t('applicationsPage.facilityRecordDomainRenameHint', { from: facilityRecordId, to: (facilityRecordDraft.domain ?? '').trim().toLowerCase() }) }}</InfoBar>
+              </div>
             </DetailSection>
 
             <DetailSection :title="t('applicationsPage.facilityRecordOrigins')" :description="t('applicationsPage.facilityRecordOriginsHint')">

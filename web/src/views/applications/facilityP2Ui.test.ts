@@ -67,4 +67,13 @@ describe('facility settings P2 controls', () => {
     expect(model).toContain('isValidDomainClientMaxBodySize');
     expect(model).toContain('delete next.hstsEnabled');
   });
+
+  it('allows renaming an existing facility domain record and passes applyServerIds', () => {
+    expect(source).toContain('facilityRecordDomainRenamed');
+    expect(source).toContain("t('applicationsPage.facilityRecordDomainRenameHint'");
+    expect(source).not.toContain('facilityRecordDomainReadonly');
+    expect(source).not.toContain(':disabled="!facilityRecordIsNew"');
+    expect(source).toContain('draft.domain = (draft.domain ?? \'\').trim().toLowerCase()');
+    expect(source).toContain('applyConfigRecord(result.record.recordId, result.applyServerIds)');
+  });
 });

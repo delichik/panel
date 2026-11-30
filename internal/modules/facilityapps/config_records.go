@@ -292,7 +292,7 @@ func (s *Service) DeleteConfigRecord(ctx context.Context, recordID string, expec
 	return nil
 }
 
-func (s *Service) ApplyConfigRecord(ctx context.Context, recordID string) error {
+func (s *Service) ApplyConfigRecord(ctx context.Context, recordID string, extraServerIDs ...string) error {
 	record, err := s.GetConfigRecord(ctx, recordID)
 	if err != nil {
 		return err
@@ -302,6 +302,9 @@ func (s *Service) ApplyConfigRecord(ctx context.Context, recordID string) error 
 		return err
 	}
 	serverIDs := anyAccessRouteServerIDs(record.Domain.AnyAccess, record.Domain.OriginServerIDs, cfg.DeploymentServers)
+	if len(extraServerIDs) > 0 {
+		serverIDs = uniqueSorted(append(serverIDs, intersectStrings(extraServerIDs, cfg.DeploymentServers)...))
+	}
 	if err := s.triggerConfigReload(ctx, recordID, serverIDs); err != nil {
 		return panelerr.New(http.StatusInternalServerError, "facility_config_apply_failed", err.Error())
 	}

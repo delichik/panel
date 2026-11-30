@@ -1362,8 +1362,20 @@ export function facilityStaticAssetContent(recordId: string, assetName: string):
 
 export function facilityDiagnostics(session: FacilityEditSession): Diagnostic[] {
   const issues: Diagnostic[] = [];
-  if (!(session.draft.domain ?? '').trim()) issues.push({ code: 'facility_domain_required', severity: 'error', field: 'domain', message: 'Domain is required.' });
+  const sourceRecordId = normalizeRecordId(session.recordId);
+  const targetDomain = normalizeRecordId(session.draft.domain);
+  if (!targetDomain) issues.push({ code: 'facility_domain_required', severity: 'error', field: 'domain', message: 'Domain is required.' });
   if ((session.draft.domain ?? '').includes('conflict')) issues.push({ code: 'facility_domain_owner_conflict', severity: 'error', message: 'Domain is already used by another route.' });
+  if (targetDomain) {
+    const duplicate = mockConfigRecords.find((record) => record.recordId === targetDomain && record.recordId !== sourceRecordId);
+    if (duplicate) {
+      issues.push(
+        duplicate.kind === 'facility_domain'
+          ? { code: 'facility_domain_duplicate', severity: 'error', field: 'domain', message: 'Reverse proxy domain is duplicated.' }
+          : { code: 'facility_domain_owner_conflict', severity: 'error', field: 'domain', message: 'Domain is already used by another route.' },
+      );
+    }
+  }
   if (!(session.draft.originServerIds ?? []).length) issues.push({ code: 'facility_origin_servers_required', severity: 'error', field: 'originServerIds', message: 'At least one origin server is required.' });
   if (!isValidMockClientMaxBodySize(session.draft.clientMaxBodySize)) {
     issues.push({ code: 'facility_client_max_body_size_invalid', severity: 'error', field: 'clientMaxBodySize', message: 'The request body limit must use nginx size syntax between 1k and 1024m.' });
@@ -1390,15 +1402,24 @@ export function commitFacilitySession(id: string) {
   const session = facilitySessions.get(id);
   if (!session) return null;
   if ((session.draft.domain ?? '').includes('commit-fail')) throw new Error('Gateway commit failed after preview.');
-  const recordId = normalizeRecordId(session.recordId);
-  const existingIndex = mockConfigRecords.findIndex((record) => record.recordId === recordId);
+  const sourceRecordId = normalizeRecordId(session.recordId);
+  const targetRecordId = normalizeRecordId(session.draft.domain) || sourceRecordId;
+  const existingIndex = mockConfigRecords.findIndex((record) => record.recordId === sourceRecordId);
   const existing = existingIndex >= 0 ? mockConfigRecords[existingIndex] : undefined;
+  const conflict = mockConfigRecords.find((record) => record.recordId === targetRecordId && record.recordId !== sourceRecordId);
+  if (conflict) {
+    const code = conflict.kind === 'facility_domain' ? 'facility_domain_duplicate' : 'facility_domain_owner_conflict';
+    throw Object.assign(
+      new Error(code === 'facility_domain_duplicate' ? 'Reverse proxy domain is duplicated.' : 'Domain is already used by another route.'),
+      { code },
+    );
+  }
   const version = (existing?.version ?? 0) + 1;
   const domain = cloneFacilityDomainValue(session.draft);
-  domain.domain = (domain.domain || recordId).trim().toLowerCase();
+  domain.domain = targetRecordId;
   domain.version = version;
   const record: ConfigRecord = {
-    recordId,
+    recordId: targetRecordId,
     kind: existing?.kind ?? 'facility_domain',
     version,
     domain,
@@ -1421,7 +1442,10 @@ export function commitFacilitySession(id: string) {
   syncMockFacilityFromRecords();
   session.state = 'committed';
   session.committedAt = now;
-  const affected = affectedGatewaysForRecord(domain);
+  const affected = [...new Set([
+    ...(existing ? affectedGatewaysForRecord(existing.domain) : []),
+    ...affectedGatewaysForRecord(domain),
+  ])];
   const result = {
     record,
     config: mockFacility,

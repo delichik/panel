@@ -23,7 +23,7 @@ type service interface {
 	ListConfigRecords(ctx context.Context) ([]ConfigRecord, error)
 	GetConfigRecord(ctx context.Context, recordID string) (ConfigRecord, error)
 	DeleteConfigRecord(ctx context.Context, recordID string, expectedVersion int) error
-	ApplyConfigRecord(ctx context.Context, recordID string) error
+	ApplyConfigRecord(ctx context.Context, recordID string, extraServerIDs ...string) error
 	ReconcileReverseProxyNow(ctx context.Context, in ReconcileReverseProxyInput) (ReconcileResult, error)
 	RequestDNSSync(ctx context.Context, req DNSSyncRequest) (DNSSyncResult, error)
 	BeginFacilityEditSession(context.Context, BeginFacilityEditSessionInput) (FacilityEditSession, error)
@@ -317,7 +317,15 @@ func (h *Handler) DeleteConfigRecord(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ApplyConfigRecord(w http.ResponseWriter, r *http.Request) {
 	recordID := r.PathValue("recordId")
-	if err := h.service.ApplyConfigRecord(r.Context(), recordID); err != nil {
+	var in struct {
+		ServerIDs []string `json:"serverIds"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if !httpx.Decode(w, r, &in) {
+			return
+		}
+	}
+	if err := h.service.ApplyConfigRecord(r.Context(), recordID, in.ServerIDs...); err != nil {
 		httpx.Error(w, err)
 		return
 	}

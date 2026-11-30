@@ -410,6 +410,69 @@ describe('domain mock routes', () => {
     expect(previewEnvelope.data.token.action).toBe('facility.reverse_proxy.commit');
   });
 
+  it('renames an existing facility config record while preserving static assets and rejecting duplicates', async () => {
+    const before = (await (await fetch('/api/v1/facility-apps/reverse-proxy/config-records/static.example.test')).json()).data;
+    const created = await fetch('/api/v1/facility-apps/reverse-proxy/edit-sessions', { method: 'POST', body: JSON.stringify({ recordId: 'static.example.test' }) });
+    const session = (await created.json()).data;
+
+    // Duplicate target domain must fail validation.
+    const dupPatch = await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${session.id}/draft`, {
+      method: 'PATCH',
+      body: JSON.stringify({ draft: { ...before.domain, domain: 'status.example.test' } }),
+    });
+    const dupSession = (await dupPatch.json()).data;
+    const dupValidate = await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${session.id}/validate`, {
+      method: 'POST',
+      body: JSON.stringify({ revision: dupSession.revision }),
+    });
+    const dupResult = (await dupValidate.json()).data;
+    expect(dupResult.valid).toBe(false);
+    expect(dupResult.diagnostics.some((item: { code: string }) => item.code === 'facility_domain_duplicate')).toBe(true);
+
+    // Renaming to a free domain succeeds, bumps version, and migrates private assets.
+    const patched = await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${session.id}/draft`, {
+      method: 'PATCH',
+      body: JSON.stringify({ draft: { ...before.domain, domain: 'renamed.example.test' } }),
+    });
+    const patchedSession = (await patched.json()).data;
+    const preview = await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${session.id}/preview`, {
+      method: 'POST',
+      body: JSON.stringify({ revision: patchedSession.revision }),
+    });
+    const previewToken = (await preview.json()).data.token.value;
+    const commit = await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${session.id}/commit`, {
+      method: 'POST',
+      body: JSON.stringify({ revision: patchedSession.revision, baseResourceVersion: session.baseResourceVersion.value, previewToken }),
+    });
+    expect(commit.status).toBe(200);
+    const committed = (await commit.json()).data;
+    expect(committed.record.recordId).toBe('renamed.example.test');
+    expect(committed.record.domain.domain).toBe('renamed.example.test');
+    expect(committed.record.version).toBe(before.version + 1);
+    expect(committed.record.staticAssets?.length).toBe(before.staticAssets?.length ?? 0);
+
+    expect((await fetch('/api/v1/facility-apps/reverse-proxy/config-records/static.example.test')).status).toBe(404);
+    const loaded = (await (await fetch('/api/v1/facility-apps/reverse-proxy/config-records/renamed.example.test')).json()).data;
+    expect(loaded.version).toBe(before.version + 1);
+    expect(loaded.staticAssets?.length).toBe(before.staticAssets?.length ?? 0);
+
+    // Rename back so subsequent tests in this file still see static.example.test.
+    const restoreSession = (await (await fetch('/api/v1/facility-apps/reverse-proxy/edit-sessions', { method: 'POST', body: JSON.stringify({ recordId: 'renamed.example.test' }) })).json()).data;
+    const restorePatched = (await (await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${restoreSession.id}/draft`, {
+      method: 'PATCH',
+      body: JSON.stringify({ draft: { ...loaded.domain, domain: 'static.example.test' } }),
+    })).json()).data;
+    const restorePreview = (await (await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${restoreSession.id}/preview`, {
+      method: 'POST',
+      body: JSON.stringify({ revision: restorePatched.revision }),
+    })).json()).data;
+    const restored = await fetch(`/api/v1/facility-apps/reverse-proxy/edit-sessions/${restoreSession.id}/commit`, {
+      method: 'POST',
+      body: JSON.stringify({ revision: restorePatched.revision, baseResourceVersion: restoreSession.baseResourceVersion.value, previewToken: restorePreview.token.value }),
+    });
+    expect(restored.status).toBe(200);
+  });
+
   it('round-trips a per-domain port 80 override through a config-record commit', async () => {
     const record = (await (await fetch('/api/v1/facility-apps/reverse-proxy/config-records/status.example.test')).json()).data;
     expect(record.domain.httpPortMode).toBe('');

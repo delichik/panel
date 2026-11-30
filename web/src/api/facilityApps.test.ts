@@ -42,4 +42,20 @@ describe('entrance-proxy image actions', () => {
     expect(calls[1]![1].method).toBe('POST');
     expect(bodyOf(calls[1]!)).toEqual({ serverIds: ['srv-1', 'srv-2'] });
   });
+
+  it('applies a config record with optional target gateway serverIds', async () => {
+    const fetchMock = vi.fn(async () => envelope({ recordId: 'new.example.test' }, 202));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await reverseProxyFacilityApi.applyConfigRecord('new.example.test');
+    await reverseProxyFacilityApi.applyConfigRecord('new.example.test', ['srv-1', 'srv-2']);
+
+    const calls = fetchMock.mock.calls as unknown as FetchCall[];
+    expect(calls[0]![0]).toBe('/api/v1/facility-apps/reverse-proxy/config-records/new.example.test/apply');
+    expect(calls[0]![1].method).toBe('POST');
+    expect(calls[0]![1].body).toBeUndefined();
+    expect(calls[1]![0]).toBe('/api/v1/facility-apps/reverse-proxy/config-records/new.example.test/apply');
+    expect(calls[1]![1].method).toBe('POST');
+    expect(bodyOf(calls[1]!)).toEqual({ serverIds: ['srv-1', 'srv-2'] });
+  });
 });

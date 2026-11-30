@@ -10,6 +10,13 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- 允许修改入口代理设施域名记录的域名（2026-11-30，跨前后端，无 API/表/路由/后台任务数量变化）：
+  - **后端**：`FacilityEditSession` 保留源 `recordId` 供加载私有资产与 CAS/rebase，`draft.domain` 承载目标域名；`commitFacilityManifestDB` 在同一事务内原子更新 `reverse_proxy_routes.domain`（`version=base+1`）并迁移 `facility_static_assets.record_id`，校验目标域名不与其它设施/应用路由冲突（`facility_domain_duplicate`/`facility_domain_owner_conflict`）；改名提交同时触发旧域名与新域名 DNS 同步（清理旧域名托管记录与 `dns_sync_json`）；崩溃恢复（`facilityManifestDBCommitted`/`recoverFacilityEditRecord`）按目标域名核对 DB 并对新旧域名发起 reload/DNS 同步；`POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/apply` 接受可选 `{serverIds}`，与当前网关取交集并入重载范围。
+  - **前端**：移除单条设施记录编辑页域名输入框只读限制，加载完整记录列表做本地重复校验（排除自身），改名时显示 `applicationsPage.facilityRecordDomainRenameHint`，提交携带 `draft.domain` 并向 `applyConfigRecord` 传入 `result.applyServerIds`；`isConflictError` 不吞掉域名冲突错误码；Mock 同步支持改名校验与提交。
+  - **不变**：主 Panel `method/path`、ORM 表数、前端路由声明与后台任务类型均无变化。
+  - **验收**：`FAC-RP-002`、`FAC-RP-003`、`FAC-RP-004`、`FAC-RP-005`、`FAC-RP-010`、`FAC-RP-011`、`UI-FAC-007`。
+  - **验证证据**：`internal/modules/facilityapps/rename_record_test.go`（改名保留资产与 Nginx 渲染、冲突与过期版本、旧+新 DNS 同步、改名+源站变更跨网关 apply、崩溃恢复回滚与前滚）、`task build:backend`；前端 `facilityApps.test.ts`、`domainRoutes.test.ts`、`facilityP2Ui.test.ts`、`i18n.test.ts`、`task test:web`、`task build:web`。
+
 - SSH 访问记录（2026-11-23，新增第五库与服务器详情子视图）：
   - **入口**：主 Panel 新增两条只读 API `GET /api/v1/servers/{id}/ssh-access/sessions`、`GET /api/v1/servers/{id}/ssh-access/attempts`，`method/path` **221 → 223**（`routes_manifest_test.go` 的 `wantCount=223` 与哈希已更新）；前端仍为 **36** 条路由（子视图走 `subtab`，不新增路由）。
   - **持久化**：新增独立安全库 `security.db`（第五库，`config.SecurityDatabase` / `PANEL_SECURITY_DATABASE`，空值派生 app 库同目录），新增 `ssh_access_sessions`、`ssh_access_attempts` 两表，ORM 表 **53 → 55**；无跨库外键，服务器删除后孤儿行每小时清扫；备份归档新增 `databases/security.db`。

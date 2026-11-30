@@ -103,7 +103,7 @@ func (s *Service) BeginFacilityEditSession(ctx context.Context, in BeginFacility
 			draft = loaded
 		}
 	}
-	draft.Domain = recordID
+	draft.Domain = facilityRecordTargetDomain(recordID, draft.Domain)
 	draft.Version = baseVersion
 	raw, err := json.Marshal(draft)
 	if err != nil {
@@ -200,7 +200,7 @@ func (s *Service) PatchFacilityEditSession(ctx context.Context, sessionID string
 		baseVersion = requestedBase
 	}
 	draft := cloneFacilityRouteDomain(in.Draft)
-	draft.Domain = record.RecordID
+	draft.Domain = strings.ToLower(strings.TrimSpace(draft.Domain))
 	draft.Version = baseVersion
 	raw, err := json.Marshal(draft)
 	if err != nil {
@@ -537,6 +537,11 @@ func (s *Service) CommitFacilityEditSession(ctx context.Context, sessionID, idem
 	}
 	diagnostics := s.validateFacilityEditDraft(ctx, record)
 	if facilityDiagnosticsBlock(diagnostics) {
+		for _, diag := range diagnostics {
+			if diag.Severity == "error" && (diag.Code == "facility_domain_duplicate" || diag.Code == "facility_domain_owner_conflict") {
+				return FacilityEditCommitResult{}, panelerr.WithDetails(panelerr.Conflict(diag.Code, diag.Message), map[string]any{"diagnostics": diagnostics})
+			}
+		}
 		return FacilityEditCommitResult{}, panelerr.WithDetails(panelerr.Validation("facility_reverse_proxy_invalid", "facility edit session is invalid"), map[string]any{"diagnostics": diagnostics})
 	}
 	manifest, err := s.prepareFacilityCommitManifest(record)
@@ -598,7 +603,8 @@ func (s *Service) CommitFacilityEditSession(ctx context.Context, sessionID, idem
 	}
 	manifest.DBCommitted = true
 	_ = writeFacilityManifest(manifestPath, manifest)
-	committed, err := s.GetConfigRecord(ctx, record.RecordID)
+	targetRecordID := manifest.targetRecordID()
+	committed, err := s.GetConfigRecord(ctx, targetRecordID)
 	if err != nil {
 		return FacilityEditCommitResult{}, err
 	}
@@ -615,7 +621,13 @@ func (s *Service) CommitFacilityEditSession(ctx context.Context, sessionID, idem
 		result.Config = config
 	}
 	if facilityDomainDNSChanged(previous, committed.Domain) {
-		if _, dnsErr := s.triggerDNSSync(ctx, []string{committed.RecordID}, "facility_app", false); dnsErr != nil {
+		dnsDomains := []string{committed.RecordID}
+		if previous != nil {
+			if prev := normalizeDNSName(previous.Domain); prev != "" && prev != normalizeDNSName(committed.RecordID) {
+				dnsDomains = append(dnsDomains, prev)
+			}
+		}
+		if _, dnsErr := s.triggerDNSSync(ctx, dnsDomains, "facility_app", false); dnsErr != nil {
 			result.Diagnostics = append(result.Diagnostics, applications.Diagnostic{Code: "facility_dns_sync_failed", Severity: "warning", Message: i18n.Translate("facility_dns_sync_failed", "Configuration was committed, but requesting the DNS record sync failed"), Details: map[string]any{"error": dnsErr.Error()}})
 		}
 	}
@@ -649,8 +661,8 @@ func (s *Service) DiscardFacilityEditSession(ctx context.Context, sessionID stri
 }
 
 func (s *Service) validateFacilityEditDraft(ctx context.Context, record facilityEditRecord) []applications.Diagnostic {
-	draft := record.Draft
-	draft.Domain = record.RecordID
+	draft := cloneFacilityRouteDomain(record.Draft)
+	draft.Domain = strings.ToLower(strings.TrimSpace(draft.Domain))
 	plane, err := s.loadConfig(ctx)
 	if err != nil {
 		return facilityDiagnosticForError(err)
@@ -688,6 +700,9 @@ func (s *Service) validateFacilityEditDraft(ctx context.Context, record facility
 	}
 	if len(assetDiagnostics) > 0 {
 		return assetDiagnostics
+	}
+	if err := s.validateFacilityRecordDomainConflict(ctx, record.RecordID, normalized.Domain); err != nil {
+		return facilityDiagnosticForError(err)
 	}
 	snapshot := ReverseProxyConfig{ID: ReverseProxyID, DeploymentServers: append([]string(nil), plane.DeploymentServers...), Domains: []FacilityRouteDomain{normalized}}
 	if err := s.validateRouteConflicts(ctx, snapshot); err != nil {
@@ -778,7 +793,7 @@ func (s *Service) loadFacilityEditSession(ctx context.Context, sessionID string)
 		return facilityEditRecord{}, err
 	}
 	record.Assets = assets
-	if record.Draft.Domain == "" {
+	if record.Draft.Domain == "" && !hasDraftDomainKey(draftRaw) {
 		record.Draft.Domain = record.RecordID
 	}
 	for pathIndex := range record.Draft.Paths {
@@ -871,7 +886,7 @@ func (s *Service) prepareFacilityCommitManifest(record facilityEditRecord) (faci
 		return facilityCommitManifest{}, err
 	}
 	draft := cloneFacilityRouteDomain(record.Draft)
-	draft.Domain = record.RecordID
+	draft.Domain = strings.ToLower(strings.TrimSpace(draft.Domain))
 	baseVersion, _ := strconv.Atoi(record.BaseResourceVersion.Value)
 	var previous *FacilityRouteDomain
 	if loaded, err := s.facilityRecordDomain(context.Background(), record.RecordID); err == nil {
@@ -966,12 +981,15 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 	if err != nil {
 		return err
 	}
-	domain := manifest.Domain
-	domain.Domain = manifest.RecordID
+	sourceRecordID := strings.ToLower(strings.TrimSpace(manifest.RecordID))
+	domain := cloneFacilityRouteDomain(manifest.Domain)
+	domain.Domain = manifest.targetRecordID()
 	normalized, err := normalizeFacilityDomain(domain, plane.DeploymentServers)
 	if err != nil {
 		return err
 	}
+	targetRecordID := normalized.Domain
+	sameRecord := targetRecordID == sourceRecordID
 	originsRaw, err := json.Marshal(normalized.OriginServerIDs)
 	if err != nil {
 		return err
@@ -1001,43 +1019,102 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM facility_static_assets WHERE record_id=?`, manifest.RecordID); err != nil {
-		return err
-	}
-	for _, asset := range manifest.Assets {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO facility_static_assets(id,record_id,name,kind,content_mode,filename,size,sha256,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, asset.FinalID, manifest.RecordID, asset.Name, asset.Kind, asset.ContentMode, asset.Filename, asset.Size, asset.SHA256, asset.CreatedAt, asset.UpdatedAt); err != nil {
-			return err
-		}
-	}
 	now := formatTime(time.Now().UTC())
-	var currentVersion int
-	rowErr := tx.QueryRowContext(ctx, `SELECT version FROM reverse_proxy_routes WHERE domain=?`, manifest.RecordID).Scan(&currentVersion)
-	if rowErr != nil && rowErr != sql.ErrNoRows {
-		return rowErr
-	}
 	var result sql.Result
-	if rowErr == sql.ErrNoRows {
-		if manifest.BaseVersion != 0 {
-			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": 0})
+	renamed := false
+	insertRoute := func() (sql.Result, error) {
+		var existingAppID string
+		var existingVersion int
+		checkErr := tx.QueryRowContext(ctx, `SELECT app_id,version FROM reverse_proxy_routes WHERE domain=?`, targetRecordID).Scan(&existingAppID, &existingVersion)
+		if checkErr != nil && checkErr != sql.ErrNoRows {
+			return nil, checkErr
 		}
-		result, err = tx.ExecContext(ctx, `INSERT INTO reverse_proxy_routes(domain,app_id,version,origin_server_ids,any_access_json,target_port,paths_json,https_enabled,http2_enabled,http3_enabled,custom_server_directives,http_port_mode,hsts_enabled,client_max_body_size,created_at,updated_at) VALUES(?,?,1,?,?,0,?,?,?,?,?,?,?,?,?,?)`,
-			manifest.RecordID, proxyApplicationID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, now)
-	} else if currentVersion != manifest.BaseVersion {
-		return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": currentVersion})
+		if checkErr == nil {
+			if existingAppID != proxyApplicationID && existingAppID != "facility_reverse_proxy" {
+				return nil, panelerr.Conflict("facility_domain_owner_conflict", "Reverse proxy domain is already used by another route")
+			}
+			if !sameRecord {
+				return nil, panelerr.Conflict("facility_domain_duplicate", "Reverse proxy domain is already used by another facility record")
+			}
+			return nil, panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": 0, "currentVersion": existingVersion})
+		}
+		return tx.ExecContext(ctx, `INSERT INTO reverse_proxy_routes(domain,app_id,version,origin_server_ids,any_access_json,target_port,paths_json,https_enabled,http2_enabled,http3_enabled,custom_server_directives,http_port_mode,hsts_enabled,client_max_body_size,created_at,updated_at) VALUES(?,?,1,?,?,0,?,?,?,?,?,?,?,?,?,?)`,
+			targetRecordID, proxyApplicationID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, now)
+	}
+	if sameRecord {
+		var currentAppID string
+		var currentVersion int
+		rowErr := tx.QueryRowContext(ctx, `SELECT app_id,version FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&currentAppID, &currentVersion)
+		if rowErr != nil && rowErr != sql.ErrNoRows {
+			return rowErr
+		}
+		if rowErr == sql.ErrNoRows {
+			if manifest.BaseVersion != 0 {
+				return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": 0})
+			}
+			result, err = insertRoute()
+		} else if currentAppID != proxyApplicationID && currentAppID != "facility_reverse_proxy" {
+			return panelerr.Conflict("facility_domain_owner_conflict", "Reverse proxy domain is already used by another route")
+		} else if currentVersion != manifest.BaseVersion {
+			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": currentVersion})
+		} else {
+			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
+				string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+		}
 	} else {
-		result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
-			string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, manifest.RecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+		var sourceAppID string
+		var currentVersion int
+		rowErr := tx.QueryRowContext(ctx, `SELECT app_id,version FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&sourceAppID, &currentVersion)
+		if rowErr != nil && rowErr != sql.ErrNoRows {
+			return rowErr
+		}
+		if rowErr == sql.ErrNoRows {
+			if manifest.BaseVersion != 0 {
+				return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": 0})
+			}
+			result, err = insertRoute()
+		} else if sourceAppID != proxyApplicationID && sourceAppID != "facility_reverse_proxy" {
+			return panelerr.Validation("facility_record_not_facility_domain", "application route records must be edited from the application editor")
+		} else if currentVersion != manifest.BaseVersion {
+			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": currentVersion})
+		} else {
+			var targetAppID string
+			targetErr := tx.QueryRowContext(ctx, `SELECT app_id FROM reverse_proxy_routes WHERE domain=?`, targetRecordID).Scan(&targetAppID)
+			if targetErr != nil && targetErr != sql.ErrNoRows {
+				return targetErr
+			}
+			if targetErr == nil {
+				if targetAppID == proxyApplicationID || targetAppID == "facility_reverse_proxy" {
+					return panelerr.Conflict("facility_domain_duplicate", "Reverse proxy domain is already used by another facility record")
+				}
+				return panelerr.Conflict("facility_domain_owner_conflict", "Reverse proxy domain is already used by another route")
+			}
+			renamed = true
+			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET domain=?,version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
+				targetRecordID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+		}
 	}
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
-			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "recordId": manifest.RecordID})
+			if renamed || (manifest.BaseVersion == 0 && !sameRecord) {
+				return panelerr.Conflict("facility_domain_duplicate", "Reverse proxy domain is already used by another facility record")
+			}
+			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "recordId": targetRecordID})
 		}
 		return err
 	}
 	if affected, _ := result.RowsAffected(); affected != 1 {
 		var latest int
-		_ = tx.QueryRowContext(ctx, `SELECT version FROM reverse_proxy_routes WHERE domain=?`, manifest.RecordID).Scan(&latest)
+		_ = tx.QueryRowContext(ctx, `SELECT version FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&latest)
 		return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": latest})
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM facility_static_assets WHERE record_id=?`, sourceRecordID); err != nil {
+		return err
+	}
+	for _, asset := range manifest.Assets {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO facility_static_assets(id,record_id,name,kind,content_mode,filename,size,sha256,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, asset.FinalID, targetRecordID, asset.Name, asset.Kind, asset.ContentMode, asset.Filename, asset.Size, asset.SHA256, asset.CreatedAt, asset.UpdatedAt); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -1128,7 +1205,8 @@ func (s *Service) recoverFacilityEditRecord(ctx context.Context, record facility
 		s.resetFacilityCommit(ctx, record.ID, record.CommitLeaseOwner, FacilityEditSessionActive, "")
 		return
 	}
-	committed, err := s.GetConfigRecord(ctx, manifest.RecordID)
+	targetRecordID := manifest.targetRecordID()
+	committed, err := s.GetConfigRecord(ctx, targetRecordID)
 	if err != nil {
 		s.resetFacilityCommit(ctx, record.ID, record.CommitLeaseOwner, FacilityEditSessionConflict, `{"code":"commit_outcome_ambiguous"}`)
 		return
@@ -1146,12 +1224,22 @@ func (s *Service) recoverFacilityEditRecord(ctx context.Context, record facility
 	if config, cfgErr := s.GetReverseProxy(ctx); cfgErr == nil {
 		result.Config = config
 	}
-	if err := s.triggerConfigReload(ctx, manifest.RecordID, applyIDs); err != nil {
+	if err := s.triggerConfigReload(ctx, targetRecordID, applyIDs); err != nil {
 		result.ApplyRequested = false
 		result.Diagnostics = append(result.Diagnostics, applications.Diagnostic{Code: "facility_apply_request_failed", Severity: "warning", Message: i18n.Translate("facility_apply_request_failed", "Configuration was recovered, but applying it could not be requested"), Details: map[string]any{"error": err.Error()}})
 	}
-	if pending := s.pendingDNSDomains(ctx); len(pending) > 0 {
-		if _, err := s.triggerDNSSync(ctx, pending, "facility_recovery", false); err != nil {
+	dnsDomains := s.pendingDNSDomains(ctx)
+	if facilityDomainDNSChanged(manifest.PreviousDomain, committed.Domain) {
+		dnsDomains = append(dnsDomains, committed.RecordID)
+		if manifest.PreviousDomain != nil {
+			if prev := normalizeDNSName(manifest.PreviousDomain.Domain); prev != "" && prev != normalizeDNSName(committed.RecordID) {
+				dnsDomains = append(dnsDomains, prev)
+			}
+		}
+	}
+	dnsDomains = uniqueSorted(dnsDomains)
+	if len(dnsDomains) > 0 {
+		if _, err := s.triggerDNSSync(ctx, dnsDomains, "facility_recovery", false); err != nil {
 			result.Diagnostics = append(result.Diagnostics, applications.Diagnostic{Code: "facility_dns_sync_failed", Severity: "warning", Message: i18n.Translate("facility_dns_sync_failed", "Configuration was recovered, but requesting the DNS record sync failed"), Details: map[string]any{"error": err.Error()}})
 		}
 	}
@@ -1160,7 +1248,8 @@ func (s *Service) recoverFacilityEditRecord(ctx context.Context, record facility
 }
 
 func (s *Service) facilityManifestDBCommitted(ctx context.Context, manifest facilityCommitManifest) bool {
-	row, err := s.loadRouteRow(ctx, manifest.RecordID)
+	targetRecordID := manifest.targetRecordID()
+	row, err := s.loadRouteRow(ctx, targetRecordID)
 	if err != nil || row.Version != manifest.BaseVersion+1 {
 		return false
 	}
@@ -1176,11 +1265,13 @@ func (s *Service) facilityManifestDBCommitted(ctx context.Context, manifest faci
 	if err != nil {
 		return false
 	}
-	want, err := normalizeFacilityDomain(manifest.Domain, plane.DeploymentServers)
+	wantDomain := cloneFacilityRouteDomain(manifest.Domain)
+	wantDomain.Domain = targetRecordID
+	want, err := normalizeFacilityDomain(wantDomain, plane.DeploymentServers)
 	if err != nil || !facilityDomainsEqual(want, got) {
 		return false
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,sha256 FROM facility_static_assets WHERE record_id=?`, manifest.RecordID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,sha256 FROM facility_static_assets WHERE record_id=?`, targetRecordID)
 	if err != nil {
 		return false
 	}
@@ -1338,9 +1429,49 @@ func (s *Service) facilityRecordDomain(ctx context.Context, recordID string) (*F
 	return &domain, nil
 }
 
+func (m facilityCommitManifest) targetRecordID() string {
+	return facilityRecordTargetDomain(m.RecordID, m.Domain.Domain)
+}
+
+func facilityRecordTargetDomain(recordID, draftDomain string) string {
+	if target := strings.ToLower(strings.TrimSpace(draftDomain)); target != "" {
+		return target
+	}
+	return strings.ToLower(strings.TrimSpace(recordID))
+}
+
+func hasDraftDomainKey(draftRaw string) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(draftRaw), &fields) != nil {
+		return false
+	}
+	_, ok := fields["domain"]
+	return ok
+}
+
+func (s *Service) validateFacilityRecordDomainConflict(ctx context.Context, sourceRecordID, targetDomain string) error {
+	sourceRecordID = strings.ToLower(strings.TrimSpace(sourceRecordID))
+	targetDomain = strings.ToLower(strings.TrimSpace(targetDomain))
+	if targetDomain == "" || targetDomain == sourceRecordID {
+		return nil
+	}
+	var appID string
+	err := s.db.QueryRowContext(ctx, `SELECT app_id FROM reverse_proxy_routes WHERE domain=?`, targetDomain).Scan(&appID)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if appID == proxyApplicationID || appID == "facility_reverse_proxy" {
+		return panelerr.Conflict("facility_domain_duplicate", "Reverse proxy domain is already used by another facility record")
+	}
+	return panelerr.Conflict("facility_domain_owner_conflict", "Reverse proxy domain is already used by another route")
+}
+
 func (s *Service) normalizeEditDomain(ctx context.Context, record facilityEditRecord) (FacilityRouteDomain, error) {
-	draft := record.Draft
-	draft.Domain = record.RecordID
+	draft := cloneFacilityRouteDomain(record.Draft)
+	draft.Domain = strings.ToLower(strings.TrimSpace(draft.Domain))
 	plane, err := s.loadConfig(ctx)
 	if err != nil {
 		return FacilityRouteDomain{}, err
