@@ -29,12 +29,12 @@
 | GAP-023 | 多实例任务调度 | 通用任务队首缓存只适用于单 Panel 进程，共享 SQLite 多实例下没有 claim/fencing 一致性 | 保持单实例部署边界，或先实现数据库级 claim/lease/fencing |
 | GAP-024 | Runtime event 丢弃观测 | 满缓冲丢弃计数/告警与批量失败重试没有稳定对外合同 | 事件仍非业务事实；新增指标/告警/重试合同和测试后关闭。**范围说明**：本轮指标弱网补报（`OBS-MET-009`）按合同只在 `Send` 失败时记录日志、缓冲满丢弃最老样本，不提供丢样计数/告警；不得据现有日志宣称该丢弃可观测，若产品要求可见丢样，请在本缺口内统一新增稳定计数与测试后再关闭 |
 | GAP-025 | 操作/任务/日志刷新 | `/operations`、`/tasks`、`/logs` 均保持手动刷新（页头 Refresh 带 loading）；不做隐式轮询或 summary/tail 探测。页面级窄屏/a11y 证据仍不足 | 补页面级验证后关闭；若产品改为可见自动刷新须先改合同 |
-| GAP-026 | 无效详情保留字段 | `runtimeEventDetailRetentionDays` 与 `runtime_event_details` 属兼容遗留且当前无有效业务意义 | 在可迁移版本中删除，或先定义真实写入/读取/清理合同，禁止半复活 |
+| GAP-026 | ~~无效详情保留字段~~（已关闭） | ~~`runtimeEventDetailRetentionDays` 与 `runtime_event_details` 属兼容遗留且当前无有效业务意义~~ | 已清理：`RuntimeEventDetail` ORM 模型、表清单、`runtime_data_clear.go` 及前后端遗留 i18n 词条已移除；通过一次性迁移 `drop_legacy_runtime_event_details` 与 `cleanup_legacy_runtime_event_detail_retention` 清理旧库表与残留设置行（`TestMigrateDropsLegacyOverviewAndRuntimeEventDetailArtifacts` 覆盖） |
 | GAP-027 | 复杂表单本地验证 | DNS 域名/记录与证书签发/自签/密钥资产表单已补轻量本地校验（必填与基本域名形状、字段错误、无效时禁用保存）；设置页 general/security/certificates/agent/system（品牌+服务器变量）分区已补本地校验并在无效时不发自动保存请求（`UI-SET-014`）；applications 编辑器等仍有更多输入依赖服务端 | 继续为剩余高频/安全关键输入增加本地阻止，同时完整保留服务端结构化错误 |
 | GAP-028 | 启动灾难兜底语言 | i18n 初始化失败前的启动兜底只有英文 | 保持仅灾难兜底例外；不得复制到正常页面，有可行初始化方案时补多语言 |
 | GAP-029 | 失联节点的应用清理 | 服务器被删除时其应用实例记录随外键级联清除，节点已不存在时该节点上的容器与持久数据无法再被回收；协调 Job 行也随删除一并清除，部署历史只保留在活动日志中 | 明确"删除失联节点等于放弃该节点上的运行态与数据"的产品语义，并让受影响应用自动停用、回到可重新选定部署目标的状态（`SRV-DEL-006/007/009`）；若要求可回收的离线节点清理，需先定义离线节点的回收通道 |
 | GAP-030 | RunEngine 表合并（Phase B） | **已关闭**：部署 Run 在 `event_runs`（`type='application_deploy'`）；生产分派为 `Manager.Run` → Execute → `Controller.RunJob` → `Store.Claim`。due/wake 由统一 `tasks.Worker`（部署约 250ms）；Controller 池仅 per-app:server 串行。诊断 Event 不在合并范围。合同：`ENG-RUN-001..005`、`ENG-RET-001`、`TASK-DISPATCH-001..003` | 已关闭。若回归双 claim 池、日志覆盖 fence、或 Manager 对 remote-fence uncertain 行 Complete/Fail，重新打开 |
-| GAP-031 | 概览旧接口与卡片配置残留 | 首页 `/overview` 已改为多接口并行取数（`servers` + `metrics` + `network-probes` + `packages`/`images`），不再消费 `GET /api/v1/overview`、`/api/v1/overview/cards*` 与 `overview_card_configurations` 表；后端路由、卡片数据契约和表仍在，当前无前端消费者 | 在确认无其它消费者后单独清理：删除卡片路由/服务/表并在同一改动中更新 `api-route-inventory.md`、`OBS-OVW-002..008`（标记废弃）、覆盖矩阵与路由清单计数与哈希；清理前不得新增对旧接口的前端调用 |
+| GAP-031 | ~~概览旧接口与卡片配置残留~~（已关闭） | ~~首页 `/overview` 已改为多接口并行取数，后端 `GET /api/v1/overview`、`/api/v1/overview/cards*` 与 `overview_card_configurations` 表仍残留~~ | 已清理：移除 `internal/modules/observability/overview` 包、4 条 `/api/v1/overview*` 路由（主 Panel 218→214）、`OverviewCardConfiguration` 模型、服务器删除清理钩子及前端未消费的 `api/types/mocks/overview`；旧库由一次性迁移 `drop_legacy_overview_card_configurations` 删除旧表（`TestMigrateDropsLegacyOverviewAndRuntimeEventDetailArtifacts`、`TestAPIRouteManifest` 覆盖）；`OBS-OVW-001..008` 已标记废弃 |
 
 ## 缺口处理规则
 

@@ -304,10 +304,6 @@ func TestDeleteServerCancelsTasksAndCleansLocalReferences(t *testing.T) {
 		"app_1", "app", 1, "name: app\nimage: nginx\n", "selected", string(targets), 1, "job_1", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
-	cards := `[{"id":"card_1","kind":"cpu","width":3,"height":2,"range":"1h","networkDirection":"both","serverIds":["` + srv.ID + `","srv_other"]}]`
-	if _, err := store.AppDB().Exec(`INSERT INTO overview_card_configurations(id,cards_json,updated_at) VALUES('default',?,'2026-01-01T00:00:00Z')`, cards); err != nil {
-		t.Fatal(err)
-	}
 
 	if err := svc.Delete(context.Background(), srv.ID); err != nil {
 		t.Fatal(err)
@@ -351,13 +347,6 @@ func TestDeleteServerCancelsTasksAndCleansLocalReferences(t *testing.T) {
 	}
 	if appVersion != 2 {
 		t.Fatalf("expected application version to increment after target pruning, got %d", appVersion)
-	}
-	var rawCards string
-	if err := store.AppDB().QueryRow(`SELECT cards_json FROM overview_card_configurations WHERE id='default'`).Scan(&rawCards); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(rawCards, srv.ID) || !strings.Contains(rawCards, "srv_other") {
-		t.Fatalf("expected overview card server IDs to be pruned, got %s", rawCards)
 	}
 }
 

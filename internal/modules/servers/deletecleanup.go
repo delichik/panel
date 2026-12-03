@@ -51,9 +51,6 @@ func (s *Service) cleanupServerReferences(ctx context.Context, tx *sql.Tx, serve
 	if err != nil {
 		return nil, err
 	}
-	if err := s.removeServerFromOverviewCards(ctx, tx, serverID); err != nil {
-		return nil, err
-	}
 	if err := removeServerPersistentLocations(ctx, tx, serverID); err != nil {
 		return nil, err
 	}

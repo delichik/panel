@@ -579,6 +579,18 @@ func appMigrationSteps() []orm.Step {
 			_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS fail2ban_configs`)
 			return err
 		}},
+		{ID: "drop_legacy_overview_card_configurations", Run: func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS overview_card_configurations`)
+			return err
+		}},
+		{ID: "cleanup_legacy_runtime_event_detail_retention", Run: func(ctx context.Context, tx *sql.Tx) error {
+			exists, err := tableExistsOn(ctx, tx, "runtime_settings")
+			if err != nil || !exists {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `DELETE FROM runtime_settings WHERE key = 'runtimeEventDetailRetentionDays'`)
+			return err
+		}},
 	}
 }
 
@@ -770,6 +782,10 @@ func logMigrationSteps() []orm.Step {
 	return []orm.Step{
 		{ID: "remove_application_network_mode_and_proxy_target_type", Run: func(ctx context.Context, tx *sql.Tx) error {
 			return removeDeprecatedApplicationNetworkingOn(ctx, tx)
+		}},
+		{ID: "drop_legacy_runtime_event_details", Run: func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS runtime_event_details`)
+			return err
 		}},
 	}
 }

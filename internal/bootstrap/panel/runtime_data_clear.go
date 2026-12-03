@@ -124,7 +124,7 @@ func (a *App) clearRuntimeData(ctx context.Context) (result diagnostics.ClearRun
 	}
 	report("clearing_logs")
 	if err := clearNamedTablesBatched(ctx, a.store.LogDB(), []string{
-		"runtime_event_details", "runtime_events",
+		"runtime_events",
 	}, runtimeClearBatchSize); err != nil {
 		return result, err
 	}

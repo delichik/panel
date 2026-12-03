@@ -255,54 +255,6 @@ func (s *Service) removeServerFromApplicationTargets(ctx context.Context, tx *sq
 	return affected, nil
 }
 
-func (s *Service) removeServerFromOverviewCards(ctx context.Context, tx *sql.Tx, serverID string) error {
-	var rows []models.OverviewCardConfiguration
-	if err := orm.New(tx).From("overview_card_configurations").Where("cards_json<>?", "").All(ctx, &rows); err != nil {
-		return err
-	}
-	type update struct {
-		id  string
-		raw string
-	}
-	updates := []update{}
-	for _, row := range rows {
-		cards := row.CardsJSON
-		changed := false
-		for _, card := range cards {
-			values, ok := card["serverIds"].([]any)
-			if !ok {
-				continue
-			}
-			next := make([]any, 0, len(values))
-			for _, value := range values {
-				if text, ok := value.(string); ok && text == serverID {
-					changed = true
-					continue
-				}
-				next = append(next, value)
-			}
-			card["serverIds"] = next
-		}
-		if !changed {
-			continue
-		}
-		encoded, err := json.Marshal(cards)
-		if err != nil {
-			return err
-		}
-		updates = append(updates, update{id: row.ID, raw: string(encoded)})
-	}
-	for _, item := range updates {
-		if err := orm.New(tx).From("overview_card_configurations").Where("id=?", item.id).UpdateColumns(ctx, map[string]any{
-			"cards_json": item.raw,
-			"updated_at": time.Now().UTC().Format(time.RFC3339),
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (s *Service) List(ctx context.Context) ([]Server, error) {
 	out, err := s.repo.List(ctx)
 	if err != nil {

@@ -20,18 +20,18 @@ func AppModels() []any {
 		&ApplicationFile{}, &ApplicationInstance{}, &FacilityAppConfig{},
 		&FacilityStaticAsset{}, &ReverseProxyRoute{}, &FacilityProxyImageState{}, &FacilityEditSession{}, &FacilityEditSessionAsset{},
 		&FacilityEditSessionOperation{}, &StorageShareConfig{}, &StorageSharePartition{}, &NetworkProbeConfig{}, &NetworkProbeResult{}, &MetricsFacilityConfig{}, &Certificate{}, &SelfSignedCertificate{},
-		&KeyAsset{}, &OverviewCardConfiguration{}, &RuntimeSetting{}, &AppearanceSetting{}, &AuthState{},
+		&KeyAsset{}, &RuntimeSetting{}, &AppearanceSetting{}, &AuthState{},
 		&BackupRecord{},
 		&User{}, &Role{}, &RolePermission{}, &UserRole{}, &AccessCredential{}, &Task{}, &TaskStep{},
 	}
 }
 
-// LogModels 返回 log 库 4 张表的模型注册清单（进程事件索引、运行事件与密钥导出）。
+// LogModels 返回 log 库 3 张表的模型注册清单（进程事件索引、运行事件与密钥导出）。
 // application_revisions 已迁入 AppDB；events 已迁入 LogDB，旧 AppDB 中的 events
 // 与其他退役表在 Store.Migrate 末尾由已知表裁剪自动清理（不迁移旧事件数据）。
 func LogModels() []any {
 	return []any{
-		&Event{}, &RuntimeEvent{}, &RuntimeEventDetail{}, &KeyAssetExport{},
+		&Event{}, &RuntimeEvent{}, &KeyAssetExport{},
 	}
 }
 

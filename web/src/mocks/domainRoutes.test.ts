@@ -16,13 +16,6 @@ describe('domain mock routes', () => {
     globalThis.fetch = nativeFetch;
   });
 
-  it('serves overview card configuration on the real route', async () => {
-    const response = await fetch('/api/v1/overview/cards');
-    const envelope = await response.json();
-    expect(response.status).toBe(200);
-    expect(envelope.data.cards.length).toBeGreaterThan(0);
-  });
-
   it('scopes on-demand facility diagnostics to an existing gateway', async () => {
     const config = await (await fetch('/api/v1/facility-apps/reverse-proxy')).json();
     const serverId = config.data.deploymentServers[0];

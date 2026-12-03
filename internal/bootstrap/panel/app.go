@@ -26,7 +26,6 @@ import (
 	"panel/internal/modules/observability/diagnostics"
 	"panel/internal/modules/observability/metrics"
 	"panel/internal/modules/observability/metricsfacility"
-	"panel/internal/modules/observability/overview"
 	"panel/internal/modules/packages"
 	"panel/internal/modules/servers"
 	"panel/internal/modules/servers/credential"
@@ -252,7 +251,6 @@ func New(cfg config.Config) (*App, error) {
 		return nil, err
 	}
 	packageSvc := packages.NewService(store.AppDB(), serverSvc, executor, taskSvc, agentClient)
-	overviewSvc := overview.NewService(store.AppDB(), serverSvc, metricsSvc, packageSvc, overview.WithNetworkProbe(probeSvc))
 	if err := dns.MigrateProviderCredentials(context.Background(), store.AppDB(), secretStore); err != nil {
 		_ = store.Close()
 		return nil, err
@@ -425,7 +423,7 @@ func New(cfg config.Config) (*App, error) {
 		EnsureRoot: func() { _ = os.MkdirAll(backups.BackupsRootDir(cfg.DataRoot), 0o700) },
 		Enabled:    func() bool { return settingsSvc.WebDAVMountEnabled(settings.WebDAVMountBackups) },
 	})
-	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), overview.NewHandler(overviewSvc), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), webdavH, sshaccess.NewHandler(sshAccessSvc))
+	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), webdavH, sshaccess.NewHandler(sshAccessSvc))
 	logging.From(initCtx).Info("application initialized")
 	keepAsyncEvents = true
 	keepCache = true
@@ -520,7 +518,7 @@ func applicationSaveSessionDir(cfg config.Config) string {
 	return filepath.Join(cfg.DataRoot, "tmp", "application-save-sessions")
 }
 
-func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, overviewH *overview.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, webdavH *modwebdav.Handler, sshAccessH *sshaccess.Handler) {
+func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, webdavH *modwebdav.Handler, sshAccessH *sshaccess.Handler) {
 	a.mux.HandleFunc("GET /api/v1/setup/status", authH.SetupStatus)
 	a.mux.HandleFunc("POST /api/v1/setup", authH.Setup)
 	a.mux.HandleFunc("POST /api/v1/auth/login", authH.Login)
@@ -556,7 +554,6 @@ func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.H
 	metricsFacilityH.RegisterRoutes(a.mux, authenticated)
 	applicationH.RegisterRoutes(a.mux, authenticated)
 	taskH.RegisterRoutes(a.mux, authenticated)
-	overviewH.RegisterRoutes(a.mux, authenticated)
 	settingsH.RegisterRoutes(a.mux, authenticated)
 	appearanceH.RegisterRoutes(a.mux, authenticated)
 	systemH.RegisterRoutes(a.mux, authenticated)

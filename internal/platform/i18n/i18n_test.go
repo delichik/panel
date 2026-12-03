@@ -195,3 +195,96 @@ func TestTranslateLocaleCoversWebDAVValidation(t *testing.T) {
 	}
 }
 
+func TestTranslateLocaleCoversIdentityAndRBACErrors(t *testing.T) {
+	tests := map[string]string{
+		"setup_completed":                            "Panel 已完成初始化",
+		"builtin_username_locked":                    "内置管理员用户名在首次登录后不可修改",
+		"username_taken":                             "用户名已被占用",
+		"admin_password_required":                    "密码不能为空",
+		"admin_password_too_long":                    "密码不能超过 72 字节",
+		"permission_denied":                          "权限不足",
+		"credential_scope_restricted":                "临时访问凭据无权执行此操作",
+		"credential_read_only":                       "临时访问凭据仅支持只读操作",
+		"invalid_credential_name":                    "临时访问凭据名称长度必须在 1 到 64 个字符之间",
+		"invalid_credential_expiry":                  "临时访问凭据有效期必须在 60 到 1800 秒之间",
+		"invalid_credential_scope":                   "临时访问凭据权限范围必须为 readonly 或 readwrite",
+		"credential_management_requires_write_scope": "管理类访问需要 readwrite 权限范围",
+		"credential_limit_reached":                   "当前活跃的临时访问凭据数量已达上限",
+		"invalid_user_status":                        "用户状态必须为 active 或 disabled",
+		"cannot_disable_self":                        "不能禁用当前登录账号",
+		"display_name_required":                      "显示名称不能为空",
+		"cannot_delete_self":                         "不能删除当前登录账号",
+		"role_in_use":                                "该角色仍被用户使用，无法删除",
+		"builtin_role_not_assignable":                "管理员角色保留给内置管理员，无法分配给其他用户",
+		"invalid_role_name":                          "角色名称长度必须在 1 到 80 个字符之间",
+		"unknown_permission":                         "角色包含未知权限",
+		"role_permissions_required":                  "请至少选择一项权限",
+	}
+	for code, want := range tests {
+		if got := TranslateLocale(LocaleSimplifiedChinese, code, "fallback"); got != want {
+			t.Fatalf("translation for %s = %q, want %q", code, got, want)
+		}
+	}
+
+	prefixTests := []struct {
+		code    string
+		message string
+		want    string
+	}{
+		{"invalid_username", "Username must be 3..64 characters", "用户名长度必须在 3 到 64 个字符之间"},
+		{"invalid_username", "Username may only contain letters, digits, dot, underscore and hyphen", "用户名只能包含字母、数字、点、下划线和连字符"},
+		{"builtin_admin_immutable", "Built-in administrator cannot be deleted", "内置管理员不可删除"},
+		{"builtin_admin_immutable", "Built-in administrator password can only be changed by itself", "内置管理员密码只能由本人修改"},
+		{"builtin_role_immutable", "Built-in role cannot be modified", "内置角色不可修改"},
+		{"role_not_found", "Role not found: role-1", "角色不存在：role-1"},
+		{"permission_not_grantable", "Permission is reserved for the built-in administrator: access.users", "该权限保留给内置管理员，不能授予自定义角色：access.users"},
+		{"not_found", "user not found", "用户不存在"},
+		{"not_found", "role not found", "角色不存在"},
+		{"not_found", "access credential not found", "临时访问凭据不存在"},
+		{"not_found", "event not found", "事件不存在"},
+	}
+	for _, tt := range prefixTests {
+		if got := TranslateLocale(LocaleSimplifiedChinese, tt.code, tt.message); got != tt.want {
+			t.Fatalf("translation for (%s, %q) = %q, want %q", tt.code, tt.message, got, tt.want)
+		}
+	}
+}
+
+func TestTranslateLocaleCoversEventsLogsAndNotificationsErrors(t *testing.T) {
+	tests := map[string]string{
+		"events_cursor_invalid":             "事件游标必须为非负整数",
+		"events_id_invalid":                 "事件 ID 不能为空",
+		"events_after_invalid":              "after 参数必须为非负整数",
+		"events_clear_confirmation_invalid": "确认文本必须完全匹配 CLEAR EVENTS AND LOGS",
+		"events_origin_invalid":             "事件来源必须为 user、system 或 process",
+		"events_time_invalid":               "时间参数必须使用 RFC3339 格式",
+		"events_time_range_invalid":         "开始时间不能晚于结束时间",
+		"events_boolean_invalid":            "hadError 必须为 true 或 false",
+		"logs_limit_invalid":                "日志条数上限必须在 1 到 2000 之间",
+		"notifications_after_invalid":       "after 参数必须为非负整数",
+		"notifications_wait_invalid":        "等待时间必须在 0 到 30 秒之间",
+	}
+	for code, want := range tests {
+		if got := TranslateLocale(LocaleSimplifiedChinese, code, "fallback"); got != want {
+			t.Fatalf("translation for %s = %q, want %q", code, got, want)
+		}
+	}
+
+	prefixTests := []struct {
+		code    string
+		message string
+		want    string
+	}{
+		{"events_query_invalid", "Unknown or repeated events query parameter: foo", "未知或重复的事件查询参数：foo"},
+		{"events_limit_invalid", "limit must be between 1 and 500", "事件条数上限必须在 1 到 500 之间"},
+		{"events_limit_invalid", "limit must be between 1 and 2000", "事件条数上限必须在 1 到 2000 之间"},
+		{"logs_query_invalid", "Unknown or repeated logs query parameter: bar", "未知或重复的日志查询参数：bar"},
+		{"notifications_query_invalid", "Unknown or repeated notifications query parameter: baz", "未知或重复的通知查询参数：baz"},
+	}
+	for _, tt := range prefixTests {
+		if got := TranslateLocale(LocaleSimplifiedChinese, tt.code, tt.message); got != tt.want {
+			t.Fatalf("translation for (%s, %q) = %q, want %q", tt.code, tt.message, got, tt.want)
+		}
+	}
+}
+

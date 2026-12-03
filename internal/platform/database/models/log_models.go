@@ -148,20 +148,6 @@ func (*RuntimeEvent) ExtraIndexDDL() map[string][]string {
 	}
 }
 
-// RuntimeEventDetail 对应 runtime_event_details。
-type RuntimeEventDetail struct {
-	EventID    string           `orm:"primary_key;references:runtime_events(id);on_delete:CASCADE"`
-	Payload    map[string]any   `orm:"json;not_null;default:'{}'"`
-	Error      string           `orm:"not_null;default:''"`
-	LogRefs    []map[string]any `orm:"json;not_null;default:'[]'"`
-	TaskRefs   []map[string]any `orm:"json;not_null;default:'[]'"`
-	TargetRefs []map[string]any `orm:"json;not_null;default:'[]'"`
-	CreatedAt  time.Time        `orm:"not_null"`
-	PrunedAt   *time.Time
-}
-
-func (*RuntimeEventDetail) TableName() string { return "runtime_event_details" }
-
 // KeyAssetExport 对应 key_asset_exports。
 type KeyAssetExport struct {
 	TaskID    string    `orm:"primary_key"`

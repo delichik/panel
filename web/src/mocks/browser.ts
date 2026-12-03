@@ -23,7 +23,6 @@ import {
   saveRecord,
   updateDomain,
 } from './certificates';
-import { getOverviewCardData, getOverviewCards, overviewFromServers, setOverviewCards } from './overview';
 import {
   getNetworkProbeConfig,
   getNetworkProbeMatrix,
@@ -53,7 +52,6 @@ import {
   updateServer,
 } from './servers';
 import type { CredentialInput } from '@/types/credentials';
-import type { OverviewCardConfigurationSet } from '@/types/overview';
 import type { MetricsFacilitySaveInput } from '@/types/metricsFacility';
 import type { NetworkProbeSaveInput } from '@/types/networkProbe';
 import type { ServerProbeInput, ServerSaveInput } from '@/types/servers';
@@ -303,19 +301,6 @@ export function installMockApi() {
     const target = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(target, window.location.origin);
     if (!url.pathname.startsWith('/api/v1/')) return nativeFetch(input, init);
-
-    if (url.pathname === '/api/v1/overview') return json(overviewFromServers(mockServers));
-    if (url.pathname === '/api/v1/overview/cards' && method(init) === 'GET') return json(getOverviewCards());
-    if (url.pathname === '/api/v1/overview/cards' && method(init) === 'PUT') return json(setOverviewCards(await body<OverviewCardConfigurationSet>(init)));
-    const cardMatch = url.pathname.match(/^\/api\/v1\/overview\/cards\/([^/]+)\/data$/);
-    if (cardMatch) {
-      try {
-        const data = getOverviewCardData(decodeURIComponent(cardMatch[1]), mockServers, url.searchParams.get("since") ?? undefined);
-        return data ? json(data) : error('overview_card_not_found', 'Overview card was not found.', 404);
-      } catch (err) {
-        return error('overview_card_data_failed', err instanceof Error ? err.message : 'Unable to load card data.', 503);
-      }
-    }
 
     if (url.pathname === '/api/v1/servers' && method(init) === 'GET') {
       return json(listPage(mockServers, url, (item, q) => includesText(q, item.name, item.host, item.id)));

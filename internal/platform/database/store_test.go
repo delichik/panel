@@ -394,7 +394,7 @@ func TestFreshSchemaUsesApplicationTables(t *testing.T) {
 	}
 	defer store.Close()
 
-	for _, table := range []string{"applications", "application_files", "auth_state", "overview_card_configurations", "image_updates", "image_refreshes", "application_reconcile_states", "application_revisions", "event_runs", "event_run_steps"} {
+	for _, table := range []string{"applications", "application_files", "auth_state", "image_updates", "image_refreshes", "application_reconcile_states", "application_revisions", "event_runs", "event_run_steps"} {
 		if !tableExists(t, store.AppDB(), table) {
 			t.Fatalf("expected table %q to exist", table)
 		}
@@ -661,6 +661,76 @@ func TestMigrateDropsLegacyFail2BanTable(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatal("legacy fail2ban_configs table should be dropped during migration")
+	}
+}
+
+func TestMigrateDropsLegacyOverviewAndRuntimeEventDetailArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataRoot = filepath.Join(dir, "data")
+	cfg.AppDatabase = filepath.Join(dir, "app.db")
+	cfg.MetricsDatabase = filepath.Join(dir, "metrics.db")
+	cfg.CoordinationDatabase = filepath.Join(dir, "coordination.db")
+	cfg.LogDatabase = filepath.Join(dir, "log.db")
+
+	appDB, err := sql.Open("sqlite", sqliteDSN(cfg.AppDatabase))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appDB.Exec(`CREATE TABLE overview_card_configurations (
+		id TEXT PRIMARY KEY,
+		cards_json TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appDB.Exec(`CREATE TABLE runtime_settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appDB.Exec(`INSERT INTO runtime_settings(key, value, updated_at) VALUES('runtimeEventDetailRetentionDays', '7', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := appDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	logDB, err := sql.Open("sqlite", sqliteDSN(cfg.LogDatabase))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := logDB.Exec(`CREATE TABLE runtime_event_details (
+		event_id TEXT PRIMARY KEY,
+		payload TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := logDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := Open(cfg)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	if tableExists(t, store.AppDB(), "overview_card_configurations") {
+		t.Fatal("legacy overview_card_configurations table should be dropped during migration")
+	}
+	if tableExists(t, store.LogDB(), "runtime_event_details") {
+		t.Fatal("legacy runtime_event_details table should be dropped during migration")
+	}
+	var settingCount int
+	if err := store.AppDB().QueryRow(`SELECT COUNT(1) FROM runtime_settings WHERE key = 'runtimeEventDetailRetentionDays'`).Scan(&settingCount); err != nil {
+		t.Fatalf("check runtimeEventDetailRetentionDays: %v", err)
+	}
+	if settingCount != 0 {
+		t.Fatal("legacy runtimeEventDetailRetentionDays setting should be deleted during migration")
 	}
 }
 

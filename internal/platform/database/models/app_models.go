@@ -765,20 +765,6 @@ func (*KeyAsset) TableConstraints() []string {
 	return []string{"CHECK(type IN ('ca_certificate','tls_certificate','ssh_key_pair'))"}
 }
 
-// OverviewCardConfiguration 对应 overview_card_configurations。
-type OverviewCardConfiguration struct {
-	ID        string           `orm:"primary_key"`
-	CardsJSON []map[string]any `orm:"json;not_null;default:'[]'"`
-	UpdatedAt time.Time        `orm:"not_null"`
-}
-
-func (*OverviewCardConfiguration) TableName() string { return "overview_card_configurations" }
-
-// TableConstraints 返回 overview_card_configurations 表无法用 orm tag 表达的原始约束。
-func (*OverviewCardConfiguration) TableConstraints() []string {
-	return []string{"CHECK(id = 'default')"}
-}
-
 // AppearanceSetting 对应 appearance_settings。单行全局面板外观（单管理员面板，
 // id 固定 appearance）：主题/深色模式、Mica、强调色与背景。背景图片字节不落库，
 // 只保存 <dataRoot>/appearance/<BackgroundAssetID>/ 资产目录元数据（MIME、归一化

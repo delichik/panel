@@ -24,13 +24,13 @@ var appTables = []string{
 	"facility_app_configs", "facility_static_assets", "reverse_proxy_routes", "facility_proxy_image_states", "facility_edit_sessions",
 	"facility_edit_session_assets", "facility_edit_session_operations", "storage_share_configs",
 	"storage_share_partitions", "network_probe_configs", "network_probe_results", "metrics_facility_configs", "dns_domains",
-	"certificates", "self_signed_certificates", "key_assets", "overview_card_configurations",
+	"certificates", "self_signed_certificates", "key_assets",
 	"runtime_settings", "appearance_settings", "auth_state", "backup_records", "users", "roles", "role_permissions", "user_roles",
 	"access_credentials", "event_runs", "event_run_steps",
 }
 
 var logTables = []string{
-	"events", "runtime_events", "runtime_event_details", "key_asset_exports",
+	"events", "runtime_events", "key_asset_exports",
 }
 
 var coordTables = []string{}

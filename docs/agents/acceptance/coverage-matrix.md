@@ -256,12 +256,12 @@
 
 ## 4. 持久化基线
 
-当前 ORM 模型按五库隔离声明（AppDB 46 + LogDB 4 + CoordDB 0 + MetricsDB 1 + SecurityDB 2 = **53** 张表）；`Store.Migrate` 在全部迁移步骤末尾执行 `orm.PruneUnknownTables`，仅保留各库已知模型表、`orm_meta`/`orm_migrations`、`sqlite_*` 与统一前缀临时表（`__tmp_*`）。
+当前 ORM 模型按五库隔离声明（AppDB 45 + LogDB 3 + CoordDB 0 + MetricsDB 1 + SecurityDB 2 = **51** 张表）；`Store.Migrate` 在全部迁移步骤末尾执行 `orm.PruneUnknownTables`，仅保留各库已知模型表、`orm_meta`/`orm_migrations`、`sqlite_*` 与统一前缀临时表（`__tmp_*`）。
 
 | 数据库 | 在管表 |
 | --- | --- |
-| app | `credentials`、`servers`、`package_updates`、`package_refreshes`、`image_updates`、`image_refreshes`、`applications`、`application_persistent_locations`、`application_reconcile_states`、`container_observations`、`docker_resource_snapshots`、`application_revisions`、`dns_domains`、`dns_record_snapshots`、`application_edit_sessions`、`application_edit_session_files`、`application_edit_session_operations`、`application_files`、`application_instances`、`facility_app_configs`、`facility_static_assets`、`reverse_proxy_routes`、`facility_proxy_image_states`、`facility_edit_sessions`、`facility_edit_session_assets`、`facility_edit_session_operations`、`storage_share_configs`、`storage_share_partitions`、`network_probe_configs`、`network_probe_results`、`metrics_facility_configs`、`appearance_settings`、`certificates`、`self_signed_certificates`、`key_assets`、`overview_card_configurations`、`runtime_settings`、`auth_state`、`backup_records`、`users`、`roles`、`role_permissions`、`user_roles`、`access_credentials`、`event_runs`、`event_run_steps` |
-| log | `events`、`runtime_events`、`runtime_event_details`、`key_asset_exports` |
+| app | `credentials`、`servers`、`package_updates`、`package_refreshes`、`image_updates`、`image_refreshes`、`applications`、`application_persistent_locations`、`application_reconcile_states`、`container_observations`、`docker_resource_snapshots`、`application_revisions`、`dns_domains`、`dns_record_snapshots`、`application_edit_sessions`、`application_edit_session_files`、`application_edit_session_operations`、`application_files`、`application_instances`、`facility_app_configs`、`facility_static_assets`、`reverse_proxy_routes`、`facility_proxy_image_states`、`facility_edit_sessions`、`facility_edit_session_assets`、`facility_edit_session_operations`、`storage_share_configs`、`storage_share_partitions`、`network_probe_configs`、`network_probe_results`、`metrics_facility_configs`、`appearance_settings`、`certificates`、`self_signed_certificates`、`key_assets`、`runtime_settings`、`auth_state`、`backup_records`、`users`、`roles`、`role_permissions`、`user_roles`、`access_credentials`、`event_runs`、`event_run_steps` |
+| log | `events`、`runtime_events`、`key_asset_exports` |
 | coordination | 无业务表 |
 | metrics | `metrics_snapshots` |
 | security | `ssh_access_sessions`、`ssh_access_attempts` |

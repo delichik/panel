@@ -38,10 +38,6 @@ func RequiredPermission(method, path string) (string, bool) {
 		return "", true
 	}
 
-	if path == "/api/v1/overview" || strings.HasPrefix(path, "/api/v1/overview/") {
-		return "overview.view", true
-	}
-
 	if strings.HasPrefix(path, "/api/v1/servers/") {
 		switch {
 		case strings.Contains(path, "/containers"):

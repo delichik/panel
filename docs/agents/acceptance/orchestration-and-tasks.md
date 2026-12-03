@@ -758,8 +758,8 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - **前置**：事件早于 runtimeEventRetentionDays。
 - **动作**：CleanupWorker/Service.Cleanup。
 - **结果**：按 occurred_at 删除过期 runtime_events，未过期保留。
-- **失败**：`runtimeEventDetailRetentionDays` 不得驱动已删除的应用 stage 清理。
-- **不变量**：`runtime_event_details` 表仅兼容保留，不读写；事件清理不影响 tasks/jobs/instances。
+- **失败**：清理失败不得中断其他模块运行或破坏事件表一致性。
+- **不变量**：遗留 `runtime_event_details` 表与 `runtimeEventDetailRetentionDays` 设置已通过迁移移除（`GAP-026` 已关闭）；事件清理不影响 tasks/jobs/instances。
 - **验证**：cleanup tests 与跨库隔离断言。
 
 ## 13. 跨域任务不变量
@@ -798,5 +798,5 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - 多进程共享 SQLite 下通用任务 `FirstActiveByConcurrencyKey` 缓存不提供一致性；当前合同只承认单进程优化，若引入多实例部署必须增加数据库级任务 claim/fencing 设计。
 - runtime events 的满缓冲丢弃计数/可观测告警、批量失败重试策略当前未形成稳定对外合同；不得把日志必达作为验收前提。
 - `/events` 与 `/logs` 没有后台自动轮询；其响应竞态、窄屏和无障碍行为仍缺少完整端到端覆盖。
-- `runtimeEventDetailRetentionDays` 和 `runtime_event_details` 是无效兼容遗留；在迁移明确删除前，不得重新赋予业务含义。
+- ~~`runtimeEventDetailRetentionDays` 和 `runtime_event_details` 是无效兼容遗留~~（已通过迁移删除，`GAP-026` 已关闭）。
 - application runtime DTO 仍保留 lifecycle 命名兼容类型，但旧 CoordDB 表、dispatcher、deployment projection 已删除；后续改动不得据此恢复旧路径。

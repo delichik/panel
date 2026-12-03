@@ -45,7 +45,7 @@ describe('ApiClient', () => {
       headers: { 'Content-Type': 'text/html' },
     })) as typeof fetch;
 
-    await expect(new ApiClient('/api/v1').get('/overview')).rejects.toMatchObject({
+    await expect(new ApiClient('/api/v1').get('/servers')).rejects.toMatchObject({
       code: 'html_response',
     });
   });
