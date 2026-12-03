@@ -19,53 +19,56 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_Health_FullMethodName                   = "/panel.agent.v1.AgentService/Health"
-	AgentService_OSRelease_FullMethodName                = "/panel.agent.v1.AgentService/OSRelease"
-	AgentService_SystemTraits_FullMethodName             = "/panel.agent.v1.AgentService/SystemTraits"
-	AgentService_MetricsSnapshot_FullMethodName          = "/panel.agent.v1.AgentService/MetricsSnapshot"
-	AgentService_PackageUpdates_FullMethodName           = "/panel.agent.v1.AgentService/PackageUpdates"
-	AgentService_UpgradePackages_FullMethodName          = "/panel.agent.v1.AgentService/UpgradePackages"
-	AgentService_PrepareRestart_FullMethodName           = "/panel.agent.v1.AgentService/PrepareRestart"
-	AgentService_UFWStatus_FullMethodName                = "/panel.agent.v1.AgentService/UFWStatus"
-	AgentService_UFWInstall_FullMethodName               = "/panel.agent.v1.AgentService/UFWInstall"
-	AgentService_UFWEnable_FullMethodName                = "/panel.agent.v1.AgentService/UFWEnable"
-	AgentService_UFWAllow_FullMethodName                 = "/panel.agent.v1.AgentService/UFWAllow"
-	AgentService_UFWDelete_FullMethodName                = "/panel.agent.v1.AgentService/UFWDelete"
-	AgentService_UFWConfirmPending_FullMethodName        = "/panel.agent.v1.AgentService/UFWConfirmPending"
-	AgentService_Fail2BanStatus_FullMethodName           = "/panel.agent.v1.AgentService/Fail2BanStatus"
-	AgentService_ApplyFail2Ban_FullMethodName            = "/panel.agent.v1.AgentService/ApplyFail2Ban"
-	AgentService_ReleaseFail2Ban_FullMethodName          = "/panel.agent.v1.AgentService/ReleaseFail2Ban"
-	AgentService_RestartSystem_FullMethodName            = "/panel.agent.v1.AgentService/RestartSystem"
-	AgentService_DockerContainers_FullMethodName         = "/panel.agent.v1.AgentService/DockerContainers"
-	AgentService_DockerContainerLogs_FullMethodName      = "/panel.agent.v1.AgentService/DockerContainerLogs"
-	AgentService_DockerContainerAction_FullMethodName    = "/panel.agent.v1.AgentService/DockerContainerAction"
-	AgentService_DockerContainerDelete_FullMethodName    = "/panel.agent.v1.AgentService/DockerContainerDelete"
-	AgentService_DockerImages_FullMethodName             = "/panel.agent.v1.AgentService/DockerImages"
-	AgentService_DockerImagePull_FullMethodName          = "/panel.agent.v1.AgentService/DockerImagePull"
-	AgentService_DockerImageDelete_FullMethodName        = "/panel.agent.v1.AgentService/DockerImageDelete"
-	AgentService_DockerNetworks_FullMethodName           = "/panel.agent.v1.AgentService/DockerNetworks"
-	AgentService_DockerVolumes_FullMethodName            = "/panel.agent.v1.AgentService/DockerVolumes"
-	AgentService_DockerVolumeDelete_FullMethodName       = "/panel.agent.v1.AgentService/DockerVolumeDelete"
-	AgentService_RuntimeWriteFiles_FullMethodName        = "/panel.agent.v1.AgentService/RuntimeWriteFiles"
-	AgentService_RuntimeReconcile_FullMethodName         = "/panel.agent.v1.AgentService/RuntimeReconcile"
-	AgentService_ReadExecutionEvents_FullMethodName      = "/panel.agent.v1.AgentService/ReadExecutionEvents"
-	AgentService_AckExecutionEvents_FullMethodName       = "/panel.agent.v1.AgentService/AckExecutionEvents"
-	AgentService_GetExecutionResult_FullMethodName       = "/panel.agent.v1.AgentService/GetExecutionResult"
-	AgentService_ResolveExecution_FullMethodName         = "/panel.agent.v1.AgentService/ResolveExecution"
-	AgentService_RuntimeReload_FullMethodName            = "/panel.agent.v1.AgentService/RuntimeReload"
-	AgentService_RuntimeCreateContainer_FullMethodName   = "/panel.agent.v1.AgentService/RuntimeCreateContainer"
-	AgentService_RuntimeStop_FullMethodName              = "/panel.agent.v1.AgentService/RuntimeStop"
-	AgentService_RuntimeRestart_FullMethodName           = "/panel.agent.v1.AgentService/RuntimeRestart"
-	AgentService_RuntimeStatus_FullMethodName            = "/panel.agent.v1.AgentService/RuntimeStatus"
-	AgentService_RuntimeLogs_FullMethodName              = "/panel.agent.v1.AgentService/RuntimeLogs"
-	AgentService_RuntimePersistentArchive_FullMethodName = "/panel.agent.v1.AgentService/RuntimePersistentArchive"
-	AgentService_RuntimePersistentRestore_FullMethodName = "/panel.agent.v1.AgentService/RuntimePersistentRestore"
-	AgentService_StorageConfigureExport_FullMethodName   = "/panel.agent.v1.AgentService/StorageConfigureExport"
-	AgentService_StorageArchiveDirectory_FullMethodName  = "/panel.agent.v1.AgentService/StorageArchiveDirectory"
-	AgentService_StorageDeleteDirectory_FullMethodName   = "/panel.agent.v1.AgentService/StorageDeleteDirectory"
-	AgentService_StorageStatus_FullMethodName            = "/panel.agent.v1.AgentService/StorageStatus"
-	AgentService_StorageMountStatus_FullMethodName       = "/panel.agent.v1.AgentService/StorageMountStatus"
-	AgentService_StorageEnsureDirectory_FullMethodName   = "/panel.agent.v1.AgentService/StorageEnsureDirectory"
+	AgentService_Health_FullMethodName                         = "/panel.agent.v1.AgentService/Health"
+	AgentService_OSRelease_FullMethodName                      = "/panel.agent.v1.AgentService/OSRelease"
+	AgentService_SystemTraits_FullMethodName                   = "/panel.agent.v1.AgentService/SystemTraits"
+	AgentService_MetricsSnapshot_FullMethodName                = "/panel.agent.v1.AgentService/MetricsSnapshot"
+	AgentService_PackageUpdates_FullMethodName                 = "/panel.agent.v1.AgentService/PackageUpdates"
+	AgentService_UpgradePackages_FullMethodName                = "/panel.agent.v1.AgentService/UpgradePackages"
+	AgentService_PrepareRestart_FullMethodName                 = "/panel.agent.v1.AgentService/PrepareRestart"
+	AgentService_UFWStatus_FullMethodName                      = "/panel.agent.v1.AgentService/UFWStatus"
+	AgentService_UFWInstall_FullMethodName                     = "/panel.agent.v1.AgentService/UFWInstall"
+	AgentService_UFWEnable_FullMethodName                      = "/panel.agent.v1.AgentService/UFWEnable"
+	AgentService_UFWAllow_FullMethodName                       = "/panel.agent.v1.AgentService/UFWAllow"
+	AgentService_UFWDelete_FullMethodName                      = "/panel.agent.v1.AgentService/UFWDelete"
+	AgentService_UFWConfirmPending_FullMethodName              = "/panel.agent.v1.AgentService/UFWConfirmPending"
+	AgentService_Fail2BanStatus_FullMethodName                 = "/panel.agent.v1.AgentService/Fail2BanStatus"
+	AgentService_ApplyFail2Ban_FullMethodName                  = "/panel.agent.v1.AgentService/ApplyFail2Ban"
+	AgentService_ReleaseFail2Ban_FullMethodName                = "/panel.agent.v1.AgentService/ReleaseFail2Ban"
+	AgentService_RestartSystem_FullMethodName                  = "/panel.agent.v1.AgentService/RestartSystem"
+	AgentService_DockerContainers_FullMethodName               = "/panel.agent.v1.AgentService/DockerContainers"
+	AgentService_DockerContainerLogs_FullMethodName            = "/panel.agent.v1.AgentService/DockerContainerLogs"
+	AgentService_DockerContainerAction_FullMethodName          = "/panel.agent.v1.AgentService/DockerContainerAction"
+	AgentService_DockerContainerDelete_FullMethodName          = "/panel.agent.v1.AgentService/DockerContainerDelete"
+	AgentService_DockerImages_FullMethodName                   = "/panel.agent.v1.AgentService/DockerImages"
+	AgentService_DockerImagePull_FullMethodName                = "/panel.agent.v1.AgentService/DockerImagePull"
+	AgentService_DockerImageDelete_FullMethodName              = "/panel.agent.v1.AgentService/DockerImageDelete"
+	AgentService_DockerNetworks_FullMethodName                 = "/panel.agent.v1.AgentService/DockerNetworks"
+	AgentService_DockerVolumes_FullMethodName                  = "/panel.agent.v1.AgentService/DockerVolumes"
+	AgentService_DockerVolumeDelete_FullMethodName             = "/panel.agent.v1.AgentService/DockerVolumeDelete"
+	AgentService_RuntimeWriteFiles_FullMethodName              = "/panel.agent.v1.AgentService/RuntimeWriteFiles"
+	AgentService_RuntimeReconcile_FullMethodName               = "/panel.agent.v1.AgentService/RuntimeReconcile"
+	AgentService_ReadExecutionEvents_FullMethodName            = "/panel.agent.v1.AgentService/ReadExecutionEvents"
+	AgentService_AckExecutionEvents_FullMethodName             = "/panel.agent.v1.AgentService/AckExecutionEvents"
+	AgentService_GetExecutionResult_FullMethodName             = "/panel.agent.v1.AgentService/GetExecutionResult"
+	AgentService_ResolveExecution_FullMethodName               = "/panel.agent.v1.AgentService/ResolveExecution"
+	AgentService_RuntimeReload_FullMethodName                  = "/panel.agent.v1.AgentService/RuntimeReload"
+	AgentService_RuntimeCreateContainer_FullMethodName         = "/panel.agent.v1.AgentService/RuntimeCreateContainer"
+	AgentService_RuntimeStop_FullMethodName                    = "/panel.agent.v1.AgentService/RuntimeStop"
+	AgentService_RuntimeRestart_FullMethodName                 = "/panel.agent.v1.AgentService/RuntimeRestart"
+	AgentService_RuntimeStatus_FullMethodName                  = "/panel.agent.v1.AgentService/RuntimeStatus"
+	AgentService_RuntimeLogs_FullMethodName                    = "/panel.agent.v1.AgentService/RuntimeLogs"
+	AgentService_RuntimePersistentArchive_FullMethodName       = "/panel.agent.v1.AgentService/RuntimePersistentArchive"
+	AgentService_RuntimePersistentArchiveStream_FullMethodName = "/panel.agent.v1.AgentService/RuntimePersistentArchiveStream"
+	AgentService_RuntimePersistentRestore_FullMethodName       = "/panel.agent.v1.AgentService/RuntimePersistentRestore"
+	AgentService_RuntimeContainerListDir_FullMethodName        = "/panel.agent.v1.AgentService/RuntimeContainerListDir"
+	AgentService_RuntimeContainerReadFileStream_FullMethodName = "/panel.agent.v1.AgentService/RuntimeContainerReadFileStream"
+	AgentService_StorageConfigureExport_FullMethodName         = "/panel.agent.v1.AgentService/StorageConfigureExport"
+	AgentService_StorageArchiveDirectory_FullMethodName        = "/panel.agent.v1.AgentService/StorageArchiveDirectory"
+	AgentService_StorageDeleteDirectory_FullMethodName         = "/panel.agent.v1.AgentService/StorageDeleteDirectory"
+	AgentService_StorageStatus_FullMethodName                  = "/panel.agent.v1.AgentService/StorageStatus"
+	AgentService_StorageMountStatus_FullMethodName             = "/panel.agent.v1.AgentService/StorageMountStatus"
+	AgentService_StorageEnsureDirectory_FullMethodName         = "/panel.agent.v1.AgentService/StorageEnsureDirectory"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -115,7 +118,10 @@ type AgentServiceClient interface {
 	RuntimeStatus(ctx context.Context, in *RuntimeStatusRequest, opts ...grpc.CallOption) (*RuntimeStatusResponse, error)
 	RuntimeLogs(ctx context.Context, in *RuntimeLogsRequest, opts ...grpc.CallOption) (*RuntimeLogsResponse, error)
 	RuntimePersistentArchive(ctx context.Context, in *RuntimePersistentArchiveRequest, opts ...grpc.CallOption) (*RuntimePersistentArchiveResponse, error)
+	RuntimePersistentArchiveStream(ctx context.Context, in *RuntimePersistentArchiveRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RuntimePersistentArchiveChunk], error)
 	RuntimePersistentRestore(ctx context.Context, in *RuntimePersistentRestoreRequest, opts ...grpc.CallOption) (*RuntimePersistentRestoreResponse, error)
+	RuntimeContainerListDir(ctx context.Context, in *RuntimeContainerListDirRequest, opts ...grpc.CallOption) (*RuntimeContainerListDirResponse, error)
+	RuntimeContainerReadFileStream(ctx context.Context, in *RuntimeContainerReadFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RuntimeContainerReadFileChunk], error)
 	StorageConfigureExport(ctx context.Context, in *StorageConfigureExportRequest, opts ...grpc.CallOption) (*OKResponse, error)
 	StorageArchiveDirectory(ctx context.Context, in *StorageArchiveDirectoryRequest, opts ...grpc.CallOption) (*StorageArchiveDirectoryResponse, error)
 	StorageDeleteDirectory(ctx context.Context, in *StorageDeleteDirectoryRequest, opts ...grpc.CallOption) (*OKResponse, error)
@@ -541,6 +547,25 @@ func (c *agentServiceClient) RuntimePersistentArchive(ctx context.Context, in *R
 	return out, nil
 }
 
+func (c *agentServiceClient) RuntimePersistentArchiveStream(ctx context.Context, in *RuntimePersistentArchiveRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RuntimePersistentArchiveChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_RuntimePersistentArchiveStream_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[RuntimePersistentArchiveRequest, RuntimePersistentArchiveChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_RuntimePersistentArchiveStreamClient = grpc.ServerStreamingClient[RuntimePersistentArchiveChunk]
+
 func (c *agentServiceClient) RuntimePersistentRestore(ctx context.Context, in *RuntimePersistentRestoreRequest, opts ...grpc.CallOption) (*RuntimePersistentRestoreResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RuntimePersistentRestoreResponse)
@@ -550,6 +575,35 @@ func (c *agentServiceClient) RuntimePersistentRestore(ctx context.Context, in *R
 	}
 	return out, nil
 }
+
+func (c *agentServiceClient) RuntimeContainerListDir(ctx context.Context, in *RuntimeContainerListDirRequest, opts ...grpc.CallOption) (*RuntimeContainerListDirResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RuntimeContainerListDirResponse)
+	err := c.cc.Invoke(ctx, AgentService_RuntimeContainerListDir_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) RuntimeContainerReadFileStream(ctx context.Context, in *RuntimeContainerReadFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RuntimeContainerReadFileChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[2], AgentService_RuntimeContainerReadFileStream_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[RuntimeContainerReadFileRequest, RuntimeContainerReadFileChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_RuntimeContainerReadFileStreamClient = grpc.ServerStreamingClient[RuntimeContainerReadFileChunk]
 
 func (c *agentServiceClient) StorageConfigureExport(ctx context.Context, in *StorageConfigureExportRequest, opts ...grpc.CallOption) (*OKResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -658,7 +712,10 @@ type AgentServiceServer interface {
 	RuntimeStatus(context.Context, *RuntimeStatusRequest) (*RuntimeStatusResponse, error)
 	RuntimeLogs(context.Context, *RuntimeLogsRequest) (*RuntimeLogsResponse, error)
 	RuntimePersistentArchive(context.Context, *RuntimePersistentArchiveRequest) (*RuntimePersistentArchiveResponse, error)
+	RuntimePersistentArchiveStream(*RuntimePersistentArchiveRequest, grpc.ServerStreamingServer[RuntimePersistentArchiveChunk]) error
 	RuntimePersistentRestore(context.Context, *RuntimePersistentRestoreRequest) (*RuntimePersistentRestoreResponse, error)
+	RuntimeContainerListDir(context.Context, *RuntimeContainerListDirRequest) (*RuntimeContainerListDirResponse, error)
+	RuntimeContainerReadFileStream(*RuntimeContainerReadFileRequest, grpc.ServerStreamingServer[RuntimeContainerReadFileChunk]) error
 	StorageConfigureExport(context.Context, *StorageConfigureExportRequest) (*OKResponse, error)
 	StorageArchiveDirectory(context.Context, *StorageArchiveDirectoryRequest) (*StorageArchiveDirectoryResponse, error)
 	StorageDeleteDirectory(context.Context, *StorageDeleteDirectoryRequest) (*OKResponse, error)
@@ -795,8 +852,17 @@ func (UnimplementedAgentServiceServer) RuntimeLogs(context.Context, *RuntimeLogs
 func (UnimplementedAgentServiceServer) RuntimePersistentArchive(context.Context, *RuntimePersistentArchiveRequest) (*RuntimePersistentArchiveResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RuntimePersistentArchive not implemented")
 }
+func (UnimplementedAgentServiceServer) RuntimePersistentArchiveStream(*RuntimePersistentArchiveRequest, grpc.ServerStreamingServer[RuntimePersistentArchiveChunk]) error {
+	return status.Error(codes.Unimplemented, "method RuntimePersistentArchiveStream not implemented")
+}
 func (UnimplementedAgentServiceServer) RuntimePersistentRestore(context.Context, *RuntimePersistentRestoreRequest) (*RuntimePersistentRestoreResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RuntimePersistentRestore not implemented")
+}
+func (UnimplementedAgentServiceServer) RuntimeContainerListDir(context.Context, *RuntimeContainerListDirRequest) (*RuntimeContainerListDirResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RuntimeContainerListDir not implemented")
+}
+func (UnimplementedAgentServiceServer) RuntimeContainerReadFileStream(*RuntimeContainerReadFileRequest, grpc.ServerStreamingServer[RuntimeContainerReadFileChunk]) error {
+	return status.Error(codes.Unimplemented, "method RuntimeContainerReadFileStream not implemented")
 }
 func (UnimplementedAgentServiceServer) StorageConfigureExport(context.Context, *StorageConfigureExportRequest) (*OKResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StorageConfigureExport not implemented")
@@ -1550,6 +1616,17 @@ func _AgentService_RuntimePersistentArchive_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_RuntimePersistentArchiveStream_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(RuntimePersistentArchiveRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).RuntimePersistentArchiveStream(m, &grpc.GenericServerStream[RuntimePersistentArchiveRequest, RuntimePersistentArchiveChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_RuntimePersistentArchiveStreamServer = grpc.ServerStreamingServer[RuntimePersistentArchiveChunk]
+
 func _AgentService_RuntimePersistentRestore_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RuntimePersistentRestoreRequest)
 	if err := dec(in); err != nil {
@@ -1567,6 +1644,35 @@ func _AgentService_RuntimePersistentRestore_Handler(srv interface{}, ctx context
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _AgentService_RuntimeContainerListDir_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RuntimeContainerListDirRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).RuntimeContainerListDir(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_RuntimeContainerListDir_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).RuntimeContainerListDir(ctx, req.(*RuntimeContainerListDirRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_RuntimeContainerReadFileStream_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(RuntimeContainerReadFileRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).RuntimeContainerReadFileStream(m, &grpc.GenericServerStream[RuntimeContainerReadFileRequest, RuntimeContainerReadFileChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_RuntimeContainerReadFileStreamServer = grpc.ServerStreamingServer[RuntimeContainerReadFileChunk]
 
 func _AgentService_StorageConfigureExport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StorageConfigureExportRequest)
@@ -1844,6 +1950,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _AgentService_RuntimePersistentRestore_Handler,
 		},
 		{
+			MethodName: "RuntimeContainerListDir",
+			Handler:    _AgentService_RuntimeContainerListDir_Handler,
+		},
+		{
 			MethodName: "StorageConfigureExport",
 			Handler:    _AgentService_StorageConfigureExport_Handler,
 		},
@@ -1872,6 +1982,16 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "PrepareRestart",
 			Handler:       _AgentService_PrepareRestart_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "RuntimePersistentArchiveStream",
+			Handler:       _AgentService_RuntimePersistentArchiveStream_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "RuntimeContainerReadFileStream",
+			Handler:       _AgentService_RuntimeContainerReadFileStream_Handler,
 			ServerStreams: true,
 		},
 	},

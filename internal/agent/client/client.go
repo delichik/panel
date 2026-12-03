@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"reflect"
@@ -422,8 +423,10 @@ func (c *GRPCClient) RuntimeLogs(ctx context.Context, endpoint, instanceID, cont
 	return agentcontract.RuntimeLogsResponse{InstanceID: out.InstanceId, Logs: out.Logs}, err
 }
 
+const persistentTransferTimeout = 10 * time.Minute
+
 func (c *GRPCClient) RuntimePersistentArchive(ctx context.Context, endpoint, applicationID string) (agentcontract.RuntimePersistentArchiveResponse, error) {
-	out, err := callRPC(c, ctx, endpoint, c.timeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.RuntimePersistentArchiveResponse, error) {
+	out, err := callRPC(c, ctx, endpoint, persistentTransferTimeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.RuntimePersistentArchiveResponse, error) {
 		return client.RuntimePersistentArchive(ctx, &agentpb.RuntimePersistentArchiveRequest{ApplicationId: applicationID})
 	})
 	if err != nil {
@@ -436,14 +439,186 @@ func (c *GRPCClient) RuntimePersistentArchive(ctx context.Context, endpoint, app
 	}, nil
 }
 
+// RuntimePersistentArchiveStream streams the application's persistent zip archive
+// directly to onChunk without buffering the entire archive or base64-encoding it.
+// When talking to an older agent that does not implement the streaming RPC, it
+// transparently falls back to the unary RuntimePersistentArchive RPC.
+func (c *GRPCClient) RuntimePersistentArchiveStream(
+	ctx context.Context,
+	endpoint, applicationID string,
+	onChunk func(filename string, chunk []byte) error,
+) error {
+	callCtx, cancel := context.WithTimeout(ctx, persistentTransferTimeout)
+	defer cancel()
+	conn, err := c.dial(callCtx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	client := agentpb.NewAgentServiceClient(conn)
+	stream, err := client.RuntimePersistentArchiveStream(callCtx, &agentpb.RuntimePersistentArchiveRequest{ApplicationId: applicationID})
+	if err != nil {
+		if status.Code(err) == codes.Unimplemented {
+			return c.fallbackUnaryPersistentArchive(callCtx, client, applicationID, onChunk)
+		}
+		return wrapAgentError(err)
+	}
+
+	filename := ""
+	receivedAny := false
+	for {
+		msg, recvErr := stream.Recv()
+		if recvErr == io.EOF {
+			return nil
+		}
+		if recvErr != nil {
+			if !receivedAny && status.Code(recvErr) == codes.Unimplemented {
+				return c.fallbackUnaryPersistentArchive(callCtx, client, applicationID, onChunk)
+			}
+			return wrapAgentError(recvErr)
+		}
+		receivedAny = true
+		if f := strings.TrimSpace(msg.Filename); f != "" {
+			filename = f
+		}
+		if err := onChunk(filename, msg.Chunk); err != nil {
+			return err
+		}
+	}
+}
+
+func (c *GRPCClient) fallbackUnaryPersistentArchive(
+	ctx context.Context,
+	client agentpb.AgentServiceClient,
+	applicationID string,
+	onChunk func(filename string, chunk []byte) error,
+) error {
+	out, err := client.RuntimePersistentArchive(ctx, &agentpb.RuntimePersistentArchiveRequest{ApplicationId: applicationID})
+	if err != nil {
+		return wrapAgentError(err)
+	}
+	return onChunk(strings.TrimSpace(out.Filename), out.Content)
+}
+
 func (c *GRPCClient) RuntimePersistentRestore(ctx context.Context, endpoint, applicationID string, content []byte) (agentcontract.RuntimePersistentRestoreResponse, error) {
-	out, err := callRPC(c, ctx, endpoint, c.timeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.RuntimePersistentRestoreResponse, error) {
+	out, err := callRPC(c, ctx, endpoint, persistentTransferTimeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.RuntimePersistentRestoreResponse, error) {
 		return client.RuntimePersistentRestore(ctx, &agentpb.RuntimePersistentRestoreRequest{ApplicationId: applicationID, Content: append([]byte(nil), content...)})
 	})
 	if out == nil {
 		out = &agentpb.RuntimePersistentRestoreResponse{}
 	}
 	return agentcontract.RuntimePersistentRestoreResponse{ApplicationID: out.ApplicationId, Restored: out.Restored}, err
+}
+
+func (c *GRPCClient) RuntimeContainerListDir(ctx context.Context, endpoint, instanceID, containerName, dirPath string) (agentcontract.RuntimeContainerListDirResponse, error) {
+	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	conn, err := c.dial(callCtx, endpoint)
+	if err != nil {
+		return agentcontract.RuntimeContainerListDirResponse{}, err
+	}
+	defer conn.Close()
+
+	out, err := agentpb.NewAgentServiceClient(conn).RuntimeContainerListDir(callCtx, &agentpb.RuntimeContainerListDirRequest{
+		InstanceId:    instanceID,
+		ContainerName: containerName,
+		Path:          dirPath,
+	})
+	if err != nil {
+		if status.Code(err) == codes.Unimplemented {
+			return agentcontract.RuntimeContainerListDirResponse{}, panelerr.Validation("application_container_files_unsupported", "Agent version does not support browsing container files")
+		}
+		return agentcontract.RuntimeContainerListDirResponse{}, wrapAgentError(err)
+	}
+	entries := make([]agentcontract.RuntimeContainerFileEntry, 0, len(out.Entries))
+	for _, entry := range out.Entries {
+		item := agentcontract.RuntimeContainerFileEntry{
+			Name:       entry.Name,
+			Path:       entry.Path,
+			Type:       entry.Type,
+			Size:       entry.Size,
+			Mode:       entry.Mode,
+			LinkTarget: entry.LinkTarget,
+		}
+		if entry.ModTime != nil {
+			item.ModTime = entry.ModTime.AsTime().UTC()
+		}
+		entries = append(entries, item)
+	}
+	return agentcontract.RuntimeContainerListDirResponse{
+		InstanceID:    out.InstanceId,
+		ContainerName: out.ContainerName,
+		Path:          out.Path,
+		Entries:       entries,
+		Truncated:     out.Truncated,
+	}, nil
+}
+
+func (c *GRPCClient) RuntimeContainerReadFileStream(
+	ctx context.Context,
+	endpoint, instanceID, containerName, filePath string,
+	maxBytes int64,
+	onMeta func(agentcontract.RuntimeContainerFileMeta) error,
+	onChunk func([]byte) error,
+) error {
+	callCtx, cancel := context.WithTimeout(ctx, persistentTransferTimeout)
+	defer cancel()
+	conn, err := c.dial(callCtx, endpoint)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	stream, err := agentpb.NewAgentServiceClient(conn).RuntimeContainerReadFileStream(callCtx, &agentpb.RuntimeContainerReadFileRequest{
+		InstanceId:    instanceID,
+		ContainerName: containerName,
+		Path:          filePath,
+		MaxBytes:      maxBytes,
+	})
+	if err != nil {
+		if status.Code(err) == codes.Unimplemented {
+			return panelerr.Validation("application_container_files_unsupported", "Agent version does not support browsing container files")
+		}
+		return wrapAgentError(err)
+	}
+
+	metaSent := false
+	for {
+		msg, recvErr := stream.Recv()
+		if recvErr == io.EOF {
+			return nil
+		}
+		if recvErr != nil {
+			if !metaSent && status.Code(recvErr) == codes.Unimplemented {
+				return panelerr.Validation("application_container_files_unsupported", "Agent version does not support browsing container files")
+			}
+			return wrapAgentError(recvErr)
+		}
+		if !metaSent {
+			metaSent = true
+			meta := agentcontract.RuntimeContainerFileMeta{
+				Path:      msg.Path,
+				Name:      msg.Name,
+				Size:      msg.Size,
+				Mode:      msg.Mode,
+				Truncated: msg.Truncated,
+			}
+			if msg.ModTime != nil {
+				meta.ModTime = msg.ModTime.AsTime().UTC()
+			}
+			if onMeta != nil {
+				if err := onMeta(meta); err != nil {
+					return err
+				}
+			}
+		}
+		if len(msg.Chunk) > 0 && onChunk != nil {
+			if err := onChunk(msg.Chunk); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 func (c *GRPCClient) DockerContainers(ctx context.Context, endpoint string) ([]agentcontract.DockerContainer, error) {

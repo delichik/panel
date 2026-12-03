@@ -62,9 +62,10 @@ const (
 )
 
 type LocalRuntime struct {
-	dockerHost string
-	root       string
-	client     *dockerAPIClient
+	dockerHost              string
+	root                    string
+	client                  *dockerAPIClient
+	containerRootfsOverride func(ctx context.Context, containerName string) (string, error)
 }
 
 func NewLocalRuntime(dockerHost string) (*LocalRuntime, error) {
@@ -299,39 +300,56 @@ func (r *LocalRuntime) ContainerLogs(ctx context.Context, id string, tail int) (
 	return r.client.containerLogs(ctx, id, normalizeLogTail(tail))
 }
 const (
-	persistentArchiveMaxBytes int64 = 512 << 20
-	persistentArchiveMaxFiles       = 50000
+	persistentArchiveMaxBytes int64 = 2 << 30
+	persistentArchiveMaxFiles       = 100000
 )
 
 func (r *LocalRuntime) PersistentArchive(ctx context.Context, applicationID string) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := r.PersistentArchiveToWriter(ctx, applicationID, &buf); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// PersistentArchiveToWriter streams the application's persistent directory as a
+// zip archive into dst. It never follows symlinks, tolerates transient files
+// removed by a running container mid-walk, and returns an empty valid zip when
+// the persistent directory has not been created yet (without mutating host
+// directory permissions via MkdirAll).
+func (r *LocalRuntime) PersistentArchiveToWriter(ctx context.Context, applicationID string, dst io.Writer) error {
 	if r == nil {
-		return nil, errors.New("runtime is not configured")
+		return errors.New("runtime is not configured")
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := r.migrateLegacyPersistentWorkspace(applicationID); err != nil {
-		return nil, err
+		return err
 	}
 	dir, err := safeApplicationRuntimeDir(r.root, applicationID, "persistent")
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
+
+	zw := zip.NewWriter(dst)
 	rootDir, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, err
+		if errors.Is(err, os.ErrNotExist) {
+			return zw.Close()
+		}
+		_ = zw.Close()
+		return err
 	}
 	defer rootDir.Close()
 
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
 	var totalBytes int64
 	entries := 0
-	err = filepath.WalkDir(dir, func(filePath string, entry os.DirEntry, walkErr error) error {
+	walkErr := filepath.WalkDir(dir, func(filePath string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			if errors.Is(walkErr, os.ErrNotExist) {
+				return nil
+			}
 			return walkErr
 		}
 		if err := ctx.Err(); err != nil {
@@ -341,8 +359,19 @@ func (r *LocalRuntime) PersistentArchive(ctx context.Context, applicationID stri
 			return nil
 		}
 		// Never follow symlinks or read non-regular files (FIFOs, devices, sockets)
-		// from container-writable persistent volumes.
+		// from container-writable persistent volumes. When d_type is DT_UNKNOWN on
+		// some filesystems (entryType == 0), fall back to Lstat via entry.Info().
 		entryType := entry.Type()
+		if entryType == 0 && !entry.IsDir() {
+			info, infoErr := entry.Info()
+			if infoErr != nil {
+				if errors.Is(infoErr, os.ErrNotExist) {
+					return nil
+				}
+				return infoErr
+			}
+			entryType = info.Mode().Type()
+		}
 		if entryType&os.ModeSymlink != 0 {
 			return nil
 		}
@@ -351,7 +380,7 @@ func (r *LocalRuntime) PersistentArchive(ctx context.Context, applicationID stri
 			return err
 		}
 		name := filepath.ToSlash(rel)
-		if entry.IsDir() {
+		if entry.IsDir() || entryType.IsDir() {
 			entries++
 			if entries > persistentArchiveMaxFiles {
 				return errors.New("persistent archive exceeds file count limit")
@@ -371,11 +400,19 @@ func (r *LocalRuntime) PersistentArchive(ctx context.Context, applicationID stri
 			if errors.Is(err, os.ErrNotExist) {
 				return nil
 			}
+			// If a file was concurrently replaced by a symlink (e.g. pointing outside
+			// the root), os.OpenRoot rejects it; skip symlinks instead of aborting.
+			if linfo, lerr := os.Lstat(filePath); lerr == nil && linfo.Mode()&os.ModeSymlink != 0 {
+				return nil
+			}
 			return err
 		}
 		info, err := file.Stat()
 		if err != nil {
 			_ = file.Close()
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if !info.Mode().IsRegular() {
@@ -413,13 +450,11 @@ func (r *LocalRuntime) PersistentArchive(ctx context.Context, applicationID stri
 		}
 		return nil
 	})
-	if closeErr := zw.Close(); err == nil {
-		err = closeErr
+	closeErr := zw.Close()
+	if walkErr != nil {
+		return walkErr
 	}
-	if err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return closeErr
 }
 
 func (r *LocalRuntime) RestorePersistentArchive(ctx context.Context, applicationID string, content []byte) error {
@@ -3314,6 +3349,7 @@ type dockerInspectResponse struct {
 	State struct {
 		Status     string `json:"Status"`
 		Running    bool   `json:"Running"`
+		Pid        int    `json:"Pid"`
 		ExitCode   int    `json:"ExitCode"`
 		Error      string `json:"Error"`
 		StartedAt  string `json:"StartedAt"`

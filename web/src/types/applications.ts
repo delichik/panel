@@ -328,3 +328,37 @@ export interface LogResult {
   type?: string;
   logs: string;
 }
+
+export interface ContainerFileEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file' | 'symlink' | 'other' | string;
+  size: number;
+  mode: string;
+  modTime: string;
+  linkTarget?: string;
+}
+
+export interface ContainerDirResult {
+  instanceId: string;
+  serverId: string;
+  containerName: string;
+  path: string;
+  entries: ContainerFileEntry[];
+  truncated: boolean;
+}
+
+export interface ContainerFilePreviewResult {
+  instanceId: string;
+  serverId: string;
+  containerName: string;
+  path: string;
+  name: string;
+  size: number;
+  mode: string;
+  modTime: string;
+  contentType: string;
+  isBinary: boolean;
+  truncated: boolean;
+  content: string;
+}

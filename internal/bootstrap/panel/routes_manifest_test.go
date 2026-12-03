@@ -97,8 +97,12 @@ func TestAPIRouteManifest(t *testing.T) {
 	//   GET /api/v1/servers/{id}/ssh-access/attempts
 	// 移除 Fail2ban 管理能力（223 → 218）：
 	//   移除 GET/PUT /api/v1/servers/{id}/fail2ban 与 POST /api/v1/servers/{id}/fail2ban/{enable,install,release}
-	const wantCount = 218
-	const wantHash = "35ec6d1052bf61c46862b733153c7edaa70bf1e7b940db216419268bda65900e"
+	// 容器根目录只读文件浏览（APP-RUN-006，218 → 221）：
+	//   GET /api/v1/applications/{id}/container-files
+	//   GET /api/v1/applications/{id}/container-files/preview
+	//   GET /api/v1/applications/{id}/container-files/content
+	const wantCount = 221
+	const wantHash = "ecf85fa42c72257405b1f2a49ec90c3694aef8ed19185d2774c174c3c0c118fc"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

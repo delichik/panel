@@ -51,7 +51,10 @@ service AgentService {
   rpc RuntimeStatus(RuntimeStatusRequest) returns (RuntimeStatusResponse);
   rpc RuntimeLogs(RuntimeLogsRequest) returns (RuntimeLogsResponse);
   rpc RuntimePersistentArchive(RuntimePersistentArchiveRequest) returns (RuntimePersistentArchiveResponse);
+  rpc RuntimePersistentArchiveStream(RuntimePersistentArchiveRequest) returns (stream RuntimePersistentArchiveChunk);
   rpc RuntimePersistentRestore(RuntimePersistentRestoreRequest) returns (RuntimePersistentRestoreResponse);
+  rpc RuntimeContainerListDir(RuntimeContainerListDirRequest) returns (RuntimeContainerListDirResponse);
+  rpc RuntimeContainerReadFileStream(RuntimeContainerReadFileRequest) returns (stream RuntimeContainerReadFileChunk);
   rpc StorageConfigureExport(StorageConfigureExportRequest) returns (OKResponse);
   rpc StorageArchiveDirectory(StorageArchiveDirectoryRequest) returns (StorageArchiveDirectoryResponse);
   rpc StorageDeleteDirectory(StorageDeleteDirectoryRequest) returns (OKResponse);
@@ -605,6 +608,12 @@ message RuntimePersistentArchiveResponse {
   bytes content = 3;
 }
 
+message RuntimePersistentArchiveChunk {
+  string application_id = 1;
+  string filename = 2;
+  bytes chunk = 3;
+}
+
 message RuntimePersistentRestoreRequest {
   string application_id = 1;
   bytes content = 2;
@@ -613,6 +622,47 @@ message RuntimePersistentRestoreRequest {
 message RuntimePersistentRestoreResponse {
   string application_id = 1;
   bool restored = 2;
+}
+
+message RuntimeContainerListDirRequest {
+  string instance_id = 1;
+  string container_name = 2;
+  string path = 3;
+}
+
+message RuntimeContainerFileEntry {
+  string name = 1;
+  string path = 2;
+  string type = 3;
+  int64 size = 4;
+  string mode = 5;
+  google.protobuf.Timestamp mod_time = 6;
+  string link_target = 7;
+}
+
+message RuntimeContainerListDirResponse {
+  string instance_id = 1;
+  string container_name = 2;
+  string path = 3;
+  repeated RuntimeContainerFileEntry entries = 4;
+  bool truncated = 5;
+}
+
+message RuntimeContainerReadFileRequest {
+  string instance_id = 1;
+  string container_name = 2;
+  string path = 3;
+  int64 max_bytes = 4;
+}
+
+message RuntimeContainerReadFileChunk {
+  string path = 1;
+  string name = 2;
+  int64 size = 3;
+  string mode = 4;
+  google.protobuf.Timestamp mod_time = 5;
+  bool truncated = 6;
+  bytes chunk = 7;
 }
 
 message StorageConfigureExportRequest {

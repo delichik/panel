@@ -61,6 +61,16 @@ type applicationTemplateCatalogService interface {
 	TemplateCatalog(ctx context.Context) (TemplateCatalog, error)
 }
 
+type applicationPersistentStreamService interface {
+	WritePersistentData(ctx context.Context, id, serverID string, writeHeader func(filename string), dst io.Writer) error
+}
+
+type applicationContainerFSService interface {
+	ListContainerFiles(ctx context.Context, appID, instanceID, dirPath string) (ContainerDirResult, error)
+	PreviewContainerFile(ctx context.Context, appID, instanceID, filePath string) (ContainerFilePreviewResult, error)
+	WriteContainerFile(ctx context.Context, appID, instanceID, filePath string, writeHeader func(filename, contentType string), dst io.Writer) error
+}
+
 type applicationEditSessionService interface {
 	BeginEditSession(context.Context, string, BeginEditSessionInput) (ApplicationEditSession, error)
 	PatchEditSession(context.Context, string, string, PatchEditSessionInput) (ApplicationEditSession, error)
@@ -441,7 +451,28 @@ func (h *Handler) DownloadFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PersistentData(w http.ResponseWriter, r *http.Request) {
-	result, err := h.service.PersistentData(r.Context(), applicationIDFromRequest(r), strings.TrimSpace(r.URL.Query().Get("serverId")))
+	appID := applicationIDFromRequest(r)
+	serverID := strings.TrimSpace(r.URL.Query().Get("serverId"))
+	if streamer, ok := h.service.(applicationPersistentStreamService); ok {
+		headerWritten := false
+		err := streamer.WritePersistentData(
+			r.Context(),
+			appID,
+			serverID,
+			func(filename string) {
+				w.Header().Set("Content-Type", "application/zip")
+				w.Header().Set("Content-Disposition", applicationContentDisposition(filename))
+				w.WriteHeader(http.StatusOK)
+				headerWritten = true
+			},
+			w,
+		)
+		if err != nil && !headerWritten {
+			httpx.Error(w, err)
+		}
+		return
+	}
+	result, err := h.service.PersistentData(r.Context(), appID, serverID)
 	if err != nil {
 		httpx.Error(w, err)
 		return
@@ -450,6 +481,69 @@ func (h *Handler) PersistentData(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", applicationContentDisposition(result.Filename))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.Content)
+}
+
+func (h *Handler) ListContainerFiles(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.service.(applicationContainerFSService)
+	if !ok {
+		httpx.Error(w, panelerr.Validation("application_container_files_unsupported", "Container file browsing is not supported"))
+		return
+	}
+	result, err := svc.ListContainerFiles(
+		r.Context(),
+		applicationIDFromRequest(r),
+		strings.TrimSpace(r.URL.Query().Get("instanceId")),
+		strings.TrimSpace(r.URL.Query().Get("path")),
+	)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, result)
+}
+
+func (h *Handler) PreviewContainerFile(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.service.(applicationContainerFSService)
+	if !ok {
+		httpx.Error(w, panelerr.Validation("application_container_files_unsupported", "Container file browsing is not supported"))
+		return
+	}
+	result, err := svc.PreviewContainerFile(
+		r.Context(),
+		applicationIDFromRequest(r),
+		strings.TrimSpace(r.URL.Query().Get("instanceId")),
+		strings.TrimSpace(r.URL.Query().Get("path")),
+	)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, result)
+}
+
+func (h *Handler) DownloadContainerFile(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.service.(applicationContainerFSService)
+	if !ok {
+		httpx.Error(w, panelerr.Validation("application_container_files_unsupported", "Container file browsing is not supported"))
+		return
+	}
+	headerWritten := false
+	err := svc.WriteContainerFile(
+		r.Context(),
+		applicationIDFromRequest(r),
+		strings.TrimSpace(r.URL.Query().Get("instanceId")),
+		strings.TrimSpace(r.URL.Query().Get("path")),
+		func(filename, contentType string) {
+			w.Header().Set("Content-Type", contentType)
+			w.Header().Set("Content-Disposition", applicationContentDisposition(filename))
+			w.WriteHeader(http.StatusOK)
+			headerWritten = true
+		},
+		w,
+	)
+	if err != nil && !headerWritten {
+		httpx.Error(w, err)
+	}
 }
 
 func (h *Handler) RestorePersistentData(w http.ResponseWriter, r *http.Request) {

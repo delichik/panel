@@ -10,6 +10,11 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- 持久化数据流式下载修复与容器根目录只读文件浏览（2026-12-03，跨 Agent/后端/前端）：
+  - **持久化下载修复（`APP-LIFE-007`）**：Agent 侧新增 `RuntimePersistentArchiveStream`（256 KiB 分块流式 zip，移除 `dockerWriteMu` 排他锁，超时延长至 10 分钟，流式上限 2 GiB / 100,000 条目，缺失目录直接输出合法空 zip 不再 `MkdirAll(0700)`，容忍运行中容器文件消失与 `DT_UNKNOWN`/竞态软链），Panel 流式透传到 HTTP `ResponseWriter`（去掉无意义 base64 编解码，对旧 Agent 返回 `Unimplemented` 时自动回退 unary RPC），前端 `downloadPersistentData` 超时同步延长至 10 分钟。
+  - **容器根目录只读文件浏览（`APP-RUN-006`）**：Agent 新增 `RuntimeContainerListDir` 与 `RuntimeContainerReadFileStream`，通过 `inspectContainer` 获取运行中容器 PID 并经 `os.OpenRoot("/proc/<pid>/root")` 只读访问（零容器内工具依赖，兼容 scratch/distroless，严格防宿主机逃逸）；主 Panel 新增 3 条只读路由 `GET /api/v1/applications/{id}/container-files`、`/preview`、`/content`（映射到既有 `applications.view` 权限），主 Panel `method/path` **218 → 221**；前端应用详情新增「容器文件」页签与 `ContainerFileBrowser.vue`（节点选择、面包屑导航、内部滚动列表、256 KiB 文本预览弹窗含二进制/截断提示、512 MiB 流式单文件下载）。
+  - **不变**：ORM 表数 52、前端路由声明 36、后台任务类型均不变。
+
 - 允许修改入口代理设施域名记录的域名（2026-11-30，跨前后端，无 API/表/路由/后台任务数量变化）：
   - **后端**：`FacilityEditSession` 保留源 `recordId` 供加载私有资产与 CAS/rebase，`draft.domain` 承载目标域名；`commitFacilityManifestDB` 在同一事务内原子更新 `reverse_proxy_routes.domain`（`version=base+1`）并迁移 `facility_static_assets.record_id`，校验目标域名不与其它设施/应用路由冲突（`facility_domain_duplicate`/`facility_domain_owner_conflict`）；改名提交同时触发旧域名与新域名 DNS 同步（清理旧域名托管记录与 `dns_sync_json`）；崩溃恢复（`facilityManifestDBCommitted`/`recoverFacilityEditRecord`）按目标域名核对 DB 并对新旧域名发起 reload/DNS 同步；`POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/apply` 接受可选 `{serverIds}`，与当前网关取交集并入重载范围。
   - **前端**：移除单条设施记录编辑页域名输入框只读限制，加载完整记录列表做本地重复校验（排除自身），改名时显示 `applicationsPage.facilityRecordDomainRenameHint`，提交携带 `draft.domain` 并向 `applyConfigRecord` 传入 `result.applyServerIds`；`isConflictError` 不吞掉域名冲突错误码；Mock 同步支持改名校验与提交。

@@ -35,4 +35,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, auth httpx.Middleware) {
 	mux.Handle("POST /api/v1/applications/{id}/restart", auth(http.HandlerFunc(h.Restart)))
 	mux.Handle("GET /api/v1/applications/{id}/runtime", auth(http.HandlerFunc(h.Runtime)))
 	mux.Handle("GET /api/v1/applications/{id}/logs", auth(http.HandlerFunc(h.Logs)))
+	mux.Handle("GET /api/v1/applications/{id}/container-files", auth(http.HandlerFunc(h.ListContainerFiles)))
+	mux.Handle("GET /api/v1/applications/{id}/container-files/preview", auth(http.HandlerFunc(h.PreviewContainerFile)))
+	mux.Handle("GET /api/v1/applications/{id}/container-files/content", auth(http.HandlerFunc(h.DownloadContainerFile)))
 }

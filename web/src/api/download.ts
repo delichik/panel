@@ -4,6 +4,8 @@ export type { DownloadResult } from './client';
 export { filenameFromDisposition } from './client';
 
 export interface DownloadOptions extends RequestInit {
+  /** Override the default download timeout (ms). 0 disables the timeout. */
+  timeoutMs?: number;
   /** Set to false to suppress the global on-401 handler for this download. */
   triggerUnauthorized?: boolean;
 }
@@ -13,6 +15,7 @@ export async function fetchDownload(path: string, options: DownloadOptions = {},
     method: options.method,
     headers: options.headers,
     signal: options.signal ?? undefined,
+    timeoutMs: options.timeoutMs,
     triggerUnauthorized: options.triggerUnauthorized,
     fallbackFilename,
   });

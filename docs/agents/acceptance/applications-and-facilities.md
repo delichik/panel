@@ -285,10 +285,10 @@
 
 - **前置**：AppSpec 真正包含 persistent mount；可处于已有单实例或首次部署前。
 - **动作**：GET persistent-data 携带 `serverId`，或 multipart POST zip。
-- **结果**：下载节点必须属于该应用已记录位置；单一位置可兼容省略 `serverId`，多位置必须明确选择。下载不依赖当前 Instance，因此首次 apply 前恢复到选定节点的数据及已移除部署节点上的旧副本均可导出；恢复在远端写入前追加位置记录，已有实例恢复后规划强制重启，首次部署前恢复成功不触发重启。
-- **失败**：无已记录位置、下载目标不唯一/不属于应用、归档为空/路径逃逸或替换失败时拒绝并保留旧数据。
-- **不变量**：上传恢复采用临时目录/原子 swap；失败不破坏旧 persistent。
-- **验证**：explicit/implicit node selection、unapplied/historical-node download、restore/predeploy/atomic Agent tests。
+- **结果**：下载节点必须属于该应用已记录位置；单一位置可兼容省略 `serverId`，多位置必须明确选择。下载不依赖当前 Instance，因此首次 apply 前恢复到选定节点的数据及已移除部署节点上的旧副本均可导出；Agent 通过 gRPC Server Streaming（`RuntimePersistentArchiveStream`，256 KiB 分块，10 分钟超时，未加 `dockerWriteMu` 排他锁，且不再经过无意义 base64 往返）流式边压缩边输出到 HTTP 响应，不受 64 MiB 单条 unary gRPC 消息限制，对旧 Agent 自动平滑回退到 unary `RuntimePersistentArchive`；目录尚不存在时直接输出合法空 zip 且不修改宿主机目录权限；遍历运行中容器目录时跳过符号链接、非普通文件、`DT_UNKNOWN` 复核后的非普通条目以及遍历期间消失的临时文件。恢复在远端写入前追加位置记录（10 分钟超时），已有实例恢复后规划强制重启，首次部署前恢复成功不触发重启。
+- **失败**：无已记录位置、下载目标不唯一/不属于应用、归档为空/路径逃逸或替换失败时拒绝并保留旧数据；流式下载在首个分块写入前失败仍返回结构化 JSON 错误。
+- **不变量**：上传恢复采用临时目录/原子 swap；失败不破坏旧 persistent；只读打包不得阻塞同节点 Docker 写操作。
+- **验证**：explicit/implicit node selection、unapplied/historical-node download、missing-dir empty zip without MkdirAll、symlink skip & streaming chunk handler tests、restore/predeploy/atomic Agent tests。
 
 ### APP-LIFE-008 无损迁移门禁
 
@@ -343,6 +343,19 @@
 - **失败**：客户端传 containerName 不得成为授权/定位依据；跨应用 instance 或无容器返回稳定错误。
 - **不变量**：日志展示属于 runtime 实例，不依赖 allocation/task 投影。停止/失败但仍存在的容器可查看；missing/purged/deleted 或尚无容器的 pending 实例不可读取。切换实例/应用、关闭弹窗或离页取消旧请求并丢弃迟到响应；无实例、空日志与读取失败分开展示；仅手动刷新，不定时轮询。
 - **验证**：handler/service logs tests，`ApplicationLogsDialog.test.ts` 的多/单实例、已退出容器、无实例、读取重试、切换/关闭竞态及 Mock instanceId 范围测试。
+
+### APP-RUN-006 容器根目录只读文件浏览、预览与单文件下载
+
+- **前置**：应用在目标节点存在已持久化 `application_instances` 行且对应容器处于运行态（`State.Running=true`、`State.Pid > 1`），具备 `applications.view` 权限。
+- **动作**：调用 `GET /api/v1/applications/{id}/container-files?instanceId=&path=`、`GET /api/v1/applications/{id}/container-files/preview?instanceId=&path=`、`GET /api/v1/applications/{id}/container-files/content?instanceId=&path=`，或在应用详情「容器文件」页签切换节点、点击目录/面包屑、预览或下载单个文件。
+- **结果**：
+  - 后端先按 `instanceId` 校验该实例属于当前应用（绝不以客户端传入容器名作为授权/定位依据），再经 Agent `RuntimeContainerListDir` / `RuntimeContainerReadFileStream` 访问目标容器根目录 `/`。
+  - Agent 通过 `os.OpenRoot("/proc/<pid>/root")` 读取容器挂载命名空间根文件系统，不依赖容器内任何命令（兼容 `scratch`/`distroless` 镜像），且严格禁锢在容器根目录下，容器内指向宿主机的符号链接无法逃逸。
+  - 列目录按目录优先、同类名称升序返回 `name/path/type/size/mode/modTime/linkTarget`，单目录最多返回 5,000 条并标记 `truncated`；列表阶段只做 `Lstat` 不解引用符号链接。
+  - 预览最多读取 256 KiB 并自动识别二进制文件（含 NUL 或非 UTF-8 内容，截断时剔除末尾不完整 UTF-8 续字节），二进制文件不返回正文并引导下载；单文件下载经 gRPC Server Streaming 流式输出到 HTTP 响应（上限 512 MiB，10 分钟超时）。
+- **失败**：容器未运行、路径非法（含 NUL/反斜杠）、目录接口指向普通文件、读取接口指向目录/设备/FIFO/socket 或节点 Agent 尚未升级（`application_container_files_unsupported`）时返回明确结构化错误；流式下载在首个分块写入前失败返回 JSON 错误。
+- **不变量**：全链路严格只读，不提供任何写/删/改操作；前端切换实例或目录取消旧请求，列表加载失败就地展示 `InfoBar` 与重试按钮，预览/下载操作失败使用全局错误 Dialog。
+- **验证**：`internal/agent/docker/container_fs_test.go`（列目录排序、路径规整、截断读取、拒绝读目录、宿主机逃逸软链拦截）、`internal/modules/applications/container_files_test.go`（handler 列表/预览/流式下载与文本/二进制/UTF-8 截断检测）、`ContainerFileBrowser.test.ts`。
 
 ### APP-RUN-004 执行 monitor / 无进度注意力态
 

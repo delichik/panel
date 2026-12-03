@@ -243,7 +243,7 @@ let pendingLeaveTarget: string | null = null;
 let pendingFacilityCancel = false;
 let allowLeave = false;
 function normalizeAppDetailTab(value: unknown): AppDetailTab {
-  if (value === 'routes' || value === 'files' || value === 'data') return value;
+  if (value === 'routes' || value === 'files' || value === 'containerFiles' || value === 'data') return value;
   return 'runtime';
 }
 function normalizeFacilityDetailTab(value: unknown): FacilityDetailTab {
@@ -264,6 +264,7 @@ const appDetailTabs = computed<Array<{ label: string; value: AppDetailTab }>>(()
   { label: t('applicationsPage.runtime'), value: 'runtime' },
   { label: t('applicationsPage.routes'), value: 'routes' },
   { label: t('applicationsPage.files'), value: 'files' },
+  { label: t('applicationsPage.containerFiles'), value: 'containerFiles' },
   { label: t('applicationsPage.persistentData'), value: 'data' },
 ]);
 const facilityDetailTabs = computed(() => [

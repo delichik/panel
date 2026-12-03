@@ -696,6 +696,46 @@ export function installMockApi() {
       const result = restorePersistentData(appId);
       return result ? json(result, 202) : error('application_not_found', 'Application was not found.', 404);
     }
+    const appContainerFilesMatch = url.pathname.match(/^\/api\/v1\/applications\/([^/]+)\/container-files(?:\/(preview|content))?$/);
+    if (appContainerFilesMatch && method(init) === 'GET') {
+      const appId = decodeURIComponent(appContainerFilesMatch[1]);
+      const action = appContainerFilesMatch[2] ?? '';
+      const instanceId = url.searchParams.get('instanceId') ?? 'inst-1';
+      const targetPath = url.searchParams.get('path') || '/';
+      const app = mockApplications.find((item) => item.id === appId);
+      if (!app) return error('application_not_found', 'Application was not found.', 404);
+      if (action === 'preview') {
+        return json({
+          instanceId,
+          serverId: 'srv-1',
+          containerName: `panel-${app.name}`,
+          path: targetPath,
+          name: targetPath.split('/').pop() || 'file.txt',
+          size: 24,
+          mode: '-rw-r--r--',
+          modTime: new Date().toISOString(),
+          contentType: 'text/plain; charset=utf-8',
+          isBinary: false,
+          truncated: false,
+          content: `mock content of ${targetPath}\n`,
+        });
+      }
+      if (action === 'content') {
+        const name = targetPath.split('/').pop() || 'file.bin';
+        return blobResponse(`mock content of ${targetPath}\n`, name, 'application/octet-stream');
+      }
+      return json({
+        instanceId,
+        serverId: 'srv-1',
+        containerName: `panel-${app.name}`,
+        path: targetPath,
+        entries: [
+          { name: 'etc', path: targetPath === '/' ? '/etc' : `${targetPath}/etc`, type: 'dir', size: 4096, mode: 'drwxr-xr-x', modTime: new Date().toISOString() },
+          { name: 'README.txt', path: targetPath === '/' ? '/README.txt' : `${targetPath}/README.txt`, type: 'file', size: 24, mode: '-rw-r--r--', modTime: new Date().toISOString() },
+        ],
+        truncated: false,
+      });
+    }
     const appOperationMatch = url.pathname.match(/^\/api\/v1\/applications\/([^/]+)\/(deploy|stop|restart|image\/check|image\/update)$/);
     if (appOperationMatch && method(init) === 'POST') {
       const appId = decodeURIComponent(appOperationMatch[1]);

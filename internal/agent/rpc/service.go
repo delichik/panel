@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"errors"
+	"os"
 	executionevents "panel/internal/agent/executionevents"
 	"path/filepath"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type Handler struct {
@@ -539,17 +541,83 @@ func (h *Handler) RuntimeLogs(ctx context.Context, req *agentpb.RuntimeLogsReque
 	return &agentpb.RuntimeLogsResponse{InstanceId: req.InstanceId, Logs: logs}, remoteError(err)
 }
 
+const streamChunkSize = 256 << 10
+
+type streamChunkWriter struct {
+	send func([]byte) error
+}
+
+func (w *streamChunkWriter) Write(p []byte) (int, error) {
+	total := 0
+	for len(p) > 0 {
+		n := len(p)
+		if n > streamChunkSize {
+			n = streamChunkSize
+		}
+		chunk := make([]byte, n)
+		copy(chunk, p[:n])
+		if err := w.send(chunk); err != nil {
+			return total, err
+		}
+		total += n
+		p = p[n:]
+	}
+	return total, nil
+}
+
+func containerFSError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, agentdocker.ErrContainerNotRunning):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, agentdocker.ErrContainerPathNotDir), errors.Is(err, agentdocker.ErrContainerNotRegular):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, os.ErrNotExist):
+		return status.Error(codes.NotFound, err.Error())
+	default:
+		return remoteError(err)
+	}
+}
+
 func (h *Handler) RuntimePersistentArchive(ctx context.Context, req *agentpb.RuntimePersistentArchiveRequest) (*agentpb.RuntimePersistentArchiveResponse, error) {
 	if err := h.requireRuntime(); err != nil {
 		return nil, err
 	}
-	var content []byte
-	var err error
-	_ = h.withDockerWrite(func() error {
-		content, err = h.runtime.PersistentArchive(ctx, req.ApplicationId)
-		return err
-	})
+	content, err := h.runtime.PersistentArchive(ctx, req.ApplicationId)
 	return &agentpb.RuntimePersistentArchiveResponse{ApplicationId: req.ApplicationId, Filename: req.ApplicationId + "-persistent.zip", Content: content}, remoteError(err)
+}
+
+func (h *Handler) RuntimePersistentArchiveStream(req *agentpb.RuntimePersistentArchiveRequest, stream agentpb.AgentService_RuntimePersistentArchiveStreamServer) error {
+	if err := h.requireRuntime(); err != nil {
+		return err
+	}
+	filename := req.ApplicationId + "-persistent.zip"
+	sentAny := false
+	writer := &streamChunkWriter{
+		send: func(chunk []byte) error {
+			msg := &agentpb.RuntimePersistentArchiveChunk{Chunk: chunk}
+			if !sentAny {
+				msg.ApplicationId = req.ApplicationId
+				msg.Filename = filename
+				sentAny = true
+			}
+			return stream.Send(msg)
+		},
+	}
+	if err := h.runtime.PersistentArchiveToWriter(stream.Context(), req.ApplicationId, writer); err != nil {
+		return remoteError(err)
+	}
+	if !sentAny {
+		if err := stream.Send(&agentpb.RuntimePersistentArchiveChunk{
+			ApplicationId: req.ApplicationId,
+			Filename:      filename,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (h *Handler) RuntimePersistentRestore(ctx context.Context, req *agentpb.RuntimePersistentRestoreRequest) (*agentpb.RuntimePersistentRestoreResponse, error) {
@@ -562,6 +630,92 @@ func (h *Handler) RuntimePersistentRestore(ctx context.Context, req *agentpb.Run
 		return err
 	})
 	return &agentpb.RuntimePersistentRestoreResponse{ApplicationId: req.ApplicationId, Restored: err == nil}, remoteError(err)
+}
+
+func (h *Handler) RuntimeContainerListDir(ctx context.Context, req *agentpb.RuntimeContainerListDirRequest) (*agentpb.RuntimeContainerListDirResponse, error) {
+	if err := h.requireRuntime(); err != nil {
+		return nil, err
+	}
+	res, err := h.runtime.ContainerListDir(ctx, req.InstanceId, req.ContainerName, req.Path)
+	if err != nil {
+		return nil, containerFSError(err)
+	}
+	entries := make([]*agentpb.RuntimeContainerFileEntry, 0, len(res.Entries))
+	for _, entry := range res.Entries {
+		pbEntry := &agentpb.RuntimeContainerFileEntry{
+			Name:       entry.Name,
+			Path:       entry.Path,
+			Type:       entry.Type,
+			Size:       entry.Size,
+			Mode:       entry.Mode,
+			LinkTarget: entry.LinkTarget,
+		}
+		if !entry.ModTime.IsZero() {
+			pbEntry.ModTime = timestamppb.New(entry.ModTime)
+		}
+		entries = append(entries, pbEntry)
+	}
+	return &agentpb.RuntimeContainerListDirResponse{
+		InstanceId:    res.InstanceID,
+		ContainerName: res.ContainerName,
+		Path:          res.Path,
+		Entries:       entries,
+		Truncated:     res.Truncated,
+	}, nil
+}
+
+func (h *Handler) RuntimeContainerReadFileStream(req *agentpb.RuntimeContainerReadFileRequest, stream agentpb.AgentService_RuntimeContainerReadFileStreamServer) error {
+	if err := h.requireRuntime(); err != nil {
+		return err
+	}
+	var meta agentcontract.RuntimeContainerFileMeta
+	hasMeta := false
+	sentAny := false
+	buildFirstHeader := func(chunk []byte) *agentpb.RuntimeContainerReadFileChunk {
+		msg := &agentpb.RuntimeContainerReadFileChunk{
+			Path:      meta.Path,
+			Name:      meta.Name,
+			Size:      meta.Size,
+			Mode:      meta.Mode,
+			Truncated: meta.Truncated,
+			Chunk:     chunk,
+		}
+		if !meta.ModTime.IsZero() {
+			msg.ModTime = timestamppb.New(meta.ModTime)
+		}
+		return msg
+	}
+	writer := &streamChunkWriter{
+		send: func(chunk []byte) error {
+			if !sentAny {
+				sentAny = true
+				return stream.Send(buildFirstHeader(chunk))
+			}
+			return stream.Send(&agentpb.RuntimeContainerReadFileChunk{Chunk: chunk})
+		},
+	}
+	err := h.runtime.ContainerReadFile(
+		stream.Context(),
+		req.InstanceId,
+		req.ContainerName,
+		req.Path,
+		req.MaxBytes,
+		func(m agentcontract.RuntimeContainerFileMeta) error {
+			meta = m
+			hasMeta = true
+			return nil
+		},
+		writer,
+	)
+	if err != nil {
+		return containerFSError(err)
+	}
+	if hasMeta && !sentAny {
+		if err := stream.Send(buildFirstHeader(nil)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (h *Handler) StorageConfigureExport(ctx context.Context, req *agentpb.StorageConfigureExportRequest) (*agentpb.OKResponse, error) {

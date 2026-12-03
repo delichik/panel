@@ -6,7 +6,7 @@ export type AppMode = 'apps' | 'create' | 'edit' | 'facilityCatalog' | 'facility
 export type SaveStage = 'idle' | 'validate' | 'preview' | 'commit';
 
 /** 应用详情页签（URL `tab` 查询参数）。 */
-export type AppDetailTab = 'runtime' | 'routes' | 'files' | 'data';
+export type AppDetailTab = 'runtime' | 'routes' | 'files' | 'containerFiles' | 'data';
 /** 反向代理设施详情页签（URL `tab` 查询参数）。 */
 export type FacilityDetailTab = 'proxy' | 'configs' | 'dns' | 'settings';
 

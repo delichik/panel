@@ -357,6 +357,33 @@ type RuntimePersistentRestoreResponse struct {
 	Restored      bool   `json:"restored"`
 }
 
+type RuntimeContainerFileEntry struct {
+	Name       string    `json:"name"`
+	Path       string    `json:"path"`
+	Type       string    `json:"type"`
+	Size       int64     `json:"size"`
+	Mode       string    `json:"mode"`
+	ModTime    time.Time `json:"modTime"`
+	LinkTarget string    `json:"linkTarget,omitempty"`
+}
+
+type RuntimeContainerListDirResponse struct {
+	InstanceID    string                      `json:"instanceId"`
+	ContainerName string                      `json:"containerName"`
+	Path          string                      `json:"path"`
+	Entries       []RuntimeContainerFileEntry `json:"entries"`
+	Truncated     bool                        `json:"truncated"`
+}
+
+type RuntimeContainerFileMeta struct {
+	Path      string    `json:"path"`
+	Name      string    `json:"name"`
+	Size      int64     `json:"size"`
+	Mode      string    `json:"mode"`
+	ModTime   time.Time `json:"modTime"`
+	Truncated bool      `json:"truncated"`
+}
+
 type DockerContainer struct {
 	ID      string            `json:"id"`
 	Names   []string          `json:"names"`

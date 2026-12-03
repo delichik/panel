@@ -17,6 +17,7 @@ import { useI18n } from '@/i18n';
 import type { ApplicationDto, ApplicationFile, ApplicationRuntime, DeploymentPlanningError } from '@/types/applications';
 import { applicationNodeCounts, statusTone, type AppDetailTab } from '../model';
 import ApplicationInstanceList from './ApplicationInstanceList.vue';
+import ContainerFileBrowser from './ContainerFileBrowser.vue';
 
 /**
  * 应用详情主体（Runtime / 路由 / 文件 / 持久化数据）。
@@ -179,6 +180,15 @@ function selectTab(value: string) {
           </div>
           <EmptyState v-if="!files.length" variant="inset" :title="t('applicationsPage.noFiles')" :description="t('applicationsPage.noCommittedFilesHint')" />
         </DetailSection>
+      </section>
+
+      <section v-else-if="activeTab === 'containerFiles'" class="grid h-full min-h-0 min-w-0">
+        <ContainerFileBrowser
+          :application-id="application.id"
+          :instances="runtime?.instances ?? []"
+          :server-name="serverName"
+          :active="activeTab === 'containerFiles'"
+        />
       </section>
 
       <section v-else class="grid h-full min-h-0 content-start gap-4 overflow-y-auto pr-1">

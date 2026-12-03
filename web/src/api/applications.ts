@@ -14,6 +14,8 @@ import type {
   ApplicationSaveInput,
   ApplicationTemplateCatalog,
   ApplicationSummaryDto,
+  ContainerDirResult,
+  ContainerFilePreviewResult,
   LogResult,
   OperationResult,
 } from '@/types/applications';
@@ -100,7 +102,21 @@ export const applicationsApi = {
   },
   downloadPersistentData(applicationId: string, serverId: string): Promise<DownloadResult> {
     const query = new URLSearchParams({ serverId });
-    return fetchDownload(`/api/v1/applications/${id(applicationId)}/persistent-data?${query}`, {}, `${applicationId}-persistent.zip`);
+    return fetchDownload(`/api/v1/applications/${id(applicationId)}/persistent-data?${query}`, { timeoutMs: 10 * 60_000 }, `${applicationId}-persistent.zip`);
+  },
+  listContainerFiles(applicationId: string, params: { instanceId: string; path?: string }, options?: ApiRequestOptions) {
+    const query = new URLSearchParams();
+    query.set('instanceId', params.instanceId);
+    if (params.path) query.set('path', params.path);
+    return apiClient.get<ContainerDirResult>(`/applications/${id(applicationId)}/container-files?${query}`, options);
+  },
+  previewContainerFile(applicationId: string, params: { instanceId: string; path: string }, options?: ApiRequestOptions) {
+    const query = new URLSearchParams({ instanceId: params.instanceId, path: params.path });
+    return apiClient.get<ContainerFilePreviewResult>(`/applications/${id(applicationId)}/container-files/preview?${query}`, options);
+  },
+  downloadContainerFile(applicationId: string, params: { instanceId: string; path: string }, fallbackFilename: string): Promise<DownloadResult> {
+    const query = new URLSearchParams({ instanceId: params.instanceId, path: params.path });
+    return fetchDownload(`/api/v1/applications/${id(applicationId)}/container-files/content?${query}`, { timeoutMs: 10 * 60_000 }, fallbackFilename);
   },
   restorePersistentData(applicationId: string, file: File) {
     const form = new FormData();
