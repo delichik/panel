@@ -1,5 +1,8 @@
 import type {
   BackupExportResponse,
+  EventCatalogItem,
+  EventLevel,
+  EventNotifyMinLevel,
   RestoreConfirmResponse,
   RestorePreflightResponse,
   RuntimeAgentUpdate,
@@ -8,6 +11,7 @@ import type {
   RuntimeAutoUpdateUpdate,
   RuntimeBrandingUpdate,
   RuntimeCertificatesUpdate,
+  RuntimeEventsUpdate,
   RuntimeGeneralUpdate,
   RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
@@ -23,6 +27,58 @@ export class MockImageRegistryError extends Error {
     this.name = 'MockImageRegistryError';
   }
 }
+
+/** 事件与通知 mock 校验失败：由 browser.ts 转换成契约错误码响应。 */
+export class MockEventsSettingsError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = 'MockEventsSettingsError';
+  }
+}
+
+export const mockEventCatalog: EventCatalogItem[] = [
+  { key: 'server_agent_check', group: 'servers', defaultLevel: 'debug' },
+  { key: 'server_info_collect', group: 'servers', defaultLevel: 'info' },
+  { key: 'server_restart', group: 'servers', defaultLevel: 'info' },
+  { key: 'server_agent_deploy', group: 'servers', defaultLevel: 'info' },
+  { key: 'agent_certificate_reset', group: 'servers', defaultLevel: 'info' },
+  { key: 'server_cleanup_delete', group: 'servers', defaultLevel: 'info' },
+  { key: 'image_refresh', group: 'containers', defaultLevel: 'debug' },
+  { key: 'image_unused_cleanup', group: 'containers', defaultLevel: 'debug' },
+  { key: 'volume_refresh', group: 'containers', defaultLevel: 'info' },
+  { key: 'network_refresh', group: 'containers', defaultLevel: 'info' },
+  { key: 'application_image_upgrade_selected', group: 'containers', defaultLevel: 'info' },
+  { key: 'application_image_upgrade_all', group: 'containers', defaultLevel: 'info' },
+  { key: 'package_refresh', group: 'packages', defaultLevel: 'debug' },
+  { key: 'package_upgrade_selected', group: 'packages', defaultLevel: 'info' },
+  { key: 'package_upgrade_all', group: 'packages', defaultLevel: 'info' },
+  { key: 'package_upgrade_security', group: 'packages', defaultLevel: 'info' },
+  { key: 'application_deploy', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_stop', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_restart', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_refresh', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_image_check', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_image_update', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_planning', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_disabled', group: 'applications', defaultLevel: 'warn' },
+  { key: 'application_execution_evidence', group: 'applications', defaultLevel: 'info' },
+  { key: 'application_manual_verification', group: 'applications', defaultLevel: 'info' },
+  { key: 'orchestrator_observation_rejected', group: 'applications', defaultLevel: 'warn' },
+  { key: 'dns_proxy_records_sync', group: 'facilities', defaultLevel: 'info' },
+  { key: 'storage_share_reconcile', group: 'facilities', defaultLevel: 'debug' },
+  { key: 'facility_reverse_proxy_image_check', group: 'facilities', defaultLevel: 'info' },
+  { key: 'facility_reverse_proxy_image_update', group: 'facilities', defaultLevel: 'info' },
+  { key: 'certificate_issue', group: 'certificates', defaultLevel: 'info' },
+  { key: 'certificate_reissue', group: 'certificates', defaultLevel: 'info' },
+  { key: 'certificate_renew', group: 'certificates', defaultLevel: 'info' },
+  { key: 'dns_records_refresh', group: 'certificates', defaultLevel: 'info' },
+  { key: 'panel_tls_reconcile', group: 'certificates', defaultLevel: 'debug' },
+  { key: 'key_asset_tls_reissue', group: 'certificates', defaultLevel: 'info' },
+  { key: 'key_asset_ssh_regenerate', group: 'certificates', defaultLevel: 'info' },
+  { key: 'key_asset_export', group: 'certificates', defaultLevel: 'info' },
+  { key: 'key_asset_import', group: 'certificates', defaultLevel: 'info' },
+  { key: 'auto_update_run', group: 'system', defaultLevel: 'info' },
+];
 
 export let mockRuntimeSettings: RuntimeSettings = {
   listenAddress: '0.0.0.0:8080',
@@ -50,6 +106,11 @@ export let mockRuntimeSettings: RuntimeSettings = {
     lastRunTaskId: 'task-auto-update-1',
   },
   imageRegistry: { endpoint: '', scheme: 'https' },
+  events: {
+    notifyMinLevel: 'info',
+    levelOverrides: {},
+    catalog: mockEventCatalog,
+  },
   reconcileTraceEnabled: false,
   jwtSecretConfigured: true,
 };
@@ -133,6 +194,57 @@ export function saveRuntimeImageRegistry(input: RuntimeImageRegistryUpdate): Run
     scheme = input.scheme;
   }
   mockRuntimeSettings = { ...mockRuntimeSettings, imageRegistry: { endpoint, scheme } };
+  return mockRuntimeSettings;
+}
+
+const VALID_EVENT_LEVELS = new Set<string>(['debug', 'info', 'warn', 'error']);
+const VALID_NOTIFY_MIN_LEVELS = new Set<string>(['debug', 'info', 'warn', 'error', 'off']);
+
+/** 事件与通知分区：指针语义，省略保留现值，空 map 清空覆盖，与默认相同项自动裁剪。 */
+export function saveRuntimeEvents(input: RuntimeEventsUpdate): RuntimeSettings {
+  const current = mockRuntimeSettings.events ?? {
+    notifyMinLevel: 'info' as EventNotifyMinLevel,
+    levelOverrides: {} as Record<string, EventLevel>,
+    catalog: mockEventCatalog,
+  };
+  let notifyMinLevel: EventNotifyMinLevel = current.notifyMinLevel;
+  if (input.notifyMinLevel !== undefined) {
+    const raw = String(input.notifyMinLevel).trim().toLowerCase();
+    const normalized = raw === 'warning' ? 'warn' : raw;
+    if (!VALID_NOTIFY_MIN_LEVELS.has(normalized)) {
+      throw new MockEventsSettingsError('invalid_event_notify_min_level', 'Notification minimum level must be debug, info, warn, error, or off.');
+    }
+    notifyMinLevel = normalized as EventNotifyMinLevel;
+  }
+  let levelOverrides: Record<string, EventLevel> = { ...current.levelOverrides };
+  if (input.levelOverrides !== undefined) {
+    const catalogByKey = new Map(mockEventCatalog.map((item) => [item.key, item]));
+    const cleaned: Record<string, EventLevel> = {};
+    for (const [key, rawValue] of Object.entries(input.levelOverrides)) {
+      const def = catalogByKey.get(key);
+      if (!def) {
+        throw new MockEventsSettingsError('invalid_event_type', `Unknown event type: ${key}`);
+      }
+      const trimmed = String(rawValue ?? '').trim().toLowerCase();
+      if (!trimmed) continue;
+      const normalized = trimmed === 'warning' ? 'warn' : trimmed;
+      if (!VALID_EVENT_LEVELS.has(normalized)) {
+        throw new MockEventsSettingsError('invalid_event_level', `Invalid event level: ${rawValue}`);
+      }
+      if (normalized !== def.defaultLevel) {
+        cleaned[def.key] = normalized as EventLevel;
+      }
+    }
+    levelOverrides = cleaned;
+  }
+  mockRuntimeSettings = {
+    ...mockRuntimeSettings,
+    events: {
+      notifyMinLevel,
+      levelOverrides,
+      catalog: mockEventCatalog,
+    },
+  };
   return mockRuntimeSettings;
 }
 

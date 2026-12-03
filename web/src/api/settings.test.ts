@@ -51,6 +51,7 @@ describe('settings partition endpoints', () => {
     await settingsApi.updateAutoUpdate({ appsEnabled: true, packagesEnabled: true, packagesMode: 'security', scheduleTime: '04:30' });
     await settingsApi.updateImageRegistry({ endpoint: 'registry.example.com:5000', scheme: 'http' });
     await settingsApi.updateImageRegistry({ endpoint: '' });
+    await settingsApi.updateEvents({ notifyMinLevel: 'warn', levelOverrides: { server_agent_check: 'info' } });
 
     const calls = fetchMock.mock.calls as unknown as FetchCall[];
     expect(calls.map((call) => call[0])).toEqual([
@@ -62,6 +63,7 @@ describe('settings partition endpoints', () => {
       '/api/v1/settings/runtime/auto-update',
       '/api/v1/settings/runtime/image-registry',
       '/api/v1/settings/runtime/image-registry',
+      '/api/v1/settings/runtime/events',
     ]);
     calls.forEach((call) => expect(call[1].method).toBe('PUT'));
     expect(bodyOf(calls[0]!)).toEqual({ containerReportIntervalSeconds: 45, language: 'zh-CN', logLevel: 'warn', reconcileTraceEnabled: true });
@@ -76,6 +78,7 @@ describe('settings partition endpoints', () => {
     expect(bodyOf(calls[6]!)).toEqual({ endpoint: 'registry.example.com:5000', scheme: 'http' });
     // 指针语义：显式空串表示官方仓库，省略字段表示保留；两者都必须原样送达。
     expect(bodyOf(calls[7]!)).toEqual({ endpoint: '' });
+    expect(bodyOf(calls[8]!)).toEqual({ notifyMinLevel: 'warn', levelOverrides: { server_agent_check: 'info' } });
     // 已删除的整体 runtime PUT 不再被调用。
     expect(calls.some((call) => call[0] === '/api/v1/settings/runtime' && call[1].method === 'PUT')).toBe(false);
   });

@@ -1339,6 +1339,7 @@ func (s *Service) writeTaskEvent(ctx context.Context, eventType string, task Tas
 	level := classifyTaskEventLevel(eventType, severity, s.isQuietTaskType(task.Type))
 	_ = logging.EmitProcess(ctx, logging.ProcessSpec{
 		EventID:     eventRunLogID(task.ID),
+		EventKey:    task.Type,
 		Module:      "tasks",
 		Origin:      platformevents.OriginProcess,
 		OperationID: opID,

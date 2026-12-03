@@ -74,6 +74,7 @@ func (s *Service) ResolveUncertain(ctx context.Context, taskID, outcome, reason 
 	})
 	_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 		EventID:     row.ID,
+		EventKey:    "application_manual_verification",
 		Module:      "tasks",
 		Origin:      events.OriginUser,
 		OperationID: row.OperationID,

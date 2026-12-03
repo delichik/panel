@@ -101,8 +101,10 @@ func TestAPIRouteManifest(t *testing.T) {
 	//   GET /api/v1/applications/{id}/container-files
 	//   GET /api/v1/applications/{id}/container-files/preview
 	//   GET /api/v1/applications/{id}/container-files/content
-	const wantCount = 221
-	const wantHash = "ecf85fa42c72257405b1f2a49ec90c3694aef8ed19185d2774c174c3c0c118fc"
+	// 事件等级与通知阈值设置（SET-RUN-026，221 → 222）：
+	//   PUT /api/v1/settings/runtime/events
+	const wantCount = 222
+	const wantHash = "7e651fc7d70a2ee068442d000720a4d1398ce7dc11aeef3dc69505d938cff6db"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

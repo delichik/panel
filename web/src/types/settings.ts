@@ -111,6 +111,38 @@ export type RuntimeAgentUpdate = RuntimeAgentSettings;
 /** PUT /settings/runtime/branding：登录品牌分区。 */
 export type RuntimeBrandingUpdate = RuntimeBrandingSettings;
 
+/** Event severity level for process events (SET-RUN-026). */
+export type EventLevel = 'debug' | 'info' | 'warn' | 'error';
+
+/** Minimum event level that triggers top-right notifications ('off' disables all). */
+export type EventNotifyMinLevel = EventLevel | 'off';
+
+/** Authoritative catalog entry returned by the backend (display labels come from i18n). */
+export interface EventCatalogItem {
+  key: string;
+  group: string;
+  defaultLevel: EventLevel;
+}
+
+/**
+ * Runtime settings for the "Events & notifications" partition (SET-RUN-026).
+ * `levelOverrides` only stores entries that differ from each event's `defaultLevel`.
+ */
+export interface RuntimeEventsSettings {
+  notifyMinLevel: EventNotifyMinLevel;
+  levelOverrides: Record<string, EventLevel>;
+  catalog: EventCatalogItem[];
+}
+
+/**
+ * PUT /settings/runtime/events：指针语义，省略字段保留当前值，
+ * 显式传入 `levelOverrides: {}` 表示清空全部自定义覆盖并恢复默认。
+ */
+export interface RuntimeEventsUpdate {
+  notifyMinLevel?: EventNotifyMinLevel;
+  levelOverrides?: Record<string, EventLevel | ''>;
+}
+
 export interface RuntimeSettings {
   listenAddress: string;
   appDatabase: string;
@@ -134,6 +166,8 @@ export interface RuntimeSettings {
   autoUpdate?: RuntimeAutoUpdateSettings;
   /** Image registry partition; optional so older payloads/tests stay valid. */
   imageRegistry?: RuntimeImageRegistrySettings;
+  /** Events & notifications partition; optional so older payloads/tests stay valid. */
+  events?: RuntimeEventsSettings;
   jwtSecretConfigured: boolean;
 }
 

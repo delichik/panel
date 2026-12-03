@@ -54,6 +54,7 @@ func (s *Service) ResolveExecutionManually(ctx context.Context, executionID, out
 	logCtx := logging.Ensure(ctx, logging.Context{Module: "applications", OperationID: job.IntentID, ExecutionID: job.ExecutionID})
 	_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 		EventID:     firstNonEmpty(job.IntentID, job.ID),
+		EventKey:    "application_manual_verification",
 		Module:      "applications",
 		Origin:      events.OriginUser,
 		OperationID: job.IntentID,

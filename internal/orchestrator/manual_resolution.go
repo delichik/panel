@@ -71,6 +71,7 @@ func (s *Store) ResolveUncertainManually(ctx context.Context, job Job, outcome, 
 	logCtx := logging.Ensure(ctx, logging.Context{Module: "orchestrator", OperationID: job.IntentID, ExecutionID: job.ExecutionID})
 	_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 		EventID:     firstNonEmpty(job.IntentID, job.ID),
+		EventKey:    "application_manual_verification",
 		Module:      "orchestrator",
 		Origin:      events.OriginUser,
 		OperationID: job.IntentID,

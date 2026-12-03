@@ -48,14 +48,15 @@ import { createLatestRequestGuard } from '@/views/_shared/requestState';
 import { browserTimeZoneLabel, formatDateTime, localTimeOfDayToUtc, utcTimeOfDayToLocal } from '@/utils/datetime';
 import { normalizeImageRegistryEndpoint, normalizeImageRegistryScheme } from '@/utils/imageRegistry';
 import AppearanceSectionSkeleton from './AppearanceSectionSkeleton.vue';
+import EventsSection from './EventsSection.vue';
 import RuntimeSectionSkeleton from './RuntimeSectionSkeleton.vue';
 
 const { t, locale, setLocale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-/** 10 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
-const sectionKeys = ['general', 'appearance', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'backups', 'image-registry'] as const;
+/** 11 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
+const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'backups', 'image-registry'] as const;
 type SectionKey = (typeof sectionKeys)[number];
 
 function isSectionKey(value: string): value is SectionKey {
@@ -72,6 +73,7 @@ const activeSection = ref<SectionKey>(isSectionKey(routeSectionValue()) ? routeS
 /** 分区内容滚动容器：切分区回到顶部，Tab header 不随内容滚走。 */
 const settingsScroll = ref<HTMLElement | null>(null);
 const appearanceSectionRef = ref<{ reload: () => Promise<void> } | null>(null);
+const eventsSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['events']) => void } | null>(null);
 const refreshing = ref(false);
 // 外观分区按需加载：它消费共享 appearance store（带首屏缓存/DOM 应用），
 // 其它设置分区不需要把外观模块拉进同一个同步依赖图。loadingComponent 保证
@@ -155,6 +157,7 @@ const form = reactive({
 const allSections: Array<{ key: SectionKey; label: string; permission?: string }> = [
   { key: 'general', label: t('settingsPage.section.runtime') },
   { key: 'appearance', label: t('settingsPage.section.appearance'), permission: 'settings.appearance' },
+  { key: 'events', label: t('settingsPage.section.events'), permission: 'settings.manage' },
   { key: 'security', label: t('settingsPage.section.security'), permission: 'settings.security' },
   { key: 'certificates', label: t('settingsPage.section.certificates'), permission: 'settings.security' },
   { key: 'agent', label: t('settingsPage.section.agent'), permission: 'settings.manage' },
@@ -718,10 +721,12 @@ const autoSaveControllers = [
 
 function cancelAllAutoSaves() {
   autoSaveControllers.forEach((controller) => controller.cancel());
+  eventsSectionRef.value?.cancel();
 }
 
 function disposeAllAutoSaves() {
   autoSaveControllers.forEach((controller) => controller.dispose());
+  eventsSectionRef.value?.dispose();
 }
 
 function scheduleAutoSave<P>(controller: ReturnType<typeof useDebouncedAutoSave<P, RuntimeSettings>>, collect: () => P | null) {
@@ -1553,6 +1558,14 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
           </SettingsSection>
+
+          <EventsSection
+            v-else-if="activeSection === 'events'"
+            ref="eventsSectionRef"
+            :events="runtime?.events"
+            :status-labels="autoSaveLabels"
+            @updated="(next) => { runtime = next; }"
+          />
 
           <SettingsSection v-else-if="activeSection === 'image-registry'" :description="t('settingsPage.imageRegistry.hint')">
             <template #actions>

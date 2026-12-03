@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"panel/internal/platform/eventpolicy"
 )
 
 func latestSeq(t *testing.T, h *Hub) uint64 {
@@ -208,6 +210,37 @@ func TestPublishProcessIgnoresDebugLevelEvents(t *testing.T) {
 	h.PublishProcess(ProcessEvent{EventID: "evt-error", Module: "tasks", State: "failed", Level: "error"})
 	if got := latestSeq(t, h); got != 3 {
 		t.Fatalf("visible notifications latest = %d, want 3", got)
+	}
+}
+
+func TestPublishProcessRespectsDynamicNotifyMinLevel(t *testing.T) {
+	defer eventpolicy.ResetForTest()
+
+	h := NewHub()
+	eventpolicy.Configure(eventpolicy.LevelWarn, nil)
+	h.PublishProcess(ProcessEvent{EventID: "e-debug", Module: "tasks", State: "running", Level: "debug"})
+	h.PublishProcess(ProcessEvent{EventID: "e-info", Module: "tasks", State: "running", Level: "info"})
+	if got := latestSeq(t, h); got != 0 {
+		t.Fatalf("warn threshold should suppress debug/info: latest = %d", got)
+	}
+	h.PublishProcess(ProcessEvent{EventID: "e-warn", Module: "tasks", State: "running", Level: "warn"})
+	h.PublishProcess(ProcessEvent{EventID: "e-error", Module: "tasks", State: "failed", Level: "error"})
+	if got := latestSeq(t, h); got != 2 {
+		t.Fatalf("warn threshold should publish warn/error: latest = %d, want 2", got)
+	}
+
+	// Lowering threshold to debug lets debug events publish.
+	eventpolicy.Configure(eventpolicy.LevelDebug, nil)
+	h.PublishProcess(ProcessEvent{EventID: "e-debug-2", Module: "tasks", State: "running", Level: "debug"})
+	if got := latestSeq(t, h); got != 3 {
+		t.Fatalf("debug threshold should publish debug: latest = %d, want 3", got)
+	}
+
+	// Turning notifications off suppresses everything including error.
+	eventpolicy.Configure(eventpolicy.NotifyOff, nil)
+	h.PublishProcess(ProcessEvent{EventID: "e-error-2", Module: "tasks", State: "failed", Level: "error"})
+	if got := latestSeq(t, h); got != 3 {
+		t.Fatalf("off threshold should suppress error: latest = %d, want 3", got)
 	}
 }
 

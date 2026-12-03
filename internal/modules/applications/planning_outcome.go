@@ -139,6 +139,7 @@ func (s *Service) recordPlanningOutcome(ctx context.Context, app Application, re
 	}
 	_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 		EventID:     operationID,
+		EventKey:    "application_planning",
 		Module:      "applications",
 		Origin:      events.OriginProcess,
 		OperationID: operationID,

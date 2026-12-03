@@ -80,6 +80,7 @@ func (w *ObservationWriter) Write(ctx context.Context, in Observation) (WriteRes
 		})
 		_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 			EventID:     firstNonEmpty(rejection.operationID, rejection.executionID, logging.NewEventID()),
+			EventKey:    "orchestrator_observation_rejected",
 			Module:      "orchestrator",
 			Origin:      events.OriginProcess,
 			OperationID: rejection.operationID,

@@ -8,6 +8,7 @@ import type {
   RuntimeAutoUpdateUpdate,
   RuntimeBrandingUpdate,
   RuntimeCertificatesUpdate,
+  RuntimeEventsUpdate,
   RuntimeGeneralUpdate,
   RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
@@ -53,6 +54,10 @@ export const settingsApi = {
   /** 镜像仓库分区：PUT /settings/runtime/image-registry（指针语义，省略=保留）。 */
   updateImageRegistry(input: RuntimeImageRegistryUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/image-registry', input);
+  },
+  /** 事件与通知分区：PUT /settings/runtime/events（指针语义，省略=保留）。 */
+  updateEvents(input: RuntimeEventsUpdate) {
+    return apiClient.put<RuntimeSettings>('/settings/runtime/events', input);
   },
   /**
    * 手动立即运行一次自动更新：POST /settings/runtime/auto-update/run。

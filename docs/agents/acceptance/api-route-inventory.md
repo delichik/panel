@@ -213,6 +213,7 @@
 | 201 | `POST` | `/api/v1/facility-apps/reverse-proxy/image/resume` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-014` |
 | 202 | `POST` | `/api/v1/settings/runtime/auto-update/run` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-023` |
 | 203 | `PUT` | `/api/v1/settings/runtime/image-registry` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-024` |
+| 224 | `PUT` | `/api/v1/settings/runtime/events` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-026` |
 | 204 | `GET` | `/api/v1/setup/status` | [身份、设置与系统](identity-settings-system.md) `ID-SETUP-001` |
 | 205 | `POST` | `/api/v1/setup` | [身份、设置与系统](identity-settings-system.md) `ID-SETUP-002` |
 | 206 | `GET` | `/api/v1/permissions` | [身份、设置与系统](identity-settings-system.md) `ID-PERM-001` |

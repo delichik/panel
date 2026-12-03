@@ -55,6 +55,10 @@ func (h *Handler) UpdateImageRegistry(w http.ResponseWriter, r *http.Request) {
 	updatePartition(h, w, r, h.service.UpdateImageRegistry)
 }
 
+func (h *Handler) UpdateEvents(w http.ResponseWriter, r *http.Request) {
+	updatePartition(h, w, r, h.service.UpdateEvents)
+}
+
 func (h *Handler) UpdateBranding(w http.ResponseWriter, r *http.Request) {
 	updatePartition(h, w, r, h.service.UpdateBranding)
 }

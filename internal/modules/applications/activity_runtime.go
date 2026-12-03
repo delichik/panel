@@ -89,6 +89,7 @@ func (r *serviceRuntimeReconciler) collectExecutionProgress(ctx context.Context,
 	evidenceSummary := fmt.Sprintf("Collecting Agent step reports for execution %s", req.ExecutionID)
 	_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 		EventID:     req.ExecutionID,
+		EventKey:    "application_execution_evidence",
 		Module:      "agent-evidence",
 		Origin:      events.OriginProcess,
 		OperationID: operationID,
@@ -239,6 +240,7 @@ func (r *serviceRuntimeReconciler) collectExecutionProgress(ctx context.Context,
 			if remote.EventType == "step.started" || remote.EventType == "step.finished" {
 				_ = logging.TouchProcess(logCtx, logging.ProcessSpec{
 					EventID:     req.ExecutionID,
+					EventKey:    "application_execution_evidence",
 					Module:      "agent-evidence",
 					Origin:      events.OriginProcess,
 					OperationID: operationID,
@@ -537,6 +539,7 @@ func (r *serviceRuntimeReconciler) recordExecutionGap(ctx context.Context, req c
 	})
 	_ = logging.EmitProcess(logCtx, logging.ProcessSpec{
 		EventID:     req.ExecutionID,
+		EventKey:    "application_execution_evidence",
 		Module:      "agent-evidence",
 		Origin:      events.OriginProcess,
 		OperationID: operationID,

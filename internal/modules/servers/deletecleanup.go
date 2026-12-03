@@ -178,6 +178,7 @@ func emitDisabledAppNotices(ctx context.Context, serverID string, notices []disa
 	for _, n := range notices {
 		// 停用是系统代替操作者做出的决定，必须经统一日志留痕。
 		_ = logging.EmitProcess(ctx, logging.ProcessSpec{
+			EventKey:  "application_disabled",
 			Module:    "servers",
 			Origin:    events.OriginSystem,
 			Title:     fmt.Sprintf("Disabled %s", firstNonEmpty(n.Name, n.ID)),

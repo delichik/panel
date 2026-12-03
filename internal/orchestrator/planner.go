@@ -180,6 +180,9 @@ func (e *planEffects) merge(other planEffects) {
 
 func (e planEffects) emit(ctx context.Context) {
 	for _, spec := range e.processes {
+		if spec.EventKey == "" {
+			spec.EventKey = "application_deploy"
+		}
 		_ = logging.EmitProcess(ctx, spec)
 	}
 	for _, tr := range e.traces {

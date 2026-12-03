@@ -212,17 +212,16 @@ describe('EventNotificationBridge', () => {
     ]);
   });
 
-  it('never renders debug-level event notifications', async () => {
-    // Routine background facts are recorded at debug level (periodic agent
-    // checks, scheduled package/image refreshes); the top-right channel keeps
-    // only info/warn/error events.
+  it('renders server-delivered notifications of any level including debug when backend threshold allows it', async () => {
+    // Threshold filtering is enforced by the backend notification hub according
+    // to the user's configured notifyMinLevel (SET-RUN-026); when the server
+    // delivers a debug notification, the bridge renders it without dropping it.
     const pages = [
       page([], 0),
       page([
-        notification({ seq: 31, eventId: 'evt-quiet', title: 'Checking agent for srv_1', level: 'debug' }),
+        notification({ seq: 31, eventId: 'evt-debug', title: 'Checking agent for srv_1', level: 'debug' }),
         notification({ seq: 32, eventId: 'evt-visible', title: 'Deploy failed', state: 'failed', level: 'error' }),
-        notification({ seq: 33, eventId: 'evt-quiet-mixed', title: 'Refreshing scheduled packages', level: 'DEBUG' }),
-      ], 33),
+      ], 32),
       pending(),
     ];
     waitMock.mockImplementation(() => Promise.resolve(pages.shift()!));
@@ -233,8 +232,9 @@ describe('EventNotificationBridge', () => {
     await tick(1);
 
     const rendered = bubbles();
-    expect(rendered).toHaveLength(1);
-    expect(rendered[0]?.textContent).toContain('Deploy failed');
+    expect(rendered).toHaveLength(2);
+    expect(rendered[0]?.textContent).toContain('Checking agent for srv_1');
+    expect(rendered[1]?.textContent).toContain('Deploy failed');
   });
 
   it('pauses polling while the page is hidden and resumes when visible again', async () => {

@@ -64,6 +64,7 @@ func (c *Controller) emitIntentProcess(ctx context.Context, job Job, eventType, 
 	}, fields...)
 	_ = logging.EmitProcess(ctx, logging.ProcessSpec{
 		EventID:     c.intentEventID(job),
+		EventKey:    "application_deploy",
 		Module:      "orchestrator",
 		Origin:      events.OriginProcess,
 		OperationID: c.intentEventID(job),

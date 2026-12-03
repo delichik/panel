@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"panel/internal/platform/eventpolicy"
 )
 
 // BufferSize is the ring buffer capacity. Older notifications are dropped.
@@ -104,11 +106,11 @@ func (h *Hub) PublishProcess(ev ProcessEvent) {
 	if eventID == "" || module == "http" {
 		return
 	}
-	// Debug-level process events are routine background facts (periodic health
-	// checks, scheduled refreshes, quiet task lifecycles). They stay in the
-	// events/logs index but must never reach the user-visible notification
-	// channel.
-	if strings.EqualFold(strings.TrimSpace(ev.Level), "debug") {
+	// Process events below the configured notification minimum level stay in
+	// the events/logs index for diagnostics but do not reach the notification
+	// channel (ENG-EVT-011, SET-RUN-026). Default threshold is "info" (suppresses
+	// debug routine events).
+	if !eventpolicy.ShouldNotify(ev.Level) {
 		return
 	}
 	state := strings.TrimSpace(ev.State)

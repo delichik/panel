@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"panel/internal/platform/eventpolicy"
+
 	"go.uber.org/zap"
 )
 
@@ -32,6 +34,7 @@ type Resource struct {
 // ProcessSpec describes a readable process event upsert (ENG-EVT-010).
 type ProcessSpec struct {
 	EventID     string
+	EventKey    string // stable catalog key for per-event level overrides (SET-RUN-026)
 	Module      string
 	Origin      string
 	OperationID string
@@ -45,7 +48,7 @@ type ProcessSpec struct {
 	Finished    bool
 	EventType   string // machine code for JSONL only; never used as Title alone
 	Actor       map[string]string
-	Resources   any // []Resource or compatible activitylog.Resource slices
+	Resources   any        // []Resource or compatible activitylog.Resource slices
 	Fields      []zap.Field // extra diagnostic fields for the JSONL line
 	SkipJSONL   bool        // upsert process row only (task log readers share eventId)
 }
@@ -56,7 +59,7 @@ func EmitProcess(ctx context.Context, spec ProcessSpec) context.Context {
 	ctx, meta := prepareProcess(ctx, spec)
 	_ = RecordContext(ctx, meta)
 	if !spec.SkipJSONL {
-		logProcessLine(ctx, spec)
+		logProcessLine(ctx, spec, meta.Level)
 	}
 	return ctx
 }
@@ -109,6 +112,9 @@ func prepareProcess(ctx context.Context, spec ProcessSpec) (context.Context, Con
 			level = "info"
 		}
 	}
+	if key := strings.TrimSpace(spec.EventKey); key != "" {
+		level = eventpolicy.ResolveLevel(key, level, spec.HadError)
+	}
 	ctx = Ensure(ctx, Context{
 		EventID:     eventID,
 		StreamID:    eventID,
@@ -131,7 +137,7 @@ func prepareProcess(ctx context.Context, spec ProcessSpec) (context.Context, Con
 	return ctx, meta
 }
 
-func logProcessLine(ctx context.Context, spec ProcessSpec) {
+func logProcessLine(ctx context.Context, spec ProcessSpec, resolvedLevel string) {
 	msg := strings.TrimSpace(spec.Summary)
 	if msg == "" {
 		msg = strings.TrimSpace(spec.Title)
@@ -152,12 +158,18 @@ func logProcessLine(ctx context.Context, spec ProcessSpec) {
 	fields = append(fields, spec.Fields...)
 	logger := From(ctx)
 	switch {
-	case spec.HadError || strings.EqualFold(spec.Level, "error"):
+	case strings.EqualFold(resolvedLevel, "error"):
 		logger.Error(msg, fields...)
-	case strings.EqualFold(spec.Level, "warn"), strings.EqualFold(spec.Level, "warning"):
+	case strings.EqualFold(resolvedLevel, "warn"), strings.EqualFold(resolvedLevel, "warning"):
 		logger.Warn(msg, fields...)
+	case strings.EqualFold(resolvedLevel, "debug"):
+		logger.Debug(msg, fields...)
 	default:
-		logger.Info(msg, fields...)
+		if spec.HadError {
+			logger.Error(msg, fields...)
+		} else {
+			logger.Info(msg, fields...)
+		}
 	}
 }
 

@@ -10,6 +10,11 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- 自定义事件等级与通知最低等级阈值（2026-12-03，跨后端/前端）：
+  - **后端**：新增纯标准库平台包 `internal/platform/eventpolicy`，定义 41 项权威过程事件目录（7 个分组，含各自默认等级）、等级序与进程内线程安全策略；`logging.ProcessSpec` 新增 `EventKey` 并统一解析有效等级，覆盖全部任务、应用、协调器与服务器删除清理事件；`notifications.Hub` 改为按 `eventpolicy.ShouldNotify` 过滤（支持 `debug|info|warn|error|off`，默认 `info`）；`settings` 新增 `PUT /api/v1/settings/runtime/events`（权限 `settings.manage`，主 Panel `method/path` **221 → 222**，复用 AppDB `runtime_settings` KV 表，无新表/无迁移），启动与写入后热更新生效。
+  - **前端**：设置页新增第 11 个分区 `/settings/events`（`EventsSection.vue`），支持配置通知最低等级、按分组/关键词/已自定义筛选与自定义每项事件等级（含实时通知状态徽标、单项与全部恢复默认、500ms 防抖自动保存）；`/events` 页头新增快捷入口；`EventNotificationBridge.vue` 移除硬编码 `debug` 过滤，统一由后端按用户配置阈值控制。
+  - **不变**：ORM 表数 52、前端路由声明 36、后台任务类型均不变。验收项：`SET-RUN-026`、`ENG-EVT-011`、`UI-SET-017`。
+
 - 持久化数据流式下载修复与容器根目录只读文件浏览（2026-12-03，跨 Agent/后端/前端）：
   - **持久化下载修复（`APP-LIFE-007`）**：Agent 侧新增 `RuntimePersistentArchiveStream`（256 KiB 分块流式 zip，移除 `dockerWriteMu` 排他锁，超时延长至 10 分钟，流式上限 2 GiB / 100,000 条目，缺失目录直接输出合法空 zip 不再 `MkdirAll(0700)`，容忍运行中容器文件消失与 `DT_UNKNOWN`/竞态软链），Panel 流式透传到 HTTP `ResponseWriter`（去掉无意义 base64 编解码，对旧 Agent 返回 `Unimplemented` 时自动回退 unary RPC），前端 `downloadPersistentData` 超时同步延长至 10 分钟。
   - **容器根目录只读文件浏览（`APP-RUN-006`）**：Agent 新增 `RuntimeContainerListDir` 与 `RuntimeContainerReadFileStream`，通过 `inspectContainer` 获取运行中容器 PID 并经 `os.OpenRoot("/proc/<pid>/root")` 只读访问（零容器内工具依赖，兼容 scratch/distroless，严格防宿主机逃逸）；主 Panel 新增 3 条只读路由 `GET /api/v1/applications/{id}/container-files`、`/preview`、`/content`（映射到既有 `applications.view` 权限），主 Panel `method/path` **218 → 221**；前端应用详情新增「容器文件」页签与 `ContainerFileBrowser.vue`（节点选择、面包屑导航、内部滚动列表、256 KiB 文本预览弹窗含二进制/截断提示、512 MiB 流式单文件下载）。

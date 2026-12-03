@@ -673,10 +673,11 @@ describe('settings page section navigation', () => {
     expect(tablist.classes()).toContain('overflow-y-hidden');
 
     const tabs = view.findAll('[role="tab"]');
-    expect(tabs).toHaveLength(10);
+    expect(tabs).toHaveLength(11);
+    expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.events'));
     expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.imageRegistry'));
-    // 镜像仓库是第 10 个分区。
-    expect(tabs[9]!.text()).toBe(t('settingsPage.section.imageRegistry'));
+    // 镜像仓库是第 11 个分区。
+    expect(tabs[10]!.text()).toBe(t('settingsPage.section.imageRegistry'));
     const selected = view.find('[role="tab"][aria-selected="true"]');
     expect(selected.text()).toBe(t('settingsPage.section.security'));
   });

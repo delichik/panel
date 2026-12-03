@@ -135,7 +135,7 @@ import { acceptedAgentDeployment, completedTask, mockTasks, mockTaskLogs, mockTa
 import { resolveMockExecution } from './activity';
 import { mockEventsRoute } from './events';
 import { isNotificationsRoute, mockNotificationsRoute } from './notifications';
-import { confirmRestore, MockImageRegistryError, mockRuntimeSettings, mockServerVariables, restorePreflight, runRuntimeAutoUpdate, saveRuntimeAgent, saveRuntimeAutoUpdate, saveRuntimeBranding, saveRuntimeCertificates, saveRuntimeGeneral, saveRuntimeImageRegistry, saveRuntimeSecurity, saveServerVariables, settleMockRuntimeAutoUpdate, startExport } from './settings';
+import { confirmRestore, MockEventsSettingsError, MockImageRegistryError, mockRuntimeSettings, mockServerVariables, restorePreflight, runRuntimeAutoUpdate, saveRuntimeAgent, saveRuntimeAutoUpdate, saveRuntimeBranding, saveRuntimeCertificates, saveRuntimeEvents, saveRuntimeGeneral, saveRuntimeImageRegistry, saveRuntimeSecurity, saveServerVariables, settleMockRuntimeAutoUpdate, startExport } from './settings';
 import {
   mockAppearance,
   mockBackgroundBlob,
@@ -145,7 +145,7 @@ import {
   uploadMockBackground,
 } from './appearance';
 import type { AppearanceUpdate } from '@/types/appearance';
-import type { RuntimeAgentUpdate, RuntimeAutoUpdateUpdate, RuntimeBrandingUpdate, RuntimeCertificatesUpdate, RuntimeGeneralUpdate, RuntimeImageRegistryUpdate, RuntimeSecurityUpdate } from '@/types/settings';
+import type { RuntimeAgentUpdate, RuntimeAutoUpdateUpdate, RuntimeBrandingUpdate, RuntimeCertificatesUpdate, RuntimeEventsUpdate, RuntimeGeneralUpdate, RuntimeImageRegistryUpdate, RuntimeSecurityUpdate } from '@/types/settings';
 import { advanceExport, exportStatus, resetExport, restoreStatus } from './maintenance';
 import { debugClearRuntimeDataStatus, debugDatabases, debugPprofStatus, debugRuntime, debugTasks, setDebugPprof, startDebugClearRuntimeData } from './debug';
 
@@ -1138,6 +1138,14 @@ export function installMockApi() {
         return json(saveRuntimeImageRegistry(await body<RuntimeImageRegistryUpdate>(init)));
       } catch (err) {
         if (err instanceof MockImageRegistryError) return error(err.code, err.message, 422);
+        throw err;
+      }
+    }
+    if (url.pathname === '/api/v1/settings/runtime/events' && method(init) === 'PUT') {
+      try {
+        return json(saveRuntimeEvents(await body<RuntimeEventsUpdate>(init)));
+      } catch (err) {
+        if (err instanceof MockEventsSettingsError) return error(err.code, err.message, 422);
         throw err;
       }
     }

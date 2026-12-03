@@ -3869,6 +3869,7 @@ func (s *Service) forceDisableApplication(ctx context.Context, app Application, 
 		return err
 	}
 	_ = logging.EmitProcess(ctx, logging.ProcessSpec{
+		EventKey:  "application_disabled",
 		Module:    "applications",
 		Origin:    events.OriginSystem,
 		Title:     fmt.Sprintf("Disabled %s", firstNonEmpty(app.Name, app.ID)),

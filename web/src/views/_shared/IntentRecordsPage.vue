@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Eye, MoreHorizontal, RefreshCcw } from '@/icons';
+import { Eye, MoreHorizontal, RefreshCcw, Settings } from '@/icons';
 import { eventsApi } from '@/api/events';
 import { DIAGNOSE_LOG_LEVELS, logsPath } from '@/api/activityReference';
 import { saveBlobDownload } from '@/api/download';
@@ -26,7 +26,9 @@ import ListCommandBar from '@/components/patterns/ListCommandBar.vue';
 import PropertyList, { type PropertyListItem } from '@/components/patterns/PropertyList.vue';
 import ConsolePage from '@/components/templates/ConsolePage.vue';
 import ListPage from '@/components/templates/ListPage.vue';
+import { getActivePinia } from 'pinia';
 import { translateEventSummary, useI18n } from '@/i18n';
+import { useSessionStore } from '@/stores/session';
 import type { Event, EventQuery } from '@/types/events';
 import { formatDateTime } from '@/utils/datetime';
 import { createLatestRequestGuard } from '@/views/_shared/requestState';
@@ -36,6 +38,8 @@ import { eventTone, operationTone } from '@/views/activity/model';
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const session = getActivePinia() ? useSessionStore() : null;
+const canManageEventSettings = computed(() => !session || !session.ready || session.can('settings.manage'));
 const notifyError = useErrorDialog();
 
 const read = (key: string) => typeof route.query[key] === 'string' ? route.query[key] as string : '';
@@ -294,6 +298,14 @@ onBeforeUnmount(() => {
 <template>
   <ConsolePage :title="t('routes.events.title')" :description="t('routes.events.description')">
         <template #actions>
+          <Button
+            v-if="canManageEventSettings"
+            size="sm"
+            variant="secondary"
+            @click="router.push({ name: 'settings', params: { section: 'events' } })"
+          >
+            <Settings />{{ t('eventsPage.eventSettings') }}
+          </Button>
           <Button size="sm" :loading="loading" @click="refresh"><RefreshCcw />{{ t('common.refresh') }}</Button>
           <DownloadButton v-permission="'events.export'" data-perm-anchor="events.export.download" size="sm" :loading="exporting" :label="t('activity.export')" @click="download" />
         </template>

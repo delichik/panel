@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/mail"
@@ -23,6 +24,7 @@ import (
 	"panel/internal/platform/database/models"
 	"panel/internal/platform/database/orm"
 	panelerr "panel/internal/platform/errors"
+	"panel/internal/platform/eventpolicy"
 	"panel/internal/platform/i18n"
 	"panel/internal/platform/logging"
 	"panel/internal/platform/paneltls"
@@ -151,6 +153,23 @@ type ServerVariableDefinitionsUpdate struct {
 	Definitions []ServerVariableDefinition `json:"definitions"`
 }
 
+// RuntimeEventsSettings 是「事件与通知」分区（SET-RUN-026）：定义发送右上角通知的
+// 最低事件等级（debug|info|warn|error|off）及各事件的自定义等级覆盖。Catalog 由后端
+// 权威下发，只包含稳定键、分组与默认等级，不含展示文案。
+type RuntimeEventsSettings struct {
+	NotifyMinLevel string                   `json:"notifyMinLevel"`
+	LevelOverrides map[string]string        `json:"levelOverrides"`
+	Catalog        []eventpolicy.Definition `json:"catalog"`
+}
+
+// RuntimeEventsUpdate 是 PUT /api/v1/settings/runtime/events 的写入负载。
+// 两个字段均用指针表达「省略 = 保留现值」：levelOverrides 显式传入 {} 表示清空
+// 全部自定义覆盖并恢复默认。
+type RuntimeEventsUpdate struct {
+	NotifyMinLevel *string            `json:"notifyMinLevel"`
+	LevelOverrides *map[string]string `json:"levelOverrides"`
+}
+
 // RuntimeUpdate 是内部使用的完整设置写入负载。设置页的写入已按分区拆分
 // （SET-RUN-022），分区方法在当前内存快照上合成完整候选后委托 Update，从而
 // 复用校验、原子持久化、热更新与 Panel TLS 临界区；identity 等模块仍可直接
@@ -170,6 +189,7 @@ type RuntimeUpdate struct {
 	ImageRegistry                  *RuntimeImageRegistrySettings `json:"imageRegistry"`
 	AutoUpdate                     *RuntimeAutoUpdateSettings    `json:"autoUpdate"`
 	SSHAccess                      *RuntimeSSHAccessSettings     `json:"sshAccess"`
+	Events                         *RuntimeEventsSettings        `json:"events"`
 }
 
 // RuntimeGeneralUpdate 是 PUT /api/v1/settings/runtime/general 的写入负载。
@@ -222,6 +242,7 @@ type RuntimeSettings struct {
 	ImageRegistry                  RuntimeImageRegistrySettings `json:"imageRegistry"`
 	AutoUpdate                     RuntimeAutoUpdateSettings    `json:"autoUpdate"`
 	SSHAccess                      RuntimeSSHAccessSettings     `json:"sshAccess"`
+	Events                         RuntimeEventsSettings        `json:"events"`
 	JWTSecret                      string                       `json:"-"`
 	JWTSecretConfigured            bool                         `json:"jwtSecretConfigured"`
 }
@@ -256,6 +277,8 @@ const (
 	RuntimeSettingAutoUpdateLastRunSummary             = "autoUpdate.lastRunSummary"
 	RuntimeSettingImageRegistryEndpoint                = "imageRegistry.endpoint"
 	RuntimeSettingImageRegistryScheme                  = "imageRegistry.scheme"
+	RuntimeSettingEventsNotifyMinLevel                 = "events.notifyMinLevel"
+	RuntimeSettingEventsLevelOverrides                 = "events.levelOverrides"
 
 	// 镜像仓库源协议（SET-RUN-024）。Endpoint 是裸 host[:port]，协议只允许
 	// http/https；默认 https，endpoint 为空表示官方默认仓库。
@@ -341,8 +364,24 @@ func (s *Service) SSHAccessRetention() (successDays, failureDays int) {
 
 func (s *Service) Runtime() RuntimeSettings {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.rt
+	rt := s.rt
+	s.mu.RUnlock()
+	rt.Events = cloneEventsSettings(rt.Events)
+	return rt
+}
+
+func cloneEventsSettings(in RuntimeEventsSettings) RuntimeEventsSettings {
+	overrides := make(map[string]string, len(in.LevelOverrides))
+	maps.Copy(overrides, in.LevelOverrides)
+	minLevel := in.NotifyMinLevel
+	if minLevel == "" {
+		minLevel = eventpolicy.DefaultNotifyMinLevel
+	}
+	return RuntimeEventsSettings{
+		NotifyMinLevel: minLevel,
+		LevelOverrides: overrides,
+		Catalog:        eventpolicy.Catalog(),
+	}
 }
 
 func (s *Service) JWTSecret() string {
@@ -461,6 +500,14 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 	if input.SSHAccess != nil {
 		sshAccessSettings = *input.SSHAccess
 	}
+	eventsSettings := cloneEventsSettings(current.Events)
+	if input.Events != nil {
+		normalizedEvents, err := normalizeEventsSettings(*input.Events)
+		if err != nil {
+			return RuntimeSettings{}, err
+		}
+		eventsSettings = normalizedEvents
+	}
 	loginMaxFailures := current.LoginMaxFailuresPerHour
 	if input.LoginMaxFailuresPerHour != nil {
 		loginMaxFailures = *input.LoginMaxFailuresPerHour
@@ -484,6 +531,7 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 		ImageRegistry:                  imageRegistrySettings,
 		AutoUpdate:                     autoUpdateSettings,
 		SSHAccess:                      sshAccessSettings,
+		Events:                         eventsSettings,
 		JWTSecret:                      current.JWTSecret,
 		JWTSecretConfigured:            current.JWTSecretConfigured,
 	}
@@ -529,6 +577,7 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 	s.rt.Agent = next.Agent
 	s.rt.ImageRegistry = next.ImageRegistry
 	s.rt.SSHAccess = next.SSHAccess
+	s.rt.Events = cloneEventsSettings(next.Events)
 	// 只覆盖可编辑字段：并发的 RecordAutoUpdateLastRun 可能已写入更新的
 	// lastRun*，整组赋值会把运行态回退到本候选快照的旧值。
 	s.rt.AutoUpdate.AppsEnabled = next.AutoUpdate.AppsEnabled
@@ -536,10 +585,12 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 	s.rt.AutoUpdate.PackagesMode = next.AutoUpdate.PackagesMode
 	s.rt.AutoUpdate.ScheduleTime = next.AutoUpdate.ScheduleTime
 	out := s.rt
+	out.Events = cloneEventsSettings(s.rt.Events)
 	s.mu.Unlock()
 	i18n.SetDefaultLocale(out.Language)
 	_ = logging.SetLevel(out.LogLevel)
 	reconciletrace.SetEnabled(out.ReconcileTraceEnabled)
+	eventpolicy.Configure(out.Events.NotifyMinLevel, out.Events.LevelOverrides)
 	return out, nil
 }
 
@@ -591,6 +642,19 @@ func (s *Service) UpdateImageRegistry(ctx context.Context, input RuntimeImageReg
 		}
 	}
 	return s.Update(ctx, RuntimeUpdate{ImageRegistry: &next})
+}
+
+// UpdateEvents 只更新事件与通知分区（SET-RUN-026）。省略的字段沿用当前快照；
+// levelOverrides 显式传入空 map 表示恢复全部事件为默认等级。
+func (s *Service) UpdateEvents(ctx context.Context, input RuntimeEventsUpdate) (RuntimeSettings, error) {
+	next := s.Runtime().Events
+	if input.NotifyMinLevel != nil {
+		next.NotifyMinLevel = *input.NotifyMinLevel
+	}
+	if input.LevelOverrides != nil {
+		next.LevelOverrides = *input.LevelOverrides
+	}
+	return s.Update(ctx, RuntimeUpdate{Events: &next})
 }
 
 // UpdateBranding 只更新品牌分区（登录页标题与副标题）。
@@ -985,6 +1049,18 @@ func (s *Service) load(ctx context.Context) error {
 			next.AutoUpdate.LastAutoRunAt = strings.TrimSpace(value)
 		case RuntimeSettingAutoUpdateLastRunSummary:
 			next.AutoUpdate.LastRunSummary = strings.TrimSpace(value)
+		case RuntimeSettingEventsNotifyMinLevel:
+			// 旧库/手工改库的非法值静默回退默认 info，启动不失败。
+			if minLevel, ok := eventpolicy.NormalizeNotifyMinLevel(value); ok {
+				next.Events.NotifyMinLevel = minLevel
+			}
+		case RuntimeSettingEventsLevelOverrides:
+			if strings.TrimSpace(value) != "" {
+				var parsed map[string]string
+				if err := json.Unmarshal([]byte(value), &parsed); err == nil {
+					next.Events.LevelOverrides = eventpolicy.SanitizeOverrides(parsed)
+				}
+			}
 		}
 	}
 	if err := validateRuntimeSettings(next); err != nil {
@@ -999,6 +1075,7 @@ func (s *Service) load(ctx context.Context) error {
 	i18n.SetDefaultLocale(next.Language)
 	_ = logging.SetLevel(next.LogLevel)
 	reconciletrace.SetEnabled(next.ReconcileTraceEnabled)
+	eventpolicy.Configure(next.Events.NotifyMinLevel, next.Events.LevelOverrides)
 	return nil
 }
 
@@ -1043,12 +1120,27 @@ func defaultRuntimeSettings(cfg config.Config) RuntimeSettings {
 			SuccessRetentionDays: 30,
 			FailureRetentionDays: 3,
 		},
+		Events: RuntimeEventsSettings{
+			NotifyMinLevel: eventpolicy.DefaultNotifyMinLevel,
+			LevelOverrides: map[string]string{},
+			Catalog:        eventpolicy.Catalog(),
+		},
 		JWTSecret:           jwtSecret,
 		JWTSecretConfigured: jwtSecret != "",
 	}
 }
 
 func runtimeValues(settings RuntimeSettings, includeJWT bool) map[string]string {
+	overridesJSON := "{}"
+	if cleaned := eventpolicy.SanitizeOverrides(settings.Events.LevelOverrides); len(cleaned) > 0 {
+		if encoded, err := json.Marshal(cleaned); err == nil {
+			overridesJSON = string(encoded)
+		}
+	}
+	notifyMinLevel := settings.Events.NotifyMinLevel
+	if notifyMinLevel == "" {
+		notifyMinLevel = eventpolicy.DefaultNotifyMinLevel
+	}
 	values := map[string]string{
 		"containerReportIntervalSeconds":                   strconv.Itoa(settings.ContainerReportIntervalSeconds),
 		RuntimeSettingTokenExpiration:                      settings.TokenExpiration,
@@ -1074,6 +1166,8 @@ func runtimeValues(settings RuntimeSettings, includeJWT bool) map[string]string 
 		RuntimeSettingAutoUpdateScheduleTime:               settings.AutoUpdate.ScheduleTime,
 		RuntimeSettingSSHAccessSuccessRetentionDays:        strconv.Itoa(settings.SSHAccess.SuccessRetentionDays),
 		RuntimeSettingSSHAccessFailureRetentionDays:        strconv.Itoa(settings.SSHAccess.FailureRetentionDays),
+		RuntimeSettingEventsNotifyMinLevel:                 notifyMinLevel,
+		RuntimeSettingEventsLevelOverrides:                 overridesJSON,
 	}
 	if includeJWT {
 		values[RuntimeSettingJWTSecret] = settings.JWTSecret
@@ -1132,7 +1226,48 @@ func validateRuntimeSettings(settings RuntimeSettings) error {
 	if err := validateAutoUpdateSettings(settings.AutoUpdate); err != nil {
 		return err
 	}
+	if _, err := normalizeEventsSettings(settings.Events); err != nil {
+		return err
+	}
 	return ValidateJWTSecret(settings.JWTSecret)
+}
+
+func normalizeEventsSettings(settings RuntimeEventsSettings) (RuntimeEventsSettings, error) {
+	minLevel, ok := eventpolicy.NormalizeNotifyMinLevel(settings.NotifyMinLevel)
+	if !ok {
+		return RuntimeEventsSettings{}, panelerr.Validation(
+			"invalid_event_notify_min_level",
+			"Notification minimum level must be debug, info, warn, error, or off",
+		)
+	}
+	cleaned := make(map[string]string)
+	for rawKey, rawLevel := range settings.LevelOverrides {
+		def, known := eventpolicy.Lookup(rawKey)
+		if !known {
+			return RuntimeEventsSettings{}, panelerr.Validation(
+				"invalid_event_type",
+				"Unknown event type in level overrides",
+			)
+		}
+		if strings.TrimSpace(rawLevel) == "" {
+			continue
+		}
+		lvl, valid := eventpolicy.NormalizeLevel(rawLevel)
+		if !valid {
+			return RuntimeEventsSettings{}, panelerr.Validation(
+				"invalid_event_level",
+				"Event level must be debug, info, warn, or error",
+			)
+		}
+		if lvl != def.DefaultLevel {
+			cleaned[def.Key] = lvl
+		}
+	}
+	return RuntimeEventsSettings{
+		NotifyMinLevel: minLevel,
+		LevelOverrides: cleaned,
+		Catalog:        eventpolicy.Catalog(),
+	}, nil
 }
 
 // validateAutoUpdateSettings 校验自动更新分区的枚举与时间格式（SET-RUN-023）。
