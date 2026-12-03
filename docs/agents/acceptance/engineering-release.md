@@ -64,16 +64,16 @@
 ## 4. 版本生成
 
 - `REL-VER-001`：`version.json` 只保存非负 `major`、`minor`；正式 patch 从远端已有正式 tag 自动计算，首次为 0，之后单调递增且不复用缺口。
-- `REL-VER-002`：main 版本格式为 `v<major>.<minor>.<patch>`；dev 版本以当前正式 patch（无正式版时为 0）加 UTC 时间戳，仅作为构建元数据，不创建 tag。
+- `REL-VER-002`：main 版本格式为 `v<major>.<minor>.<patch>`；非 main 分支（dev 通道）版本以当前正式 patch（无正式版时为 0）加 UTC 时间戳，仅作为构建元数据，不创建 tag。
 - `REL-VER-003`：main 发布在构建前把新 tag 指向触发提交并推送，以占用版本；同一发布系列必须串行，防止生成重复版本。
-- `REL-VER-004`：dev 新推送可以取消旧 dev 构建，但不得影响 main 发布；main 与 dev 使用独立 concurrency group。
+- `REL-VER-004`：非 main 分支（dev 通道）的新手动构建可以取消旧 dev 构建，但不得影响 main 发布；main 与非 main（dev 通道）使用独立 concurrency group。
 
 ## 5. 发布流水线
 
-- `REL-CI-001`：发布仅由 `main` 或 `dev` push 触发；不得改为依赖人工 GitHub Release 或 release event 才构建镜像。
+- `REL-CI-001`：`main` 分支由 `push` 自动触发发布，非 `main` 分支仅允许通过 `workflow_dispatch` 手动触发编译发布，不再由 `push` 自动触发；不得改为依赖人工 GitHub Release 或 release event 才构建镜像。
 - `REL-CI-002`：Web、Go module cache、Agent bundle、amd64/arm64 Panel 与 panel-init 可并行构建；任一必需 artifact 缺失必须使发布失败。
 - `REL-CI-003`：每个目标架构分别打包并按 digest 推送，只有全部架构成功后才创建多架构 manifest。
-- `REL-CI-004`：main 发布标签必须包括版本、`latest` 和 commit sha；dev 只能更新 `dev`，不得创建正式版本、sha、`latest` 标签、Git tag 或 GitHub Release。
+- `REL-CI-004`：main 发布标签必须包括版本、`latest` 和 commit sha；非 main 分支（dev 通道）只能更新 `dev`，不得创建正式版本、sha、`latest` 标签、Git tag 或 GitHub Release。
 - `REL-CI-005`：manifest 创建后必须 inspect 对应通道标签；inspect 失败不得继续创建正式 Release或执行会掩盖失败的清理。
 - `REL-CI-006`：main 在镜像及 manifest 验证成功后，为同一版本 tag 创建 GitHub Release并生成 release notes；工作流需要的 contents/packages 写权限不得扩大到无关权限。
 - `REL-CI-007`：dev 清理只删除超过保护窗口且无 `dev`、`latest`、正式 semver 标签的旧 package version；必须支持组织和个人 owner API，列表或删除失败使清理步骤失败。

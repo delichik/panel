@@ -4,15 +4,15 @@ on:
   push:
     branches:
       - main
-      - dev
+  workflow_dispatch:
 
 permissions:
   contents: write
   packages: write
 
 concurrency:
-  group: docker-release-${{ github.ref_name }}
-  cancel-in-progress: ${{ github.ref_name == 'dev' }}
+  group: docker-release-${{ github.ref_name == 'main' && 'main' || 'dev' }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
@@ -336,7 +336,7 @@ jobs:
             type=raw,value=${{ needs.generate-version.outputs.version }},enable=${{ github.ref_name == 'main' }}
             type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
             type=sha,enable=${{ github.ref_name == 'main' }}
-            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
+            type=raw,value=dev,enable=${{ github.ref_name != 'main' }}
 
       - name: Build and push ${{ matrix.platform }} image by digest
         id: build
@@ -402,7 +402,7 @@ jobs:
             type=raw,value=${{ needs.generate-version.outputs.version }},enable=${{ github.ref_name == 'main' }}
             type=raw,value=latest,enable=${{ github.ref_name == 'main' }}
             type=sha,enable=${{ github.ref_name == 'main' }}
-            type=raw,value=dev,enable=${{ github.ref_name == 'dev' }}
+            type=raw,value=dev,enable=${{ github.ref_name != 'main' }}
 
       - name: Create multi-arch manifest
         working-directory: /tmp/digests
@@ -423,12 +423,12 @@ jobs:
         run: docker buildx imagetools inspect ${{ env.IMAGE_NAME }}:latest
 
       - name: Inspect published dev image
-        if: github.ref_name == 'dev'
+        if: github.ref_name != 'main'
         shell: bash
         run: docker buildx imagetools inspect ${{ env.IMAGE_NAME }}:dev
 
       - name: Delete old dev package versions
-        if: github.ref_name == 'dev'
+        if: github.ref_name != 'main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
