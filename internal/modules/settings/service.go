@@ -29,6 +29,7 @@ import (
 	"panel/internal/platform/logging"
 	"panel/internal/platform/paneltls"
 	"panel/internal/platform/reconciletrace"
+	secretstore "panel/internal/platform/secrets"
 
 	"go.uber.org/zap"
 )
@@ -241,6 +242,7 @@ type RuntimeSettings struct {
 	Agent                          RuntimeAgentSettings         `json:"agent"`
 	ImageRegistry                  RuntimeImageRegistrySettings `json:"imageRegistry"`
 	AutoUpdate                     RuntimeAutoUpdateSettings    `json:"autoUpdate"`
+	Backup                         RuntimeBackupSettings        `json:"backup"`
 	SSHAccess                      RuntimeSSHAccessSettings     `json:"sshAccess"`
 	Events                         RuntimeEventsSettings        `json:"events"`
 	JWTSecret                      string                       `json:"-"`
@@ -328,7 +330,11 @@ type Service struct {
 	rt        RuntimeSettings
 	tlsAssets TLSAssetProvider
 	// autoUpdateRunner 由 autoupdate 模块在装配后注入（见 SetAutoUpdateRunner）。
-	autoUpdateRunner AutoUpdateManualRunner
+	autoUpdateRunner         AutoUpdateManualRunner
+	secretStore              *secretstore.Store
+	backupPasswordCiphertext string
+	backupWebDAVPasswordHash string
+	backupRetentionHook      func(context.Context, int)
 }
 
 type Option func(*Service)
@@ -953,6 +959,7 @@ func (s *Service) load(ctx context.Context) error {
 		return err
 	}
 	next := defaultRuntimeSettings(s.cfg)
+	var backupPasswordCiphertext, backupWebDAVPasswordHash string
 	for _, row := range rows {
 		key, value := row.Key, row.Value
 		switch key {
@@ -1061,6 +1068,44 @@ func (s *Service) load(ctx context.Context) error {
 					next.Events.LevelOverrides = eventpolicy.SanitizeOverrides(parsed)
 				}
 			}
+		case RuntimeSettingBackupSystemEnabled:
+			next.Backup.SystemEnabled = strings.TrimSpace(value) == "true"
+		case RuntimeSettingBackupAppsEnabled:
+			next.Backup.AppsEnabled = strings.TrimSpace(value) == "true"
+		case RuntimeSettingBackupScheduleTime:
+			if schedule := strings.TrimSpace(value); autoUpdateScheduleTimePattern.MatchString(schedule) {
+				next.Backup.ScheduleTime = schedule
+			}
+		case RuntimeSettingBackupRetentionCount:
+			if n, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && n >= MinBackupRetentionCount && n <= MaxBackupRetentionCount {
+				next.Backup.RetentionCount = n
+			}
+		case RuntimeSettingBackupIncludeMetrics:
+			next.Backup.IncludeMetrics = strings.TrimSpace(value) == "true"
+		case RuntimeSettingBackupIncludeLogs:
+			next.Backup.IncludeLogs = strings.TrimSpace(value) == "true"
+		case RuntimeSettingBackupPasswordCiphertext:
+			backupPasswordCiphertext = strings.TrimSpace(value)
+			next.Backup.PasswordConfigured = backupPasswordCiphertext != ""
+		case RuntimeSettingBackupWebDAVEnabled:
+			next.Backup.WebDAVEnabled = strings.TrimSpace(value) == "true"
+		case RuntimeSettingBackupWebDAVUsername:
+			if trimmed := strings.TrimSpace(value); trimmed != "" {
+				next.Backup.WebDAVUsername = trimmed
+			}
+		case RuntimeSettingBackupWebDAVPasswordHash:
+			backupWebDAVPasswordHash = strings.TrimSpace(value)
+			next.Backup.WebDAVPasswordConfigured = backupWebDAVPasswordHash != ""
+		case RuntimeSettingBackupLastRunAt:
+			next.Backup.LastRunAt = strings.TrimSpace(value)
+		case RuntimeSettingBackupLastRunStatus:
+			next.Backup.LastRunStatus = strings.TrimSpace(value)
+		case RuntimeSettingBackupLastRunTaskID:
+			next.Backup.LastRunTaskID = strings.TrimSpace(value)
+		case RuntimeSettingBackupLastAutoRunAt:
+			next.Backup.LastAutoRunAt = strings.TrimSpace(value)
+		case RuntimeSettingBackupLastRunSummary:
+			next.Backup.LastRunSummary = strings.TrimSpace(value)
 		}
 	}
 	if err := validateRuntimeSettings(next); err != nil {
@@ -1071,6 +1116,8 @@ func (s *Service) load(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	s.rt = next
+	s.backupPasswordCiphertext = backupPasswordCiphertext
+	s.backupWebDAVPasswordHash = backupWebDAVPasswordHash
 	s.mu.Unlock()
 	i18n.SetDefaultLocale(next.Language)
 	_ = logging.SetLevel(next.LogLevel)
@@ -1116,6 +1163,7 @@ func defaultRuntimeSettings(cfg config.Config) RuntimeSettings {
 			PackagesMode: AutoUpdatePackagesModeSecurity,
 			ScheduleTime: DefaultAutoUpdateScheduleTime,
 		},
+		Backup: defaultBackupSettings(),
 		SSHAccess: RuntimeSSHAccessSettings{
 			SuccessRetentionDays: 30,
 			FailureRetentionDays: 3,

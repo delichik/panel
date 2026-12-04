@@ -46,6 +46,7 @@ type Application struct {
 	// AutoUpdateEnabled 是对象级“允许自动更新”开关（默认开）。它只决定
 	// 定时自动更新任务是否纳入本应用，不影响手动检查/立即更新/批量升级。
 	AutoUpdateEnabled    bool                     `json:"autoUpdateEnabled"`
+	BackupEnabled        bool                     `json:"backupEnabled"`
 	ReconcileStopped     bool                     `json:"reconcileStopped,omitempty"`
 	DeletionRequested    bool                     `json:"deletionRequested,omitempty"`
 	SpecYAML             string                   `json:"specYaml"`
@@ -80,6 +81,7 @@ type ApplicationSummary struct {
 	Name                   string                   `json:"name"`
 	Enabled                bool                     `json:"enabled"`
 	AutoUpdateEnabled      bool                     `json:"autoUpdateEnabled"`
+	BackupEnabled          bool                     `json:"backupEnabled"`
 	ReconcileStopped       bool                     `json:"reconcileStopped,omitempty"`
 	ImageReference         string                   `json:"imageReference,omitempty"`
 	InstanceCount          int                      `json:"instanceCount"`
@@ -491,6 +493,8 @@ type SaveInput struct {
 	// AutoUpdateEnabled 的对象级开关默认开；nil 表示调用方未提交（创建默认
 	// true、更新保留当前值），避免旧客户端整笔保存时把开关静默关掉。
 	AutoUpdateEnabled *bool `json:"autoUpdateEnabled,omitempty"`
+	// BackupEnabled 的对象级开关默认关；nil 表示调用方未提交（创建默认 false，更新保留当前值）。
+	BackupEnabled *bool `json:"backupEnabled,omitempty"`
 }
 
 type OperationResult struct {

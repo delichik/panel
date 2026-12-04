@@ -1,11 +1,14 @@
 import { apiClient, fetchJson } from './client';
+import { fetchDownload, type DownloadResult } from './download';
 import type {
-  BackupExportResponse,
+  BackupListResponse,
+  BackupRunResponse,
   RestoreConfirmResponse,
   RestorePreflightResponse,
   RuntimeAgentUpdate,
   RuntimeAutoUpdateRunResponse,
   RuntimeAutoUpdateUpdate,
+  RuntimeBackupUpdate,
   RuntimeBrandingUpdate,
   RuntimeCertificatesUpdate,
   RuntimeEventsUpdate,
@@ -27,31 +30,27 @@ export const settingsApi = {
   runtime() {
     return apiClient.get<RuntimeSettings>('/settings/runtime');
   },
-  /** 常规/运行时分区：PUT /settings/runtime/general。 */
   updateGeneral(input: RuntimeGeneralUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/general', input);
   },
-  /** 安全分区：PUT /settings/runtime/security。 */
   updateSecurity(input: RuntimeSecurityUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/security', input);
   },
-  /** 证书/Panel HTTPS 分区：PUT /settings/runtime/certificates。 */
   updateCertificates(input: RuntimeCertificatesUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/certificates', input);
   },
-  /** Agent 投递分区：PUT /settings/runtime/agent。 */
   updateAgent(input: RuntimeAgentUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/agent', input);
   },
-  /** 登录品牌分区：PUT /settings/runtime/branding。 */
   updateBranding(input: RuntimeBrandingUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/branding', input);
   },
-  /** 自动更新分区：PUT /settings/runtime/auto-update（只提交四个可编辑字段）。 */
   updateAutoUpdate(input: RuntimeAutoUpdateUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/auto-update', input);
   },
-  /** 镜像仓库分区：PUT /settings/runtime/image-registry（指针语义，省略=保留）。 */
+  updateBackup(input: RuntimeBackupUpdate) {
+    return apiClient.put<RuntimeSettings>('/settings/runtime/backups', input);
+  },
   updateImageRegistry(input: RuntimeImageRegistryUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/image-registry', input);
   },
@@ -66,10 +65,6 @@ export const settingsApi = {
   runAutoUpdate(input?: Partial<RuntimeAutoUpdateUpdate>) {
     return apiClient.post<RuntimeAutoUpdateRunResponse>('/settings/runtime/auto-update/run', input ?? {});
   },
-  /**
-   * 顶栏语言切换：先读取完整 runtime，再只提交 general 分区字段。
-   * 语言属于 general 子资源，不再回传整套 runtime。
-   */
   async updateLanguage(language: 'en' | 'zh-CN') {
     const current = await apiClient.get<RuntimeSettings>('/settings/runtime');
     const input: RuntimeGeneralUpdate = {
@@ -80,21 +75,52 @@ export const settingsApi = {
     };
     return apiClient.put<RuntimeSettings>('/settings/runtime/general', input);
   },
-  /** 请求协调（202 语义）：返回的是本次协调开始时的容器状态，不代表执行成功。 */
   serverVariables() {
     return apiClient.get<ServerVariableDefinition[]>('/settings/server-variables');
   },
   updateServerVariables(definitions: ServerVariableDefinition[]) {
     return apiClient.put<ServerVariableDefinition[]>('/settings/server-variables', { definitions });
   },
-  startBackupExport(input: { encrypt: boolean; password?: string }) {
-    return apiClient.post<BackupExportResponse>('/backups/export', input);
+  listBackups(params?: { kind?: 'system' | 'application'; applicationId?: string }) {
+    const search = new URLSearchParams();
+    if (params?.kind) search.set('kind', params.kind);
+    if (params?.applicationId) search.set('applicationId', params.applicationId);
+    const qs = search.toString();
+    return apiClient.get<BackupListResponse>(`/backups${qs ? `?${qs}` : ''}`);
+  },
+  runSystemBackup() {
+    return apiClient.post<BackupRunResponse>('/backups/system/run', {});
+  },
+  runApplicationsBackup(applicationId?: string) {
+    return apiClient.post<BackupRunResponse>('/backups/applications/run', applicationId ? { applicationId } : {});
+  },
+  downloadBackup(id: string, fallbackFilename: string): Promise<DownloadResult> {
+    return fetchDownload(`/api/v1/backups/${encodeURIComponent(id)}/download`, {}, fallbackFilename);
+  },
+  deleteBackup(id: string) {
+    return apiClient.delete<void>(`/backups/${encodeURIComponent(id)}`);
+  },
+  restoreBackupRecord(id: string, input: { confirmOverwrite: boolean; password?: string }) {
+    return apiClient.post<RestoreConfirmResponse & { restored?: boolean; kind?: string }>(
+      `/backups/${encodeURIComponent(id)}/restore`,
+      input,
+    );
   },
   preflightRestore(file: File, password = '') {
     const form = new FormData();
     form.set('file', file);
     if (password) form.set('password', password);
     return multipart<RestorePreflightResponse>('/backups/restore/preflight', form);
+  },
+  preflightRestoreByUploadId(uploadId: string, password = '') {
+    return apiClient.post<RestorePreflightResponse>('/backups/restore/preflight', { uploadId, password });
+  },
+  confirmRestoreByUploadId(uploadId: string, password: string, confirmOverwrite: boolean) {
+    return apiClient.post<RestoreConfirmResponse>('/backups/restore/confirm', {
+      uploadId,
+      password,
+      confirmOverwrite,
+    });
   },
   confirmRestore(file: File, password: string, confirmOverwrite: boolean) {
     const form = new FormData();

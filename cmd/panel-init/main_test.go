@@ -50,7 +50,7 @@ func TestRestartModeContractAllowsOnlyMaintenanceModes(t *testing.T) {
 		want string
 	}{
 		{name: "normal", mode: backups.MaintenanceModeNormal, want: backups.MaintenanceModeNormal},
-		{name: "export", mode: backups.MaintenanceModeExport, want: backups.MaintenanceModeExport},
+		{name: "legacy export defaults normal", mode: "backup_export", want: backups.MaintenanceModeNormal},
 		{name: "restore", mode: backups.MaintenanceModeRestore, want: backups.MaintenanceModeRestore},
 		{name: "empty defaults normal", mode: "", want: backups.MaintenanceModeNormal},
 		{name: "unknown defaults normal", mode: "surprise", want: backups.MaintenanceModeNormal},

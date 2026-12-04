@@ -4024,6 +4024,11 @@ onBeforeUnmount(() => {
                   <Switch :id="id" v-model="appDraft.autoUpdateEnabled" :label="t('applicationsPage.allowAutoUpdate')" @click="markAppStructuredDirty" />
                 </template>
               </FormField>
+              <FormField :label="t('applicationsPage.allowBackup')" :hint="t('applicationsPage.allowBackupHint')">
+                <template #default="{ id }">
+                  <Switch :id="id" v-model="appDraft.backupEnabled" :label="t('applicationsPage.allowBackup')" @click="markAppStructuredDirty" />
+                </template>
+              </FormField>
             </div>
           </DetailSection>
 

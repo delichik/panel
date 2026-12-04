@@ -103,8 +103,13 @@ func TestAPIRouteManifest(t *testing.T) {
 	//   GET /api/v1/applications/{id}/container-files/content
 	// 事件等级与通知阈值设置（SET-RUN-026，221 → 222）：
 	//   PUT /api/v1/settings/runtime/events
-	const wantCount = 222
-	const wantHash = "7e651fc7d70a2ee068442d000720a4d1398ce7dc11aeef3dc69505d938cff6db"
+	// 统一备份仓库、应用持久化数据备份与备份设置分区（BKP-API-007..010，222 → 228）：
+	//   移除 POST /api/v1/backups/export
+	//   新增 PUT /api/v1/settings/runtime/backups
+	//   新增 GET /api/v1/backups、POST /api/v1/backups/system/run、POST /api/v1/backups/applications/run
+	//   新增 GET /api/v1/backups/{id}/download、DELETE /api/v1/backups/{id}、POST /api/v1/backups/{id}/restore
+	const wantCount = 228
+	const wantHash = "526f4239482689309837e606fe173662bb4308ff103cef5ea6ed7543483af18a"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

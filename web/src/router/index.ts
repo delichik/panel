@@ -22,7 +22,7 @@ export const router = createRouter({
       meta: { titleKey: 'routes.setup.title', public: true },
     },
     {
-      path: '/maintenance/backup',
+      path: '/maintenance/restore',
       component: lazyPage(pageLoaders.maintenance),
       meta: { titleKey: 'routes.maintenance.title', public: true },
     },

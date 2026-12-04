@@ -143,6 +143,37 @@ export interface RuntimeEventsUpdate {
   levelOverrides?: Record<string, EventLevel | ''>;
 }
 
+export interface RuntimeBackupSettings {
+  systemEnabled: boolean;
+  appsEnabled: boolean;
+  scheduleTime: string;
+  retentionCount: number;
+  includeMetrics: boolean;
+  includeLogs: boolean;
+  passwordConfigured: boolean;
+  webdavEnabled: boolean;
+  webdavUsername: string;
+  webdavPasswordConfigured: boolean;
+  lastRunAt?: string;
+  lastRunStatus?: string;
+  lastRunTaskId?: string;
+  lastAutoRunAt?: string;
+  lastRunSummary?: string;
+}
+
+export interface RuntimeBackupUpdate {
+  systemEnabled?: boolean;
+  appsEnabled?: boolean;
+  scheduleTime?: string;
+  retentionCount?: number;
+  includeMetrics?: boolean;
+  includeLogs?: boolean;
+  password?: string;
+  webdavEnabled?: boolean;
+  webdavUsername?: string;
+  webdavPassword?: string;
+}
+
 export interface RuntimeSettings {
   listenAddress: string;
   appDatabase: string;
@@ -164,6 +195,8 @@ export interface RuntimeSettings {
   agent: RuntimeAgentSettings;
   /** Automatic updates partition; optional so older payloads/tests stay valid. */
   autoUpdate?: RuntimeAutoUpdateSettings;
+  /** Unified backup partition; optional so older payloads/tests stay valid. */
+  backup?: RuntimeBackupSettings;
   /** Image registry partition; optional so older payloads/tests stay valid. */
   imageRegistry?: RuntimeImageRegistrySettings;
   /** Events & notifications partition; optional so older payloads/tests stay valid. */
@@ -177,15 +210,40 @@ export interface ServerVariableDefinition {
   required: boolean;
 }
 
-export interface BackupExportResponse {
-  exportId: string;
-  restartSupported: boolean;
+export interface BackupRecordItem {
+  id: string;
+  kind: 'system' | 'application';
+  applicationId?: string;
+  applicationName?: string;
+  serverId?: string;
+  serverName?: string;
+  filename: string;
+  relativePath: string;
+  sizeBytes: number;
+  sha256: string;
+  panelVersion: string;
+  formatVersion: number;
+  encrypted: boolean;
+  includes: string[];
+  fileCount: number;
+  trigger: 'manual' | 'scheduled';
+  createdAt: string;
+}
+
+export interface BackupListResponse {
+  items: BackupRecordItem[];
+  totalBytes: number;
+}
+
+export interface BackupRunResponse {
+  taskId: string;
 }
 
 export interface RestorePreflightResponse {
   manifest: BackupManifest;
   encrypted: boolean;
   passwordRequired: boolean;
+  uploadId?: string;
 }
 
 export interface RestoreConfirmResponse {
@@ -195,10 +253,14 @@ export interface RestoreConfirmResponse {
 
 export interface BackupManifest {
   formatVersion: number;
+  kind?: 'system' | 'application';
   panelVersion: string;
   createdAt: string;
   encrypted: boolean;
   includes: string[];
   files: Array<{ path: string; size: number; sha256: string }>;
+  applicationId?: string;
+  applicationName?: string;
+  serverId?: string;
   metadata?: Record<string, string>;
 }

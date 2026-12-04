@@ -245,22 +245,20 @@ describe('settings page sections use the shared WinUI SettingsCard shell', () =>
     }
   });
 
-  it('renders backup export and restore as two settings sections with card rows', async () => {
+  it('renders unified backup policy, WebDAV, repository, and restore sections with card rows', async () => {
     const { t } = useI18n();
     const view = await render('/settings/backups');
 
     const sections = view.findAll('[data-settings-section]');
-    expect(sections).toHaveLength(2);
-    expect(sections[0]!.find('h2').text()).toBe(t('settingsPage.backupExport'));
-    expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.restore'));
-    expect(view.findAll('[data-settings-card]')).toHaveLength(5);
+    expect(sections).toHaveLength(4);
+    expect(sections[0]!.find('h2').text()).toBe(t('settingsPage.backupPolicyTitle'));
+    expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.backupWebDAVTitle'));
+    expect(sections[2]!.find('h2').text()).toBe(t('settingsPage.backupRepoTitle'));
+    expect(sections[3]!.find('h2').text()).toBe(t('settingsPage.restore'));
 
     const restoreButton = view.findAll('button').find((item) => item.text() === t('settingsPage.confirmRestore'));
     expect(restoreButton).toBeTruthy();
     expect(restoreButton!.attributes('disabled')).toBeDefined();
-    // 移动端分区 footer 按钮 full width。
-    const exportButton = view.findAll('button').find((item) => item.text() === t('settingsPage.startExport'));
-    expect(exportButton?.classes()).toContain('max-sm:w-full');
     expect(restoreButton!.classes()).toContain('max-sm:w-full');
   });
 
@@ -703,7 +701,7 @@ describe('settings page section navigation', () => {
     const view = await render('/settings/backups');
 
     expect(view.find('[role="tab"][aria-selected="true"]').text()).toBe(t('settingsPage.section.backups'));
-    expect(view.findAll('[data-settings-section]')).toHaveLength(2);
+    expect(view.findAll('[data-settings-section]')).toHaveLength(4);
   });
 
   it('keeps the tab header fixed while only the section content scrolls', async () => {

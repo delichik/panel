@@ -1,52 +1,47 @@
 # 备份、还原与诊断验收规范
 
-本文约束全实例备份、维护模式、覆盖还原、指标/概览和运行时诊断。正常运行态、备份导出维护态与恢复维护态是三个隔离的应用与认证上下文。
+本文约束全实例在线备份、应用持久化数据备份、本地备份仓库、只读 WebDAV 外部拉取、覆盖还原、指标/概览和运行时诊断。正常运行态与恢复维护态是两个隔离的应用与认证上下文；旧停服导出维护模式（`ExportApp`、`--maintenance-mode backup_export`、`/maintenance/backup`）已下线。
 
-## 1. 正常运行期备份入口
+## 1. 统一备份策略、在线系统热备与应用持久化数据备份
 
-- `BKP-API-001`：认证用户调用 `POST /api/v1/backups/export` 时，后端只以0700目录、0600临时文件、fsync和rename原子写入 pending export；不得在正常业务进程checkpoint、复制数据库或归档dataRoot。
-- `BKP-API-002`：pending仅保存exportId、createdAt和encrypt标志；加密密码不得写入pending、数据库、任务、日志或响应。
-- `BKP-API-003`：pending写入成功后，仅当panel_init控制面socket和token均有效才请求 `backup_export`；返回202包含exportId与真实restartSupported，独立运行panel时不得退出或伪称可重启。
-- `BKP-API-004`：pending文件自身不得触发维护模式；只有子进程明确收到 `--maintenance-mode backup_export` 且pending存在时才启动ExportApp。
-- `BKP-API-005`：默认全量包必须覆盖dataRoot及app/log/metrics数据库、主密钥和恢复身份所需元数据，并兼容读取旧 `databases/tasks.db`；新增持久化真源必须同步进入manifest/归档合同。`dataRoot` 内的持久化数据随整目录归档自动纳入，包括 `<dataRoot>/appearance/` 外观背景资产目录（`<assetId>/master.jpg|master.png` 与 `thumb.jpg`）与 `<dataRoot>/logs`；外观目录与 `appearance_settings` 单行（AppDB）必须整体一致地备份/恢复，恢复按整目录替换，不需要为外观新增独立 manifest 条目（`SET-APP-011`）。
-- `BKP-API-006`：归档必须排除tmp下backups、backup-export-pending、restore-pending、restore-pending.previous、restore-staging、maintenance、key-assets和key-asset-exports，防止临时私密材料或旧恢复介质复活。
+- `BKP-API-001`（已废弃，由 `BKP-API-007` 替代）：原 `POST /api/v1/backups/export` 与停服导出维护模式已下线。
+- `BKP-API-002`（已废弃，由 `BKP-API-008` 替代）：原 pending export 文件已下线。
+- `BKP-API-003`（已废弃）：`panel-init` 仅保留 `normal` 与 `restore` 两种模式，不再支持 `backup_export`。
+- `BKP-API-004`（已废弃）：不再启动 `ExportApp`。
+- `BKP-API-005`：系统在线热备份必须通过 SQLite `VACUUM INTO` 获取一致性数据库快照（`app.db`、`security.db`、`coordination.db`，按配置可选 `log.db` 与 `metrics.db`），并与 `dataRoot` 静态资产（含 `<dataRoot>/appearance/`、主密钥、证书等）一起流式打包；兼容读取旧 `databases/tasks.db` 与 `formatVersion=1` 归档。
+- `BKP-API-006`：系统归档必须排除顶级 `<dataRoot>/backups/` 仓库目录（防止递归套娃）、实时 `<dataRoot>/databases/*` 文件以及 `tmp/` 下的 `backups`、`backup-export-pending`、`backup-uploads`、`restore-pending`、`restore-pending.previous`、`restore-staging`、`maintenance`、`key-assets`、`key-asset-exports`。系统覆盖还原时必须保留现有 `<dataRoot>/backups/` 目录不被清空。
+- `BKP-API-007`：正常运行态提供统一备份仓库 API：`GET /api/v1/backups`、`POST /api/v1/backups/system/run`（202）、`POST /api/v1/backups/applications/run`（202）、`GET /api/v1/backups/{id}/download`、`DELETE /api/v1/backups/{id}`、`POST /api/v1/backups/{id}/restore`；所有系统备份与应用备份均落盘于 `<dataRoot>/backups/{system,apps/<slug>-<shortId>/}`，通过临时文件校验加密完成后原子 rename 入库，元数据记录于 AppDB `backup_records` 表，并按最大历史备份数量 `retentionCount`（1..365，默认 7）对系统备份和每个应用分别清理超期旧包（调小保存时立即清理现有超期旧包）。
+- `BKP-API-008`：统一备份加密密码为**必填项**：通过 `PUT /api/v1/settings/runtime/backups` 配置并使用主密钥（`secretstore.Store`）加密持久化，API 永不明文回显。未配置密码时，手动与定时系统/应用备份必须拒绝并返回 `backup_password_required`。
+- `BKP-API-009`：应用持久化数据备份由两级开关控制：设置页总开关 `backup.appsEnabled`（默认关）与应用级开关 `applications.backup_enabled`（默认关，仅带 `persistent` 挂载的应用有效）。备份单个应用前必须先获取内存级、带 TTL 兜底的 per-`(appID, serverID)` 协调抑制租约（拦截 `CollectApplicationReconcileTasks` 与 `autoDrift` 规划），随后若容器运行则通过节点串行队列调用 `DockerContainerAction("stop")` 原地停容器，流式拉取 `RuntimePersistentArchiveStream` 并使用统一密码加密入库，最后在 `defer` 中无论成功或失败均调用 `DockerContainerAction("start")` 原地拉起容器并释放租约——全程不得修改 `applications.enabled`、不得下线入口代理、不得触发重新部署。
+- `BKP-API-010`：只读 WebDAV 外部拉取端点挂载于 `/webdav/backups/`（不走 Panel Session/JWT），受 `backup.webdavEnabled` 开关控制（默认关，关时返回 404）；开启前必须配置独立用户名与至少 8 位密码（bcrypt 存储 + 按 IP 失败限流）；外层中间件严格仅放行 `OPTIONS`/`PROPFIND`/`GET`/`HEAD`（其余写方法一律返回 405），并自动隐藏所有 `.` 开头及 `.tmp` 临时文件；同时通过虚拟只读别名暴露 `/webdav/backups/system/latest.panel-backup` 与 `/webdav/backups/apps/<slug>-<shortId>/latest.app-backup`（零重复磁盘占用，自动指向对应目录下最新备份，空目录时返回 404），适配 TrueNAS SCALE Cloud Sync / rclone 外部 PULL 同步。
 
-## 2. 备份导出维护态
+## 2. 备份导出维护态（已下线）
 
-- `BKP-MNT-001`：ExportApp只可短暂打开app.db读取管理员用户名与bcrypt哈希后立即关闭；无法读取时只可回退显式配置验证材料，绝不开放匿名API。
-- `BKP-MNT-002`：导出维护态只注册独立login/session/logout、export current/start/password/download/exit及 `/maintenance/backup`静态资源；普通业务API和页面路径必须404，未知API返回JSON而非200 HTML。
-- `BKP-MNT-003`：未登录可加载维护页面，但current/start/password/download/exit均要求export maintenance token；普通JWT或restore token必须返回401。
-- `BKP-MNT-004`：未加密pending登录后进入ready且需显式start；加密pending进入password_required且密码只在提交后进入执行内存，不得落盘。
-- `BKP-MNT-005`：正式导出开始后必须依次对app/log/metrics执行WAL checkpoint并关闭连接，再归档稳定文件；任何阶段失败进入failed并返回安全摘要。
-- `BKP-MNT-006`：状态必须包含schemaVersion=1、严格递增revision、mode/typed phase、0..100 progress、时间、manifest、download/restart字段、capabilities、retryable、pollAfterMs及结构化errorDetail；不得包含路径、秘密或业务内容。
-- `BKP-MNT-007`：执行中phase为checkpointing/archiving/encrypting时pollAfterMs为750且不可重复start；终态按精确phase开放download/exit能力，UI不得从旧字符串猜测能力。
-- `BKP-MNT-008`：下载只允许completed、downloadAvailable且URL中的exportId精确匹配；仅在完整非 Range GET 响应体成功发送完毕后记录已下载；HEAD 与 Range 可返回内容但不得确认下载；不把downloadedAt暴露到状态。
-- `BKP-MNT-009`：completed但从未记录下载时exit必须返回409并保留归档和pending；已完整下载后exit清理临时文件并请求normal重启，清理失败不得发送重启信号。
-- `BKP-MNT-010`：failed状态允许exit清理但不得把失败归档展示为可下载成功；restart不支持时必须明确要求外部重启而非退出当前进程。
+- `BKP-MNT-001` ~ `BKP-MNT-010`（已废弃）：导出维护态已整体由在线系统热备份与本地备份仓库（`BKP-API-005..010`）替代。
 
 ## 3. 归档格式与加密安全
 
-- `BKP-ARC-001`：manifest必须含formatVersion、panelVersion、UTC createdAt、encrypted、includes，以及每个相对文件的size与SHA-256；恢复解包时必须流式逐项核对 size/SHA-256，拒绝多余、重复或缺失成员；符号链接不得跟随写入归档。
+- `BKP-ARC-001`：manifest必须含formatVersion（支持 `1` 与 `2`，新写入为 `2`）、`kind`（`system`|`application`）、panelVersion、UTC createdAt、encrypted、includes，以及每个相对文件的size与SHA-256；恢复解包时必须流式逐项核对 size/SHA-256，拒绝多余、重复或缺失成员；符号链接不得跟随写入归档。
 - `BKP-ARC-002`：归档路径必须拒绝绝对路径、`..`穿越、重复/歧义目标和指向归档根外的路径；验证失败不得写入目标dataRoot。
-- `BKP-ARC-003`：加密头的salt、nonce、ciphertext uint32长度必须同时受剩余输入上限校验；伪造超长段应立即失败，不得按声明值分配巨量内存。
+- `BKP-ARC-003`：新写入加密归档采用 v2 流式分块 AES-256-GCM（`PANEL-BACKUP-AESGCM-2\n` + Argon2id + 1 MiB 分块 + 尾块认证），同时兼容读取旧 v1 格式（`PANEL-BACKUP-AESGCM-1\n`）；v1/v2 均对头部长度段做严格上限校验，伪造超长段立即失败，绝不整包读入内存或按声明值分配巨量内存。
 - `BKP-ARC-004`：写入任何超过uint32范围的段必须返回错误而非截断；底层写错误必须向上返回，不能产出看似成功的归档。
 - `BKP-ARC-005`：密码缺失、错误、格式不支持、认证失败和普通损坏必须映射为 `restore_password_required|restore_password_invalid|restore_compatibility_failed|restore_archive_invalid`，响应不得区分可用于探测秘密的内部细节。
 
 ## 4. 正常运行期恢复入口
 
-- `RST-API-001`：preflight multipart必须含file，单次上传上限8GiB；超限返回413 `restore_archive_too_large`，无文件或非法multipart返回稳定4xx，临时上传始终清理。
-- `RST-API-002`：`POST /backups/restore/preflight` 只读取、解密并验证manifest，返回manifest、encrypted、passwordRequired；不得写pending、停止服务或修改现有数据。
-- `RST-API-003`：`POST /backups/restore/confirm` 必须要求表单 `confirmOverwrite=true`，否则 `restore_confirmation_required`；确认不替代密码与归档完整性验证。
+- `RST-API-001`：preflight multipart必须含file（或传已暂存的 `uploadId` 原地重检密码），单次上传上限8GiB；超限返回413 `restore_archive_too_large`，无文件或非法multipart返回稳定4xx；损坏/非法上传立即清理，密码错误时保留短期暂存 `uploadId` 供原地重试。
+- `RST-API-002`：`POST /backups/restore/preflight` 只流式读取、解密并验证manifest，返回manifest、encrypted、passwordRequired 与 `uploadId`；不得写pending、停止服务或修改现有数据。
+- `RST-API-003`：`POST /backups/restore/confirm` 支持传入 `uploadId` 复用已校验暂存包（免二次上传）或兼容 multipart `file`，必须要求 `confirmOverwrite=true`，否则 `restore_confirmation_required`；本地仓库一键还原 `POST /api/v1/backups/{id}/restore` 同样要求 `confirmOverwrite=true`，系统包走维护模式重启，应用包走抑制租约 + 原地停容器 + 替换持久化目录 + 原地拉起容器。
 - `RST-API-004`：confirm必须在发布pending前完整读取manifest并固化当前管理员用户名+bcrypt哈希为维护认证快照；该快照0600保存且不进入API/备份。
-- `RST-API-005`：pending发布必须在dataRoot/tmp内0700临时目录用O_EXCL创建0600 archive/marker，记录真实SHA-256与size，fsync文件/目录并整组rename；半发布不得被当作有效pending。
+- `RST-API-005`：pending发布必须在dataRoot/tmp内0700临时目录用O_EXCL创建0600 archive/marker（流式复制，不整包进内存），记录真实SHA-256与size，fsync文件/目录并整组rename；半发布不得被当作有效pending。
 - `RST-API-006`：替换已有pending时必须先收紧旧权限并以 `restore-pending.previous`保留最后一致对；digest不符、symlink、非普通文件或非法basename的target不得淘汰previous。
 - `RST-API-007`：pending发布成功后才请求 `restore`重启并返回pending=true与真实restartSupported；重启不可用时不得自动退出，管理员可手动以明确mode重启。
 - `RST-API-008`：普通pending本身不能让normal启动进入恢复HTTP应用；但已建立事务state或protected media表示未收敛覆盖事务，任何启动mode都必须优先恢复。
 
 ## 5. 恢复维护认证与最小路由
 
-- `RST-MNT-001`：RestoreApp只注册独立login/session/logout、status/password/retry/clear-pending和 `/maintenance/restore`资源；未知API返回JSON404，业务页面与其他设置页不得SPA回退。
-- `RST-MNT-002`：status/password/retry/clear全部要求restore maintenance token；普通JWT和export token不可用，前端必须使用独立sessionStorage key。
+- `RST-MNT-001`：RestoreApp只注册独立login/session/logout、status/password/retry/clear-pending及 `/maintenance/restore`（托管前端 `web/dist` Vue 恢复页与静态资源）；未知API返回JSON404，业务页面与其他设置页不得SPA回退。
+- `RST-MNT-002`：status/password/retry/clear全部要求restore maintenance token；普通JWT不可用，前端必须使用独立sessionStorage key（`panel.maintenance.restore.token`）。
 - `RST-MNT-003`：维护登录先使用pending认证快照；旧pending无快照时依次尝试仍可读app.db和显式非默认配置哈希；数据库损坏且仅默认admin/admin时必须拒绝启动维护应用。
 - `RST-MNT-004`：维护登录按来源IP连续5次失败锁15分钟，成功清零；最多保留32个内存session，过期验证时清理，logout只撤销当前维护上下文。
 - `RST-MNT-005`：状态只显示phase、progress、备份时间/版本、是否加密、能力与安全错误摘要；数据库/密钥路径、凭据、私钥、任务参数和业务记录不得出现。

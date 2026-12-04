@@ -397,6 +397,7 @@ func applicationSummaryFromApplication(app Application) ApplicationSummary {
 		Name:                 app.Name,
 		Enabled:              app.Enabled,
 		AutoUpdateEnabled:    app.AutoUpdateEnabled,
+		BackupEnabled:        app.BackupEnabled,
 		ImageReference:       app.ImageReference,
 		JobID:                app.JobID,
 		Namespace:            app.Namespace,

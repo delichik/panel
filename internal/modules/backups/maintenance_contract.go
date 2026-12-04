@@ -23,7 +23,7 @@ func prepareStatus(status Status) Status {
 	status.Capabilities = capabilitiesFor(status)
 	status.Retryable = status.ErrorDetail != nil && status.ErrorDetail.Retryable
 	switch status.Phase {
-	case PhaseCheckpointing, PhaseArchiving, PhaseEncrypting, PhaseExtracting, PhaseApplying:
+	case PhaseExtracting, PhaseApplying:
 		status.PollAfterMS = 750
 	default:
 		status.PollAfterMS = 0
@@ -33,20 +33,6 @@ func prepareStatus(status Status) Status {
 
 func capabilitiesFor(status Status) MaintenanceCapabilities {
 	capabilities := MaintenanceCapabilities{}
-	if status.Mode == ModeBackupExporting {
-		switch status.Phase {
-		case PhaseReady:
-			capabilities.CanStart = true
-		case PhasePassword:
-			capabilities.CanSubmitPassword = true
-		case PhaseCompleted:
-			capabilities.CanDownload = status.DownloadAvailable
-			capabilities.CanExit = true
-		case PhaseFailed:
-			capabilities.CanExit = true
-		}
-		return capabilities
-	}
 	if status.Mode == ModeRestoreRunning {
 		switch status.Phase {
 		case PhasePassword:

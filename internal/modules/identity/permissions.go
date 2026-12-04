@@ -184,8 +184,8 @@ func RequiredPermission(method, path string) (string, bool) {
 		return "tasks.manage", true
 	}
 
-	if strings.HasPrefix(path, "/api/v1/backups/") {
-		if strings.Contains(path, "/restore/") {
+	if path == "/api/v1/backups" || strings.HasPrefix(path, "/api/v1/backups/") {
+		if strings.Contains(path, "/restore") {
 			return "backups.restore", true
 		}
 		return "backups.export", true

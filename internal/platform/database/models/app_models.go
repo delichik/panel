@@ -239,6 +239,9 @@ type Application struct {
 	// AutoUpdateEnabled 是对象级"允许自动更新"开关（默认开）。它只影响自动
 	// 更新任务是否纳入本应用，不限制手动检查/更新/批量升级。
 	AutoUpdateEnabled bool `orm:"not_null;default:1"`
+	// BackupEnabled 是对象级"允许持久化数据备份"开关（默认关）。仅带 persistent
+	// 挂载的应用有效，与设置页应用备份总开关配合决定自动/批量备份范围。
+	BackupEnabled bool `orm:"not_null;default:0"`
 }
 
 func (*Application) TableName() string { return "applications" }
@@ -1045,3 +1048,28 @@ func (*MetricsFacilityConfig) TableConstraints() []string {
 		"CHECK(cleanup_schedule IN ('hourly','daily','weekly'))",
 	}
 }
+
+// BackupRecord 对应 backup_records 表，记录持久化在 <dataRoot>/backups/ 中的
+// 系统备份与应用持久化数据备份元数据。
+type BackupRecord struct {
+	ID              string    `orm:"primary_key"`
+	Kind            string    `orm:"not_null;index"`
+	ApplicationID   string    `orm:"not_null;default:'';index"`
+	ApplicationName string    `orm:"not_null;default:''"`
+	ServerID        string    `orm:"not_null;default:''"`
+	ServerName      string    `orm:"not_null;default:''"`
+	Filename        string    `orm:"not_null"`
+	RelativePath    string    `orm:"not_null;unique"`
+	SizeBytes       int64     `orm:"not_null;default:0"`
+	SHA256          string    `orm:"not_null;default:''"`
+	PanelVersion    string    `orm:"not_null;default:''"`
+	FormatVersion   int       `orm:"not_null;default:2"`
+	Encrypted       bool      `orm:"not_null;default:1"`
+	IncludesJSON    []string  `orm:"json;not_null;default:'[]';column:includes_json"`
+	FileCount       int       `orm:"not_null;default:0"`
+	Trigger         string    `orm:"not_null;default:'manual'"`
+	CreatedAt       time.Time `orm:"not_null;index"`
+}
+
+func (*BackupRecord) TableName() string { return "backup_records" }
+

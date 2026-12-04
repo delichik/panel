@@ -328,6 +328,7 @@ func New(cfg config.Config) (*App, error) {
 		}
 	})
 
+	settingsSvc.SetSecretStore(secretStore)
 	backupSvc := backups.NewService(backups.ArchiveConfig{
 		DataRoot:             cfg.DataRoot,
 		AppDatabase:          cfg.AppDatabase,
@@ -336,6 +337,20 @@ func New(cfg config.Config) (*App, error) {
 		MetricsDatabase:      cfg.MetricsDatabase,
 		SecurityDatabase:     cfg.SecurityDatabasePath(),
 		PanelVersion:         systemSvc.Version().Version,
+	},
+		backups.WithDB(store.AppDB()),
+		backups.WithSettings(settingsSvc),
+		backups.WithTasks(taskSvc),
+		backups.WithAppProvider(&backupAppAdapter{
+			apps:       applicationSvc,
+			containers: containerSvc,
+			servers:    serverSvc,
+			agent:      agentClient,
+		}),
+	)
+	backupSvc.RegisterTasks(taskSvc)
+	settingsSvc.SetBackupRetentionHook(func(ctx context.Context, keepCount int) {
+		_ = backupSvc.PruneAllToRetention(ctx, keepCount)
 	})
 	reportCollector := newAgentReportCollector(serverSvc, agentClient, settingsSvc, metricsSvc, containerSvc, packageSvc)
 	reportCollector.SetSystemLogs(eventWriter)
@@ -391,6 +406,7 @@ func New(cfg config.Config) (*App, error) {
 	keyAssetSvc.StartPeriodic(periodicCtx, taskSvc)
 	facilitySvc.StartPeriodic(periodicCtx, taskSvc)
 	autoUpdateSvc.StartPeriodic(periodicCtx)
+	backupSvc.StartPeriodic(periodicCtx)
 	appearanceSvc.StartPeriodic(periodicCtx)
 	authSvc.StartPeriodic(periodicCtx)
 	metricsCleanup.Start(context.Background())
@@ -405,7 +421,7 @@ func New(cfg config.Config) (*App, error) {
 		_ = asyncEvents.Flush(clearCtx)
 		asyncEvents.ResetKnownIDs()
 	})
-	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), overview.NewHandler(overviewSvc), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), sshaccess.NewHandler(sshAccessSvc))
+	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), overview.NewHandler(overviewSvc), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), backups.NewWebDAVHandler(cfg.DataRoot, backupSvc), sshaccess.NewHandler(sshAccessSvc))
 	logging.From(initCtx).Info("application initialized")
 	keepAsyncEvents = true
 	keepCache = true
@@ -497,7 +513,7 @@ func applicationSaveSessionDir(cfg config.Config) string {
 	return filepath.Join(cfg.DataRoot, "tmp", "application-save-sessions")
 }
 
-func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, overviewH *overview.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, sshAccessH *sshaccess.Handler) {
+func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, overviewH *overview.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, backupDAV *backups.WebDAVHandler, sshAccessH *sshaccess.Handler) {
 	a.mux.HandleFunc("GET /api/v1/setup/status", authH.SetupStatus)
 	a.mux.HandleFunc("POST /api/v1/setup", authH.Setup)
 	a.mux.HandleFunc("POST /api/v1/auth/login", authH.Login)
@@ -538,6 +554,11 @@ func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.H
 	appearanceH.RegisterRoutes(a.mux, authenticated)
 	systemH.RegisterRoutes(a.mux, authenticated)
 	diagnosticsH.RegisterRoutes(a.mux, authenticated)
+
+	if backupDAV != nil {
+		a.mux.Handle(backups.WebDAVPrefix, backupDAV)
+		a.mux.Handle(backups.WebDAVPrefix+"/", backupDAV)
+	}
 
 	a.mux.HandleFunc("/", a.static)
 }

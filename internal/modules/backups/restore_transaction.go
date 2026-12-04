@@ -101,6 +101,12 @@ func prepareRestoreTransaction(cfg config.Config, extracted string) (restoreTran
 	if err := copyDir(filepath.Join(extracted, "dataRoot"), stagedRoot); err != nil {
 		return restoreTransactionState{}, err
 	}
+	existingBackupsDir := filepath.Join(cfg.DataRoot, "backups")
+	if info, err := os.Stat(existingBackupsDir); err == nil && info.IsDir() {
+		if err := copyDir(existingBackupsDir, filepath.Join(stagedRoot, "backups")); err != nil {
+			return restoreTransactionState{}, err
+		}
+	}
 	state := restoreTransactionState{SchemaVersion: restoreTransactionSchemaVersion, Phase: "prepared"}
 	var externalStages []string
 	prepared := false

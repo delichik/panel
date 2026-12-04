@@ -7,19 +7,21 @@ const MaintenanceStatusSchemaVersion = 1
 type MaintenancePhase string
 
 const (
-	ModeBackupExporting = "backup_exporting"
-	ModeRestoreRunning  = "restore_running"
+	ModeRestoreRunning = "restore_running"
 
-	PhaseIdle          MaintenancePhase = "idle"
-	PhaseCheckpointing                  = "checkpointing"
-	PhaseArchiving                      = "archiving"
-	PhaseEncrypting                     = "encrypting"
-	PhaseCompleted                      = "completed"
-	PhaseFailed                         = "failed"
-	PhasePassword                       = "password_required"
-	PhaseExtracting                     = "extracting"
-	PhaseApplying                       = "applying"
-	PhaseReady                          = "ready"
+	BackupKindSystem      = "system"
+	BackupKindApplication = "application"
+
+	BackupTriggerManual    = "manual"
+	BackupTriggerScheduled = "scheduled"
+
+	PhaseIdle       MaintenancePhase = "idle"
+	PhaseCompleted  MaintenancePhase = "completed"
+	PhaseFailed     MaintenancePhase = "failed"
+	PhasePassword   MaintenancePhase = "password_required"
+	PhaseExtracting MaintenancePhase = "extracting"
+	PhaseApplying   MaintenancePhase = "applying"
+	PhaseReady      MaintenancePhase = "ready"
 )
 
 type MaintenanceCapabilities struct {
@@ -38,13 +40,17 @@ type MaintenanceError struct {
 }
 
 type Manifest struct {
-	FormatVersion int               `json:"formatVersion"`
-	PanelVersion  string            `json:"panelVersion"`
-	CreatedAt     time.Time         `json:"createdAt"`
-	Encrypted     bool              `json:"encrypted"`
-	Includes      []string          `json:"includes"`
-	Files         []ManifestFile    `json:"files"`
-	Metadata      map[string]string `json:"metadata,omitempty"`
+	FormatVersion   int               `json:"formatVersion"`
+	Kind            string            `json:"kind,omitempty"`
+	PanelVersion    string            `json:"panelVersion"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	Encrypted       bool              `json:"encrypted"`
+	Includes        []string          `json:"includes"`
+	Files           []ManifestFile    `json:"files"`
+	ApplicationID   string            `json:"applicationId,omitempty"`
+	ApplicationName string            `json:"applicationName,omitempty"`
+	ServerID        string            `json:"serverId,omitempty"`
+	Metadata        map[string]string `json:"metadata,omitempty"`
 }
 
 type ManifestFile struct {
@@ -66,8 +72,6 @@ type Status struct {
 	Capabilities        MaintenanceCapabilities `json:"capabilities"`
 	Retryable           bool                    `json:"retryable"`
 	PollAfterMS         int                     `json:"pollAfterMs"`
-	ExportID            string                  `json:"exportId,omitempty"`
-	DownloadAvailable   bool                    `json:"downloadAvailable"`
 	RestartSupported    bool                    `json:"restartSupported"`
 	Manifest            *Manifest               `json:"manifest,omitempty"`
 	ClearPendingBlocked bool                    `json:"-"`
@@ -78,25 +82,54 @@ type MaintenanceCommandRequest struct {
 	ClientOperationID string  `json:"clientOperationId,omitempty"`
 }
 
-type ExportRequest struct {
-	Encrypt  bool   `json:"encrypt"`
-	Password string `json:"password"`
+type BackupRecordItem struct {
+	ID              string    `json:"id"`
+	Kind            string    `json:"kind"`
+	ApplicationID   string    `json:"applicationId,omitempty"`
+	ApplicationName string    `json:"applicationName,omitempty"`
+	ServerID        string    `json:"serverId,omitempty"`
+	ServerName      string    `json:"serverName,omitempty"`
+	Filename        string    `json:"filename"`
+	RelativePath    string    `json:"relativePath"`
+	SizeBytes       int64     `json:"sizeBytes"`
+	SHA256          string    `json:"sha256"`
+	PanelVersion    string    `json:"panelVersion"`
+	FormatVersion   int       `json:"formatVersion"`
+	Encrypted       bool      `json:"encrypted"`
+	Includes        []string  `json:"includes"`
+	FileCount       int       `json:"fileCount"`
+	Trigger         string    `json:"trigger"`
+	CreatedAt       time.Time `json:"createdAt"`
 }
 
-type ExportResponse struct {
-	ExportID         string `json:"exportId"`
-	RestartSupported bool   `json:"restartSupported"`
+type BackupListResponse struct {
+	Items      []BackupRecordItem `json:"items"`
+	TotalBytes int64              `json:"totalBytes"`
+}
+
+type BackupRunResponse struct {
+	TaskID string `json:"taskId"`
+}
+
+type BackupAppRunRequest struct {
+	ApplicationID string `json:"applicationId,omitempty"`
 }
 
 type RestorePreflightResponse struct {
 	Manifest         Manifest `json:"manifest"`
 	Encrypted        bool     `json:"encrypted"`
 	PasswordRequired bool     `json:"passwordRequired"`
+	UploadID         string   `json:"uploadId,omitempty"`
 }
 
 type RestoreConfirmResponse struct {
 	Pending          bool `json:"pending"`
 	RestartSupported bool `json:"restartSupported"`
+}
+
+type RestoreFromRecordRequest struct {
+	ConfirmOverwrite bool   `json:"confirmOverwrite"`
+	Password         string `json:"password,omitempty"`
 }
 
 type RestorePasswordRequest struct {
@@ -116,10 +149,4 @@ type pendingRestore struct {
 	CreatedAt       time.Time              `json:"createdAt"`
 	Manifest        Manifest               `json:"manifest"`
 	MaintenanceAuth *maintenanceCredential `json:"maintenanceAuth,omitempty"`
-}
-
-type pendingExport struct {
-	ExportID  string    `json:"exportId"`
-	CreatedAt time.Time `json:"createdAt"`
-	Encrypt   bool      `json:"encrypt"`
 }

@@ -50,6 +50,7 @@ import { normalizeImageRegistryEndpoint, normalizeImageRegistryScheme } from '@/
 import AppearanceSectionSkeleton from './AppearanceSectionSkeleton.vue';
 import EventsSection from './EventsSection.vue';
 import RuntimeSectionSkeleton from './RuntimeSectionSkeleton.vue';
+import BackupSettingsSection from './components/BackupSettingsSection.vue';
 
 const { t, locale, setLocale } = useI18n();
 const route = useRoute();
@@ -167,7 +168,15 @@ const allSections: Array<{ key: SectionKey; label: string; permission?: string }
   { key: 'backups', label: t('settingsPage.section.backups'), permission: 'backups.export' },
   { key: 'image-registry', label: t('settingsPage.section.imageRegistry'), permission: 'settings.manage' },
 ];
-const sections = computed(() => allSections.filter((section) => !section.permission || !session.ready || session.can(section.permission)));
+const sections = computed(() =>
+  allSections.filter((section) => {
+    if (!section.permission || !session.ready) return true;
+    if (section.key === 'backups') {
+      return session.can('backups.export') || session.can('backups.restore') || session.can('settings.manage');
+    }
+    return session.can(section.permission);
+  }),
+);
 
 /**
  * 设置分区用共享 WinUI Tabs 作为顶部横向选择器（不再有第二条左侧导航）；
@@ -915,12 +924,11 @@ function openSystemCertificateConfirm(cert: SystemCertificateDto) {
 }
 
 function confirmAction() {
-  if (confirmKind.value === 'restore') return confirmRestore();
   if (confirmKind.value === 'system-certificate') return resetSystemCertificate();
   if (confirmKind.value === 'jwt-secret') return confirmResetJwtSecret();
   if (confirmKind.value === 'clear-events-logs') return confirmClearEventsAndLogs();
   if (confirmKind.value === 'auto-update-run') return confirmAutoUpdateRun();
-  return startBackup();
+  return Promise.resolve();
 }
 
 /**
@@ -948,40 +956,6 @@ function handleConfirmOpenChange(open: boolean) {
   if (!open && pending.value) return;
   confirmOpen.value = open;
   if (!open) selectedSystemCertificate.value = null;
-}
-
-async function startBackup() {
-  if (form.exportEncrypt && !form.exportPassword.trim()) {
-    actionError.value = t('settingsPage.backupPasswordRequired');
-    return;
-  }
-  await run('export', async () => {
-    const result = await settingsApi.startBackupExport({ encrypt: form.exportEncrypt, password: form.exportPassword || undefined });
-    exportPending.value = true;
-    notifySuccess(t('settingsPage.backupStarted', { exportId: result.exportId }), result);
-    confirmOpen.value = false;
-  });
-}
-
-async function handleRestoreFile(file: File | File[]) {
-  const selected = Array.isArray(file) ? file[0] : file;
-  restoreFile.value = selected ?? null;
-  preflight.value = null;
-  if (!selected) return;
-  await run('preflight', async () => {
-    preflight.value = await settingsApi.preflightRestore(selected, form.restorePassword);
-  });
-}
-
-async function confirmRestore() {
-  if (!restoreFile.value) return;
-  await run('restore', async () => {
-    await settingsApi.confirmRestore(restoreFile.value!, form.restorePassword, form.restoreConfirm);
-    restorePending.value = true;
-    restarting.value = true;
-    notifySuccess(t('settingsPage.restorePending'));
-    confirmOpen.value = false;
-  });
 }
 
 async function run(name: string, action: () => Promise<void>) {
@@ -1606,80 +1580,7 @@ onBeforeUnmount(() => {
           </SettingsSection>
 
           <template v-else>
-            <SettingsSection :title="t('settingsPage.backupExport')">
-              <SettingsCard :title="t('settingsPage.encryptExport')">
-                <template #control>
-                  <Switch v-model="form.exportEncrypt" :label="t('settingsPage.encryptExport')" />
-                </template>
-              </SettingsCard>
-
-              <SettingsCard v-if="!form.exportEncrypt">
-                <div class="rounded-control border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning">{{ t('settingsPage.unencryptedExportWarning') }}</div>
-              </SettingsCard>
-
-              <SettingsCard
-                :title="t('settingsPage.backupPassword')"
-                :invalid="Boolean(form.exportEncrypt && !form.exportPassword.trim())"
-              >
-                <template #control>
-                  <Input
-                    v-model="form.exportPassword"
-                    :aria-label="t('settingsPage.backupPassword')"
-                    class="w-full sm:w-64"
-                    type="password"
-                    :invalid="Boolean(form.exportEncrypt && !form.exportPassword.trim())"
-                  />
-                </template>
-                <template v-if="form.exportEncrypt && !form.exportPassword.trim()" #hint>
-                  <span class="text-danger">{{ t('settingsPage.backupPasswordRequired') }}</span>
-                </template>
-              </SettingsCard>
-
-              <template #footer>
-                <Button class="max-sm:w-full" variant="primary" :disabled="Boolean(form.exportEncrypt && !form.exportPassword.trim())" :loading="pending === 'export'" @click="openConfirm('export')">
-                  <DatabaseBackup />{{ t('settingsPage.startExport') }}
-                </Button>
-              </template>
-            </SettingsSection>
-
-            <SettingsSection :title="t('settingsPage.restore')">
-              <SettingsCard :title="t('settingsPage.backupPassword')">
-                <template #control>
-                  <Input v-model="form.restorePassword" :aria-label="t('settingsPage.backupPassword')" class="w-full sm:w-64" type="password" />
-                </template>
-              </SettingsCard>
-
-              <SettingsCard stacked>
-                <template #control>
-                  <div class="relative grid w-full gap-3">
-                    <FileUploadButton
-                      accept=".panel-backup,application/octet-stream"
-                      :loading="pending === 'preflight'"
-                      :label="restoreFile ? restoreFile.name : t('settingsPage.selectRestoreFile')"
-                      @change="handleRestoreFile"
-                    />
-                    <div v-if="preflight" class="rounded-control bg-muted p-3 text-sm">
-                      {{ t('settingsPage.restoreManifest', { version: preflight.manifest.panelVersion, count: preflight.manifest.files.length }) }}
-                    </div>
-                    <LoadingOverlay v-if="pending === 'preflight'" />
-                  </div>
-                </template>
-              </SettingsCard>
-
-              <SettingsCard>
-                <Checkbox v-model="form.restoreConfirm" :label="t('settingsPage.confirmRestoreOverwrite')" class="rounded-control border border-warning-border bg-warning-bg p-3 text-warning" />
-              </SettingsCard>
-
-              <template #footer>
-                <Button class="max-sm:w-full" variant="danger" :disabled="!restoreFile || !preflight || !form.restoreConfirm" :loading="pending === 'restore'" @click="openConfirm('restore')">
-                  <UploadCloud />{{ t('settingsPage.confirmRestore') }}
-                </Button>
-              </template>
-            </SettingsSection>
-
-            <div v-if="exportPending || restorePending" class="rounded-control border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning">
-              {{ restarting ? t('settingsPage.restartingHint') : t('settingsPage.pendingHint') }}
-            </div>
+            <BackupSettingsSection :backup-settings="runtime?.backup" @updated="runtime = $event" />
           </template>
         </div>
       </div>

@@ -501,6 +501,7 @@ func (s *Service) ListSummaries(ctx context.Context, page, pageSize int, query s
 			Name:                 m.Name,
 			Enabled:              m.Enabled,
 			AutoUpdateEnabled:    m.AutoUpdateEnabled,
+			BackupEnabled:        m.BackupEnabled,
 			ReconcileStopped:     m.ReconcileStopped,
 			ImageReference:       m.ImageReference,
 			ImageUpdateAvailable: m.ImageUpdateAvailable,
@@ -703,6 +704,7 @@ func (s *Service) createWithFilesID(ctx context.Context, appID string, in SaveIn
 		Name:              in.Name,
 		Enabled:           enabled,
 		AutoUpdateEnabled: resolveAutoUpdateEnabled(in.AutoUpdateEnabled, true),
+		BackupEnabled:     resolveAutoUpdateEnabled(in.BackupEnabled, false),
 		SpecYAML:          in.SpecYAML,
 		PersistentPath:    prepared.persistentPath,
 		DeploymentMode:    prepared.deploymentMode,
@@ -827,6 +829,7 @@ func (s *Service) updateWithFilesVersioned(ctx context.Context, appID string, ex
 	}
 	app.Enabled = enabled
 	app.AutoUpdateEnabled = resolveAutoUpdateEnabled(in.AutoUpdateEnabled, current.AutoUpdateEnabled)
+	app.BackupEnabled = resolveAutoUpdateEnabled(in.BackupEnabled, current.BackupEnabled)
 	app.SpecYAML = in.SpecYAML
 	app.PersistentPath = prepared.persistentPath
 	app.DeploymentMode = prepared.deploymentMode
@@ -2455,8 +2458,8 @@ func (s *Service) updateApplication(ctx context.Context, app Application) error 
 		return err
 	}
 
-	_, err = orm.RawExec(ctx, s.db, `UPDATE applications SET version=version+1,kind=?,name=?,enabled=?,auto_update_enabled=?,deletion_requested=?,spec_yaml=?,deployment_mode=?,deployment_server_ids_json=?,generation=?,spec_hash=?,image_reference=?,image_digest=?,image_latest_digest=?,image_checked_at=?,image_update_available=?,image_last_error=?,job_id=?,namespace=?,last_eval_id=?,last_deployment_id=?,last_error=?,updated_at=? WHERE id=?`,
-		applicationKind(app.Kind), app.Name, boolInt(app.Enabled), boolInt(app.AutoUpdateEnabled), boolInt(app.DeletionRequested), app.SpecYAML, app.DeploymentMode, string(deploymentServers), app.Generation, app.SpecHash, app.ImageReference, app.ImageDigest, app.ImageLatestDigest, nullableTime(app.ImageCheckedAt), boolInt(app.ImageUpdateAvailable), app.ImageLastError, app.JobID, app.Namespace, app.LastEvalID, app.LastDeploymentID, app.LastError, formatTime(app.UpdatedAt), app.ID)
+	_, err = orm.RawExec(ctx, s.db, `UPDATE applications SET version=version+1,kind=?,name=?,enabled=?,auto_update_enabled=?,backup_enabled=?,deletion_requested=?,spec_yaml=?,deployment_mode=?,deployment_server_ids_json=?,generation=?,spec_hash=?,image_reference=?,image_digest=?,image_latest_digest=?,image_checked_at=?,image_update_available=?,image_last_error=?,job_id=?,namespace=?,last_eval_id=?,last_deployment_id=?,last_error=?,updated_at=? WHERE id=?`,
+		applicationKind(app.Kind), app.Name, boolInt(app.Enabled), boolInt(app.AutoUpdateEnabled), boolInt(app.BackupEnabled), boolInt(app.DeletionRequested), app.SpecYAML, app.DeploymentMode, string(deploymentServers), app.Generation, app.SpecHash, app.ImageReference, app.ImageDigest, app.ImageLatestDigest, nullableTime(app.ImageCheckedAt), boolInt(app.ImageUpdateAvailable), app.ImageLastError, app.JobID, app.Namespace, app.LastEvalID, app.LastDeploymentID, app.LastError, formatTime(app.UpdatedAt), app.ID)
 	return err
 }
 
@@ -2590,8 +2593,8 @@ func (s *Service) updateApplicationWithExecIfVersion(ctx context.Context, exec *
 		return err
 	}
 
-	result, err := orm.RawExec(ctx, exec, `UPDATE applications SET version=version+1,kind=?,name=?,enabled=?,auto_update_enabled=?,deletion_requested=?,spec_yaml=?,deployment_mode=?,deployment_server_ids_json=?,generation=?,spec_hash=?,image_reference=?,image_digest=?,image_latest_digest=?,image_checked_at=?,image_update_available=?,image_last_error=?,job_id=?,namespace=?,last_eval_id=?,last_deployment_id=?,last_error=?,updated_at=? WHERE id=? AND version=?`,
-		applicationKind(app.Kind), app.Name, boolInt(app.Enabled), boolInt(app.AutoUpdateEnabled), boolInt(app.DeletionRequested), app.SpecYAML, app.DeploymentMode, string(deploymentServers), app.Generation, app.SpecHash, app.ImageReference, app.ImageDigest, app.ImageLatestDigest, nullableTime(app.ImageCheckedAt), boolInt(app.ImageUpdateAvailable), app.ImageLastError, app.JobID, app.Namespace, app.LastEvalID, app.LastDeploymentID, app.LastError, formatTime(app.UpdatedAt), app.ID, expectedVersion)
+	result, err := orm.RawExec(ctx, exec, `UPDATE applications SET version=version+1,kind=?,name=?,enabled=?,auto_update_enabled=?,backup_enabled=?,deletion_requested=?,spec_yaml=?,deployment_mode=?,deployment_server_ids_json=?,generation=?,spec_hash=?,image_reference=?,image_digest=?,image_latest_digest=?,image_checked_at=?,image_update_available=?,image_last_error=?,job_id=?,namespace=?,last_eval_id=?,last_deployment_id=?,last_error=?,updated_at=? WHERE id=? AND version=?`,
+		applicationKind(app.Kind), app.Name, boolInt(app.Enabled), boolInt(app.AutoUpdateEnabled), boolInt(app.BackupEnabled), boolInt(app.DeletionRequested), app.SpecYAML, app.DeploymentMode, string(deploymentServers), app.Generation, app.SpecHash, app.ImageReference, app.ImageDigest, app.ImageLatestDigest, nullableTime(app.ImageCheckedAt), boolInt(app.ImageUpdateAvailable), app.ImageLastError, app.JobID, app.Namespace, app.LastEvalID, app.LastDeploymentID, app.LastError, formatTime(app.UpdatedAt), app.ID, expectedVersion)
 	if err != nil {
 		return err
 	}
@@ -2621,8 +2624,8 @@ func (s *Service) updateApplicationWithExec(ctx context.Context, exec orm.Execut
 		return err
 	}
 
-	_, err = orm.RawExec(ctx, exec, `UPDATE applications SET version=version+1,kind=?,name=?,enabled=?,auto_update_enabled=?,deletion_requested=?,spec_yaml=?,deployment_mode=?,deployment_server_ids_json=?,generation=?,spec_hash=?,image_reference=?,image_digest=?,image_latest_digest=?,image_checked_at=?,image_update_available=?,image_last_error=?,job_id=?,namespace=?,last_eval_id=?,last_deployment_id=?,last_error=?,updated_at=? WHERE id=?`,
-		applicationKind(app.Kind), app.Name, boolInt(app.Enabled), boolInt(app.AutoUpdateEnabled), boolInt(app.DeletionRequested), app.SpecYAML, app.DeploymentMode, string(deploymentServers), app.Generation, app.SpecHash, app.ImageReference, app.ImageDigest, app.ImageLatestDigest, nullableTime(app.ImageCheckedAt), boolInt(app.ImageUpdateAvailable), app.ImageLastError, app.JobID, app.Namespace, app.LastEvalID, app.LastDeploymentID, app.LastError, formatTime(app.UpdatedAt), app.ID)
+	_, err = orm.RawExec(ctx, exec, `UPDATE applications SET version=version+1,kind=?,name=?,enabled=?,auto_update_enabled=?,backup_enabled=?,deletion_requested=?,spec_yaml=?,deployment_mode=?,deployment_server_ids_json=?,generation=?,spec_hash=?,image_reference=?,image_digest=?,image_latest_digest=?,image_checked_at=?,image_update_available=?,image_last_error=?,job_id=?,namespace=?,last_eval_id=?,last_deployment_id=?,last_error=?,updated_at=? WHERE id=?`,
+		applicationKind(app.Kind), app.Name, boolInt(app.Enabled), boolInt(app.AutoUpdateEnabled), boolInt(app.BackupEnabled), boolInt(app.DeletionRequested), app.SpecYAML, app.DeploymentMode, string(deploymentServers), app.Generation, app.SpecHash, app.ImageReference, app.ImageDigest, app.ImageLatestDigest, nullableTime(app.ImageCheckedAt), boolInt(app.ImageUpdateAvailable), app.ImageLastError, app.JobID, app.Namespace, app.LastEvalID, app.LastDeploymentID, app.LastError, formatTime(app.UpdatedAt), app.ID)
 	return err
 }
 
@@ -2754,6 +2757,18 @@ func (s *Service) planApplicationDeploymentV3(ctx context.Context, req Deploymen
 	autoDrift := req.ObservedRuntimeDrift && !req.Manual && !req.Force
 	if autoDrift && app.ReconcileStopped {
 		return DeploymentPlanResult{}, nil
+	}
+	if autoDrift && len(req.ServerIDs) > 0 {
+		filtered := make([]string, 0, len(req.ServerIDs))
+		for _, sid := range req.ServerIDs {
+			if !maintenance.IsReconcileSuppressed(app.ID, sid) {
+				filtered = append(filtered, sid)
+			}
+		}
+		if len(filtered) == 0 {
+			return DeploymentPlanResult{}, nil
+		}
+		req.ServerIDs = filtered
 	}
 	if app.ReconcileStopped {
 		if err := s.resetApplicationReconcileStopped(ctx, app.ID); err != nil {

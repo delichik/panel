@@ -1,340 +1,333 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { LogOut, Play, RefreshCcw, RotateCcw } from '@/icons';
-import { maintenanceApi } from '@/api/maintenance';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ApiError } from '@/api/client';
-import { saveBlobDownload } from '@/api/download';
+import { maintenanceApi } from '@/api/maintenance';
+import { useI18n } from '@/i18n';
+import type { MaintenanceStatus } from '@/types/maintenance';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
-import DownloadButton from '@/components/ui/DownloadButton.vue';
 import Input from '@/components/ui/Input.vue';
-import { useErrorDialog } from '@/components/ui/errorDialog';
-import { useSuccessToast } from '@/components/ui/toast';
 import FormField from '@/components/patterns/FormField.vue';
-import InfoBar from '@/components/patterns/InfoBar.vue';
 import ProgressBar from '@/components/patterns/ProgressBar.vue';
-import SettingsCard from '@/components/patterns/SettingsCard.vue';
-import SettingsSection from '@/components/patterns/SettingsSection.vue';
-import { useI18n } from '@/i18n';
-import type { MaintenanceStatus } from '@/types/maintenance';
 import { formatDateTime } from '@/utils/datetime';
 
+function resolveErrorMessage(err: unknown, fallback: string) {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
 const { t } = useI18n();
-const notifyError = useErrorDialog();
-const notifySuccess = useSuccessToast();
+
+const authenticated = ref(Boolean(maintenanceApi.storedToken()));
+const username = ref('');
+const loginPassword = ref('');
+const loginError = ref('');
+const loggingIn = ref(false);
 
 const status = ref<MaintenanceStatus | null>(null);
-const authenticated = ref(Boolean(maintenanceApi.storedToken('export') || maintenanceApi.storedToken('restore')));
-const loading = ref(false);
-const pending = ref('');
-const clearConfirmOpen = ref(false);
-const loggingOut = ref(false);
-const error = ref('');
-const mode = ref<'export' | 'restore'>('export');
-const form = reactive({ username: '', password: '', archivePassword: '' });
-let timer: number | undefined;
-let statusRequestId = 0;
+const statusError = ref('');
+const actionError = ref('');
+const backupPassword = ref('');
+const busy = ref(false);
+const clearDialogOpen = ref(false);
+const waitingForNormalPanel = ref(false);
 
-const phaseTone = computed(() => {
-  if (status.value?.phase === 'completed') return 'success';
-  if (status.value?.phase === 'failed') return 'danger';
-  if (status.value?.phase === 'password_required') return 'warning';
-  return 'info';
+let pollTimer: number | null = null;
+let normalProbeTimer: number | null = null;
+
+const phaseLabel = computed(() => {
+  const phase = status.value?.phase;
+  if (!phase) return t('maintenancePage.phases.loading');
+  const key = `maintenancePage.phases.${phase}`;
+  const translated = t(key);
+  return translated === key ? phase : translated;
 });
 
-async function login() {
-  pending.value = 'login';
-  error.value = '';
-  statusRequestId += 1;
-  try {
-    await maintenanceApi.login(mode.value, form.username, form.password);
-    authenticated.value = true;
-    await load();
-    schedulePoll();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : t('maintenancePage.loginFailed');
-    notifyError(err instanceof Error ? err.message : t('maintenancePage.loginFailed'), err);
-  } finally {
-    pending.value = '';
+const statusTone = computed<'neutral' | 'info' | 'success' | 'warning' | 'danger'>(() => {
+  switch (status.value?.phase) {
+    case 'completed':
+      return 'success';
+    case 'failed':
+      return 'danger';
+    case 'password_required':
+      return 'warning';
+    case 'extracting':
+    case 'applying':
+      return 'info';
+    default:
+      return 'neutral';
+  }
+});
+
+function clearTimers() {
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  if (normalProbeTimer !== null) {
+    window.clearTimeout(normalProbeTimer);
+    normalProbeTimer = null;
   }
 }
 
-async function load() {
-  if (!authenticated.value) return;
-  const requestId = ++statusRequestId;
-  loading.value = true;
-  error.value = '';
-  try {
-    const next = mode.value === 'export' ? await maintenanceApi.exportStatus() : await maintenanceApi.restoreStatus();
-    if (requestId !== statusRequestId) return;
-    status.value = next;
-  } catch (err) {
-    if (requestId !== statusRequestId) return;
-    if (err instanceof ApiError && err.status === 401) {
-      await handleMaintenanceUnauthorized();
-      return;
+function scheduleNextPoll(nextStatus: MaintenanceStatus | null) {
+  if (pollTimer !== null) {
+    window.clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  if (!authenticated.value || !nextStatus) return;
+  if (nextStatus.phase === 'completed') {
+    if (nextStatus.restartSupported) {
+      startNormalPanelProbe();
     }
-    const message = err instanceof Error ? err.message : t('maintenancePage.loadFailed');
-    if (mode.value === 'export') {
-      mode.value = 'restore';
-      try {
-        const next = await maintenanceApi.restoreStatus();
-        if (requestId !== statusRequestId) return;
-        status.value = next;
-      } catch {
-        error.value = message;
-      }
-    } else {
-      error.value = message;
-    }
-  } finally {
-    if (requestId === statusRequestId) loading.value = false;
+    return;
   }
-}
-
-async function command(name: 'start' | 'password' | 'retry' | 'clear' | 'exit') {
-  if (!status.value) return;
-  statusRequestId += 1;
-  pending.value = name;
-  error.value = '';
-  try {
-    if (name === 'start') status.value = await maintenanceApi.startExport(status.value);
-    if (name === 'password') status.value = mode.value === 'export' ? await maintenanceApi.submitExportPassword(status.value, form.archivePassword) : await maintenanceApi.submitRestorePassword(status.value, form.archivePassword);
-    if (name === 'retry') status.value = await maintenanceApi.retryRestore(status.value);
-    if (name === 'clear') status.value = await maintenanceApi.clearRestorePending(status.value);
-    if (name === 'exit') status.value = await maintenanceApi.exitExport();
-    notifySuccess(t('maintenancePage.commandAccepted'));
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
-      await handleMaintenanceUnauthorized();
-      return;
-    }
-    error.value = err instanceof Error ? err.message : t('common.operationFailed');
-    notifyError(err instanceof Error ? err.message : t('common.operationFailed'), err);
-  } finally {
-    pending.value = '';
-    schedulePoll();
-  }
-}
-
-function openClearConfirm() {
-  clearConfirmOpen.value = true;
-}
-
-async function confirmClearPending() {
-  clearConfirmOpen.value = false;
-  await command('clear');
-}
-
-async function handleMaintenanceUnauthorized() {
-  stopPolling();
-  statusRequestId += 1;
-  try {
-    await maintenanceApi.logout(mode.value);
-  } catch {
-    // token cleanup already happened inside logout
-  }
-  authenticated.value = false;
-  status.value = null;
-  error.value = '';
-}
-
-async function logout() {
-  loggingOut.value = true;
-  stopPolling();
-  statusRequestId += 1;
-  try {
-    await maintenanceApi.logout(mode.value);
-    authenticated.value = false;
-    status.value = null;
-  } finally {
-    loggingOut.value = false;
-  }
-}
-
-async function downloadArchive() {
-  if (!status.value) return;
-  pending.value = 'download';
-  error.value = '';
-  try {
-    saveBlobDownload(await maintenanceApi.downloadExport(status.value));
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : t('common.operationFailed');
-    notifyError(err instanceof Error ? err.message : t('common.operationFailed'), err);
-  } finally {
-    pending.value = '';
-  }
-}
-
-function schedulePoll(delay = status.value?.pollAfterMs || 2000) {
-  if (timer !== undefined || !authenticated.value) return;
-  if (status.value?.phase === 'completed' || status.value?.phase === 'failed') return;
-  timer = window.setTimeout(async () => {
-    timer = undefined;
-    if (!authenticated.value || status.value?.phase === 'completed' || status.value?.phase === 'failed') return;
-    if (document.visibilityState !== 'visible') {
-      schedulePoll();
-      return;
-    }
-    await load();
-    if (authenticated.value && status.value?.phase !== 'completed' && status.value?.phase !== 'failed') {
-      schedulePoll(status.value?.pollAfterMs);
-    }
+  const delay = nextStatus.pollAfterMs && nextStatus.pollAfterMs > 0 ? nextStatus.pollAfterMs : 1500;
+  pollTimer = window.setTimeout(() => {
+    void loadStatus();
   }, delay);
 }
 
-function stopPolling() {
-  if (timer !== undefined) {
-    window.clearTimeout(timer);
-    timer = undefined;
+function startNormalPanelProbe() {
+  if (waitingForNormalPanel.value) return;
+  waitingForNormalPanel.value = true;
+  const probe = async () => {
+    try {
+      const res = await fetch('/api/v1/settings/public-branding', { cache: 'no-store' });
+      if (res.ok) {
+        window.location.href = '/login';
+        return;
+      }
+    } catch {
+      // Panel is still restarting.
+    }
+    normalProbeTimer = window.setTimeout(probe, 1500);
+  };
+  normalProbeTimer = window.setTimeout(probe, 2000);
+}
+
+async function loadStatus() {
+  if (!authenticated.value) return;
+  try {
+    const next = await maintenanceApi.restoreStatus();
+    status.value = next;
+    statusError.value = '';
+    scheduleNextPoll(next);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      authenticated.value = false;
+      status.value = null;
+      sessionStorage.removeItem('panel.maintenance.restore.token');
+      loginError.value = t('maintenancePage.sessionExpired');
+      clearTimers();
+      return;
+    }
+    statusError.value = resolveErrorMessage(err, t('maintenancePage.loadFailed'));
+    if (waitingForNormalPanel.value) return;
+    pollTimer = window.setTimeout(() => {
+      void loadStatus();
+    }, 2000);
   }
 }
 
-function handleVisibilityChange() {
-  if (document.visibilityState === 'visible') schedulePoll();
+async function submitLogin() {
+  if (!username.value.trim() || !loginPassword.value) return;
+  loggingIn.value = true;
+  loginError.value = '';
+  try {
+    await maintenanceApi.login(username.value.trim(), loginPassword.value);
+    loginPassword.value = '';
+    authenticated.value = true;
+    await loadStatus();
+  } catch (err) {
+    loginError.value = resolveErrorMessage(err, t('maintenancePage.loginFailed'));
+  } finally {
+    loggingIn.value = false;
+  }
 }
 
-onMounted(async () => {
-  if (authenticated.value) await load();
-  schedulePoll();
-  document.addEventListener('visibilitychange', handleVisibilityChange);
+async function submitPassword() {
+  if (!status.value || !backupPassword.value) return;
+  busy.value = true;
+  actionError.value = '';
+  try {
+    const next = await maintenanceApi.submitRestorePassword(status.value, backupPassword.value);
+    backupPassword.value = '';
+    status.value = next;
+    scheduleNextPoll(next);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      await loadStatus();
+    } else {
+      actionError.value = resolveErrorMessage(err, t('maintenancePage.actionFailed'));
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function retryRestore() {
+  if (!status.value) return;
+  busy.value = true;
+  actionError.value = '';
+  try {
+    const next = await maintenanceApi.retryRestore(status.value);
+    status.value = next;
+    scheduleNextPoll(next);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      await loadStatus();
+    } else {
+      actionError.value = resolveErrorMessage(err, t('maintenancePage.actionFailed'));
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function confirmClearPending() {
+  if (!status.value) return;
+  busy.value = true;
+  actionError.value = '';
+  try {
+    const next = await maintenanceApi.clearRestorePending(status.value);
+    status.value = next;
+    clearDialogOpen.value = false;
+    if (next.restartSupported) {
+      startNormalPanelProbe();
+    }
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      await loadStatus();
+    } else {
+      actionError.value = resolveErrorMessage(err, t('maintenancePage.actionFailed'));
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function logout() {
+  clearTimers();
+  await maintenanceApi.logout();
+  authenticated.value = false;
+  status.value = null;
+  backupPassword.value = '';
+}
+
+onMounted(() => {
+  if (authenticated.value) {
+    void loadStatus();
+  }
 });
+
 onBeforeUnmount(() => {
-  stopPolling();
-  document.removeEventListener('visibilitychange', handleVisibilityChange);
+  clearTimers();
 });
 </script>
 
 <template>
-  <!--
-    独立无壳页几何：不加载 AppShell，内容列与数据页一致 1200px（max-w-content）并水平
-    居中；短分组（状态 / 动作 / 清单）在 wide(≥1239px) 起两列排布，表单/登录仍收窄到
-    1000px（max-w-content-narrow）。登录页的聚焦卡居中属于检查表登记的例外，不在本页套用。
-  -->
-  <main class="grid min-h-dvh p-6 text-foreground max-sm:p-4">
-    <div class="mx-auto grid w-full max-w-content content-start gap-4">
-      <header class="flex flex-wrap items-start justify-between gap-4">
-        <div class="grid min-w-0 gap-2">
-          <div><Badge tone="warning">{{ t('layout.alpha') }}</Badge></div>
-          <h1 class="m-0 text-title font-semibold tracking-tight">{{ t('maintenancePage.title') }}</h1>
-          <p class="m-0 max-w-2xl text-sm text-muted-foreground">{{ t('maintenancePage.description') }}</p>
+  <main class="grid min-h-screen place-items-center bg-canvas px-4 py-8">
+    <section class="w-full max-w-xl rounded-overlay border border-card-stroke bg-surface p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 class="text-title font-semibold text-foreground">{{ t('maintenancePage.restoreTitle') }}</h1>
+          <p class="mt-1 text-caption text-muted-foreground">{{ t('maintenancePage.restoreSubtitle') }}</p>
         </div>
-        <div v-if="authenticated" class="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
-          <Button class="max-sm:w-full" :loading="loading" @click="load"><RefreshCcw />{{ t('common.refresh') }}</Button>
-          <Button class="max-sm:w-full" :loading="loggingOut" @click="logout"><LogOut />{{ t('layout.logout') }}</Button>
-        </div>
-      </header>
-
-      <InfoBar v-if="error" tone="danger"><span class="break-all">{{ error }}</span></InfoBar>
-
-      <div v-if="!authenticated" class="mx-auto w-full max-w-content-narrow">
-        <SettingsSection :title="t('maintenancePage.signIn')">
-          <SettingsCard stacked>
-            <FormField :label="t('auth.username')">
-              <template #default="{ id, describedBy, invalid }">
-                <Input :id="id" v-model="form.username" autocomplete="username" :aria-describedby="describedBy" :invalid="invalid" />
-              </template>
-            </FormField>
-          </SettingsCard>
-          <SettingsCard stacked>
-            <FormField :label="t('auth.password')">
-              <template #default="{ id, describedBy, invalid }">
-                <Input :id="id" v-model="form.password" type="password" autocomplete="current-password" :aria-describedby="describedBy" :invalid="invalid" />
-              </template>
-            </FormField>
-          </SettingsCard>
-          <div class="flex justify-end p-4">
-            <Button class="max-sm:w-full" variant="primary" :loading="pending === 'login'" @click="login">{{ t('auth.signIn') }}</Button>
-          </div>
-        </SettingsSection>
+        <Badge v-if="authenticated && status" :tone="statusTone">{{ phaseLabel }}</Badge>
       </div>
 
-      <template v-else>
-        <div class="grid gap-4 wide:grid-cols-2">
-          <div class="grid content-start gap-4">
-            <SettingsSection
-              :title="mode === 'export' ? t('maintenancePage.exportMode') : t('maintenancePage.restoreMode')"
-              :description="t('maintenancePage.modeHint')"
-            >
-              <SettingsCard stacked>
-                <div class="grid gap-2">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Badge :tone="phaseTone">{{ status?.phase || t('state.unknown') }}</Badge>
-                    <span class="text-caption text-muted-foreground">{{ status?.mode || t('state.unknown') }}</span>
-                  </div>
-                  <ProgressBar
-                    :value="status?.progress || 0"
-                    :label="mode === 'export' ? t('maintenancePage.exportMode') : t('maintenancePage.restoreMode')"
-                  />
-                </div>
-              </SettingsCard>
-              <SettingsCard :title="t('maintenancePage.revision')">
-                <template #control><span class="text-body text-foreground">{{ status?.revision ?? '-' }}</span></template>
-              </SettingsCard>
-              <SettingsCard :title="t('maintenancePage.startedAt')">
-                <template #control><span class="text-body text-foreground">{{ formatDateTime(status?.startedAt) || t('common.never') }}</span></template>
-              </SettingsCard>
-              <SettingsCard :title="t('maintenancePage.restart')">
-                <template #control><span class="text-body text-foreground">{{ status?.restartSupported ? t('state.healthy') : t('common.notAvailable') }}</span></template>
-              </SettingsCard>
-            </SettingsSection>
-
-            <InfoBar v-if="status?.error || status?.errorDetail" tone="danger"><span class="break-all">{{ status.errorDetail?.message || status.error }}</span></InfoBar>
-          </div>
-
-          <div class="grid content-start gap-4">
-            <SettingsSection :title="t('maintenancePage.actions')">
-              <div class="grid gap-2 p-4">
-                <Button v-if="status?.capabilities.canStart" variant="primary" :loading="pending === 'start'" @click="command('start')"><Play />{{ t('maintenancePage.startExport') }}</Button>
-                <template v-if="status?.capabilities.canSubmitPassword">
-                  <FormField :label="t('maintenancePage.archivePassword')">
-                    <template #default="{ id, describedBy, invalid }">
-                      <Input :id="id" v-model="form.archivePassword" type="password" :aria-describedby="describedBy" :invalid="invalid" />
-                    </template>
-                  </FormField>
-                  <Button variant="primary" :disabled="!form.archivePassword" :loading="pending === 'password'" @click="command('password')">{{ t('maintenancePage.submitPassword') }}</Button>
-                </template>
-                <Button v-if="status?.capabilities.canRetry" :loading="pending === 'retry'" @click="command('retry')"><RotateCcw />{{ t('common.retry') }}</Button>
-                <Button v-if="status?.capabilities.canClearPending && status.phase !== 'applying'" variant="danger" :loading="pending === 'clear'" @click="openClearConfirm">{{ t('maintenancePage.clearPending') }}</Button>
-                <DownloadButton
-                  v-if="status?.capabilities.canDownload"
-                  :loading="pending === 'download'"
-                  :label="t('maintenancePage.download')"
-                  @click="downloadArchive"
-                />
-                <Button v-if="status?.capabilities.canExit" :loading="pending === 'exit'" @click="command('exit')">{{ t('maintenancePage.exit') }}</Button>
-              </div>
-            </SettingsSection>
-
-            <SettingsSection :title="t('maintenancePage.manifest')">
-              <SettingsCard :title="t('maintenancePage.panelVersion')">
-                <template #control><span class="text-body text-foreground">{{ status?.manifest?.panelVersion || '-' }}</span></template>
-              </SettingsCard>
-              <SettingsCard :title="t('maintenancePage.encrypted')">
-                <template #control><span class="text-body text-foreground">{{ status?.manifest?.encrypted ? t('state.healthy') : t('common.notAvailable') }}</span></template>
-              </SettingsCard>
-              <SettingsCard :title="t('maintenancePage.includes')" stacked>
-                <template #control><span class="break-all text-body text-foreground">{{ status?.manifest?.includes?.join(', ') || '-' }}</span></template>
-              </SettingsCard>
-            </SettingsSection>
-          </div>
+      <form v-if="!authenticated" class="mt-6 grid gap-4" @submit.prevent="submitLogin">
+        <FormField :label="t('maintenancePage.username')">
+          <template #default="{ id }">
+            <Input :id="id" v-model="username" autocomplete="username" />
+          </template>
+        </FormField>
+        <FormField :label="t('maintenancePage.password')">
+          <template #default="{ id }">
+            <Input :id="id" v-model="loginPassword" type="password" autocomplete="current-password" />
+          </template>
+        </FormField>
+        <p v-if="loginError" class="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-caption text-danger">
+          {{ loginError }}
+        </p>
+        <div class="flex justify-end">
+          <Button type="submit" variant="primary" :loading="loggingIn">{{ t('maintenancePage.signIn') }}</Button>
         </div>
-      </template>
+      </form>
 
-      <ConfirmDialog
-        :open="clearConfirmOpen"
-        :title="t('maintenancePage.clearPending')"
-        :impact="t('maintenancePage.clearPendingImpact')"
-        tone="danger"
-        :loading="pending === 'clear'"
-        :confirm-label="t('common.delete')"
-        :cancel-label="t('common.cancel')"
-        :checkbox-label="t('common.confirm')"
-        @update:open="(value) => { if (!value) clearConfirmOpen = false }"
-        @confirm="confirmClearPending"
-        @cancel="clearConfirmOpen = false"
-      />
-    </div>
+      <div v-else class="mt-6 grid gap-4">
+        <ProgressBar :value="status?.progress ?? 0" :label="phaseLabel" />
+
+        <dl class="grid gap-2 rounded-control border border-divider bg-surface-subtle p-4 text-caption">
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-foreground">{{ t('maintenancePage.phase') }}</dt>
+            <dd class="font-medium text-foreground">{{ phaseLabel }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-foreground">{{ t('maintenancePage.backupCreated') }}</dt>
+            <dd class="text-foreground">{{ status?.manifest?.createdAt ? formatDateTime(status.manifest.createdAt) : '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-foreground">{{ t('maintenancePage.panelVersion') }}</dt>
+            <dd class="text-foreground">{{ status?.manifest?.panelVersion || '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-foreground">{{ t('maintenancePage.encrypted') }}</dt>
+            <dd class="text-foreground">{{ status?.manifest?.encrypted ? t('common.yes') : t('common.no') }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-foreground">{{ t('maintenancePage.restartSupported') }}</dt>
+            <dd class="text-foreground">{{ status?.restartSupported ? t('common.yes') : t('common.no') }}</dd>
+          </div>
+        </dl>
+
+        <form v-if="status?.capabilities.canSubmitPassword" class="grid gap-3 rounded-control border border-divider p-4" @submit.prevent="submitPassword">
+          <FormField :label="t('maintenancePage.backupPassword')">
+            <template #default="{ id }">
+              <Input :id="id" v-model="backupPassword" type="password" autocomplete="off" />
+            </template>
+          </FormField>
+          <div class="flex justify-end">
+            <Button type="submit" variant="primary" :loading="busy" :disabled="!backupPassword">
+              {{ t('maintenancePage.continueRestore') }}
+            </Button>
+          </div>
+        </form>
+
+        <p v-if="status?.error || statusError || actionError" class="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-caption text-danger">
+          {{ actionError || status?.error || statusError }}
+        </p>
+
+        <p v-if="status?.phase === 'completed'" class="rounded-control border border-success-border bg-success-soft px-3 py-2 text-caption text-success">
+          {{ status.restartSupported ? t('maintenancePage.restoreCompletedRestarting') : t('maintenancePage.restoreCompletedManualRestart') }}
+        </p>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div class="flex flex-wrap gap-2">
+            <Button v-if="status?.capabilities.canRetry" variant="primary" :loading="busy" @click="retryRestore">
+              {{ t('maintenancePage.retry') }}
+            </Button>
+            <Button v-if="status?.capabilities.canClearPending" variant="danger" :disabled="busy" @click="clearDialogOpen = true">
+              {{ t('maintenancePage.clearPending') }}
+            </Button>
+          </div>
+          <Button variant="ghost" @click="logout">{{ t('maintenancePage.signOut') }}</Button>
+        </div>
+      </div>
+    </section>
+
+    <ConfirmDialog
+      :open="clearDialogOpen"
+      :title="t('maintenancePage.clearPendingTitle')"
+      :description="t('maintenancePage.clearPendingDescription')"
+      :confirm-label="t('maintenancePage.clearPending')"
+      :cancel-label="t('common.cancel')"
+      :checkbox-label="t('maintenancePage.clearPendingTitle')"
+      tone="danger"
+      :loading="busy"
+      @update:open="clearDialogOpen = $event"
+      @confirm="confirmClearPending"
+    />
   </main>
 </template>

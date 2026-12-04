@@ -254,7 +254,7 @@ func stopPanel(cmd *exec.Cmd, done <-chan error) error {
 
 func normalizeMode(mode string) string {
 	switch mode {
-	case backups.MaintenanceModeExport, backups.MaintenanceModeRestore, backups.MaintenanceModeNormal:
+	case backups.MaintenanceModeRestore, backups.MaintenanceModeNormal:
 		return mode
 	default:
 		return backups.MaintenanceModeNormal

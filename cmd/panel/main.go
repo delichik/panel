@@ -67,9 +67,6 @@ func main() {
 	if backups.RestoreRecoveryRequired(cfg.DataRoot) || supervision.MaintenanceMode == backups.MaintenanceModeRestore && backups.PendingRestoreExists(cfg.DataRoot) {
 		logger.Warn("pending restore detected; starting restore mode")
 		application, err = backups.NewRestoreApp(cfg)
-	} else if supervision.MaintenanceMode == backups.MaintenanceModeExport && backups.PendingExportExists(cfg.DataRoot) {
-		logger.Warn("pending backup export detected; starting backup export mode")
-		application, err = backups.NewExportApp(cfg)
 	} else {
 		if supervision.MaintenanceMode != "" && supervision.MaintenanceMode != backups.MaintenanceModeNormal {
 			logger.Warn("maintenance mode requested but no matching pending work exists; starting normal mode", zap.String("mode", supervision.MaintenanceMode))

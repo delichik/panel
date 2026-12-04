@@ -1,5 +1,4 @@
 import type {
-  BackupExportResponse,
   EventCatalogItem,
   EventLevel,
   EventNotifyMinLevel,
@@ -308,7 +307,7 @@ export function saveServerVariables(definitions: ServerVariableDefinition[]) {
   return mockServerVariables;
 }
 
-export function startExport(): BackupExportResponse {
+export function startExport() {
   return { exportId: `export-${Date.now()}`, restartSupported: true };
 }
 

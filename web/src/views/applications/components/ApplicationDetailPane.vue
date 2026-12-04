@@ -143,6 +143,7 @@ function selectTab(value: string) {
                   { label: t('applicationsPage.nodeBucketDeployingLabel'), value: nodeCounts.deploying },
                   { label: t('applicationsPage.imageUpdate'), value: application.imageUpdateAvailable ? t('applicationsPage.imageUpdate') : t('applicationsPage.imageCurrent') },
                   { label: t('applicationsPage.allowAutoUpdate'), value: application.autoUpdateEnabled !== false ? t('applicationsPage.autoUpdateAllowed') : t('applicationsPage.autoUpdateBlocked') },
+                  { label: t('applicationsPage.allowBackup'), value: application.backupEnabled === true ? t('applicationsPage.backupAllowed') : t('applicationsPage.backupBlocked') },
                 ]"
               />
             </DetailSection>

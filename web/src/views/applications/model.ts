@@ -79,6 +79,7 @@ export interface ApplicationDraftUi {
   enabled: boolean;
   /** Object-level auto-update opt-out (default true). */
   autoUpdateEnabled: boolean;
+  backupEnabled: boolean;
   image: string;
   commandRows: CommandRow[];
   cpu: string;
@@ -219,6 +220,7 @@ export function draftFromApplication(app?: ApplicationDto | null): ApplicationDr
     name: app?.name || stringValue(parsed.name) || '',
     enabled: app?.deploymentMode === 'selected' && !(app?.deploymentServers?.length) ? false : (app?.enabled ?? true),
     autoUpdateEnabled: app?.autoUpdateEnabled !== false,
+    backupEnabled: app?.backupEnabled === true,
     image: stringValue(parsed.image),
     commandRows: command.map((value) => ({ id: makeId('cmd'), value })),
     cpu: stringValue(objectValue(parsed.resources)?.cpu),
@@ -280,6 +282,7 @@ export function saveInputFromDraft(draft: ApplicationDraftUi): ApplicationSaveIn
     name: draft.name.trim(),
     enabled,
     autoUpdateEnabled: draft.autoUpdateEnabled !== false,
+    backupEnabled: draft.backupEnabled === true,
     specYaml,
     deploymentMode: draft.deploymentMode,
     deploymentServers,

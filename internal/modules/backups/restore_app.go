@@ -5,10 +5,10 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -315,12 +315,12 @@ func (a *RestoreApp) apply(ctx context.Context, password string) {
 		a.fail("restore_pending_unavailable", "Unable to read pending restore marker", true)
 		return
 	}
-	raw, err := os.ReadFile(filepath.Join(pendingLocation(a.cfg.DataRoot), marker.ArchiveFilename))
-	if err != nil {
+	archivePath := filepath.Join(pendingLocation(a.cfg.DataRoot), marker.ArchiveFilename)
+	if _, err := os.Stat(archivePath); err != nil {
 		a.fail("restore_archive_unavailable", "Unable to read pending backup archive", true)
 		return
 	}
-	manifest, plain, err := readManifest(raw, password)
+	manifest, _, err := readManifestFromFile(archivePath, password)
 	if err != nil {
 		if errors.Is(err, errPasswordRequired) {
 			a.set(PhasePassword, 10, "", "", false)
@@ -339,7 +339,7 @@ func (a *RestoreApp) apply(ctx context.Context, password string) {
 		return
 	}
 	defer os.RemoveAll(staging)
-	if err := extractArchive(plain, staging, manifest); err != nil {
+	if err := extractArchiveFromFile(archivePath, password, staging, manifest); err != nil {
 		a.fail("restore_extract_failed", "Unable to extract backup archive", false)
 		return
 	}
@@ -479,8 +479,15 @@ func copyFile(src, dst string, mode os.FileMode) error {
 }
 
 func (a *RestoreApp) page(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = restorePageTemplate.Execute(w, nil)
+	indexPath := filepath.Join("web", "dist", "index.html")
+	if info, err := os.Stat(indexPath); err == nil && !info.IsDir() {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, indexPath)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("Panel restore mode is running. Build the frontend into web/dist to serve the UI.\n"))
 }
 
 func (a *RestoreApp) fallback(w http.ResponseWriter, r *http.Request) {
@@ -491,44 +498,19 @@ func (a *RestoreApp) fallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/maintenance/restore", http.StatusTemporaryRedirect)
 		return
 	}
+	dist := filepath.Join("web", "dist")
+	rel := strings.TrimPrefix(filepath.Clean(r.URL.Path), string(filepath.Separator))
+	if rel != "" && rel != "." && rel != "index.html" && !strings.HasPrefix(rel, "..") {
+		path := filepath.Join(dist, rel)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			if strings.HasPrefix(filepath.ToSlash(rel), "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+			}
+			http.ServeFile(w, r, path)
+			return
+		}
+	}
 	http.NotFound(w, r)
 }
-
-var restorePageTemplate = template.Must(template.New("restore").Parse(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel restore</title>
-<style>
-body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f6f7fb;color:#172033}
-.shell{min-height:100vh;display:grid;place-items:center;padding:24px}
-.panel{width:min(720px,100%);background:#fff;border:1px solid #dfe3ea;border-radius:8px;padding:24px;box-shadow:0 8px 28px rgba(20,30,50,.08)}
-h1{margin:0 0 8px;font-size:24px}.muted{color:#667085}.row{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #edf0f5;padding:12px 0}
-progress{width:100%;height:18px}.error{color:#b42318;background:#fff1f3;border:1px solid #fecdd6;padding:12px;border-radius:8px;margin-top:12px}
-input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #ccd3df;border-radius:8px;margin-top:10px}button{margin-top:10px;padding:10px 14px;border:0;border-radius:8px;background:#2563eb;color:white;font-weight:700;cursor:pointer}.secondary{background:#667085}.actions{display:flex;gap:8px;flex-wrap:wrap}
-</style>
-</head>
-<body><main class="shell"><section class="panel">
-<h1>Panel restore mode</h1><p class="muted">Normal startup is blocked while the pending restore is handled.</p>
-<div id="loginBox"><input id="username" autocomplete="username" placeholder="Administrator username"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Administrator password"><button onclick="submitLogin()">Sign in</button><div id="loginError" class="error" style="display:none"></div></div>
-<div id="statusBox" style="display:none"><progress id="progress" value="0" max="100"></progress>
-<div class="row"><span>Phase</span><strong id="phase">loading</strong></div>
-<div class="row"><span>Backup created</span><span id="created">-</span></div>
-<div class="row"><span>Panel version</span><span id="version">-</span></div>
-<div class="row"><span>Encrypted</span><span id="encrypted">-</span></div>
-<div id="passwordBox" style="display:none"><input id="password" type="password" placeholder="Backup password"><button onclick="submitPassword()">Continue restore</button></div>
-<div id="error" class="error" style="display:none"></div>
-<p class="muted" id="done" style="display:none"></p>
-<div class="actions"><button class="secondary" onclick="logout()">Sign out</button></div></div>
-</section></main>
-<script>
-let token=sessionStorage.getItem('panelRestoreToken')||'';
-function authHeaders(json=false){const h={Authorization:'Bearer '+token};if(json)h['Content-Type']='application/json';return h}
-function showLogin(message=''){document.getElementById('loginBox').style.display='block';document.getElementById('statusBox').style.display='none';const err=document.getElementById('loginError');err.style.display=message?'block':'none';err.textContent=message}
-async function submitLogin(){const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('username').value,password:document.getElementById('loginPassword').value})});const e=await r.json();if(!r.ok){showLogin(e.error?.message||'Authentication failed');return}token=e.data.token;sessionStorage.setItem('panelRestoreToken',token);document.getElementById('loginBox').style.display='none';document.getElementById('statusBox').style.display='block';load()}
-async function load(){if(!token){showLogin();return}const r=await fetch('/api/v1/restore/status',{headers:authHeaders()});if(r.status===401){token='';sessionStorage.removeItem('panelRestoreToken');showLogin('Your maintenance session expired. Sign in again.');return}const e=await r.json();const s=e.data;document.getElementById('loginBox').style.display='none';document.getElementById('statusBox').style.display='block';document.getElementById('progress').value=s.progress||0;document.getElementById('phase').textContent=s.phase||'-';document.getElementById('created').textContent=s.manifest?.createdAt?new Date(s.manifest.createdAt).toLocaleString():'-';document.getElementById('version').textContent=s.manifest?.panelVersion||'-';document.getElementById('encrypted').textContent=s.manifest?.encrypted?'yes':'no';document.getElementById('passwordBox').style.display=s.capabilities?.canSubmitPassword?'block':'none';const done=document.getElementById('done');done.style.display=s.phase==='completed'?'block':'none';done.textContent=s.restartSupported?'Restore completed. Panel is restarting.':'Restore completed. Restart Panel to continue.';const err=document.getElementById('error');err.style.display=s.error?'block':'none';err.textContent=s.error||'';if(s.phase!=='completed')setTimeout(load,s.pollAfterMs||1500)}
-async function submitPassword(){await fetch('/api/v1/restore/password',{method:'POST',headers:authHeaders(true),body:JSON.stringify({password:document.getElementById('password').value})});load()}
-async function logout(){if(token)await fetch('/api/v1/auth/logout',{method:'POST',headers:authHeaders()});token='';sessionStorage.removeItem('panelRestoreToken');showLogin()}
-load()
-</script></body></html>`))

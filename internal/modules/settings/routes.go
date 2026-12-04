@@ -23,6 +23,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, auth httpx.Middleware) {
 	mux.Handle("PUT /api/v1/settings/runtime/events", auth(http.HandlerFunc(h.UpdateEvents)))
 	mux.Handle("PUT /api/v1/settings/runtime/branding", auth(http.HandlerFunc(h.UpdateBranding)))
 	mux.Handle("PUT /api/v1/settings/runtime/auto-update", auth(http.HandlerFunc(h.UpdateAutoUpdate)))
+	mux.Handle("PUT /api/v1/settings/runtime/backups", auth(http.HandlerFunc(h.UpdateBackup)))
 	// 手动「立即运行一次」：跳过计划时间窗口与当日去重，但仍走全局互斥的
 	// auto_update_run 任务（已有活跃任务时幂等返回其 taskId）。
 	mux.Handle("POST /api/v1/settings/runtime/auto-update/run", auth(http.HandlerFunc(h.RunAutoUpdateNow)))

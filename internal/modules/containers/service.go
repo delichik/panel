@@ -21,6 +21,7 @@ import (
 	"panel/internal/platform/database/orm"
 	panelerr "panel/internal/platform/errors"
 	"panel/internal/platform/logging"
+	"panel/internal/platform/maintenance"
 	"panel/internal/platform/reconciletrace"
 
 	"go.uber.org/zap"
@@ -1014,6 +1015,9 @@ func (s *Service) CollectApplicationReconcileTasks(ctx context.Context, _ string
 			// Disabled apps must still reconverge when instances remain
 			// desired=running (stop planning failed after enabled=false).
 			if !ok || app.DeletionRequested || !applicationWantsServer(app, srv.ID) {
+				continue
+			}
+			if maintenance.IsReconcileSuppressed(app.ID, srv.ID) {
 				continue
 			}
 			container, found := observed[item.ID]

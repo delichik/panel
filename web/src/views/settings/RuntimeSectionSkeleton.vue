@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DatabaseBackup, KeyRound, Trash2, UploadCloud } from '@/icons';
+import { KeyRound, Trash2, UploadCloud } from '@/icons';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
 import Button from '@/components/ui/Button.vue';
@@ -175,16 +175,24 @@ const { t } = useI18n();
     </SettingsSection>
 
     <div v-else class="grid gap-4">
-      <SettingsSection :title="t('settingsPage.backupExport')">
-        <SettingsCard :title="t('settingsPage.encryptExport')">
-          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.backupPassword')">
+      <SettingsSection :title="t('settingsPage.backupPolicyTitle')">
+        <SettingsCard :title="t('settingsPage.backupEncryptionPassword')">
           <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
         </SettingsCard>
-        <template #footer>
-          <Button class="max-sm:w-full" variant="primary" disabled><DatabaseBackup />{{ t('settingsPage.startExport') }}</Button>
-        </template>
+        <SettingsCard :title="t('settingsPage.backupSystemScheduled')">
+          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
+        </SettingsCard>
+        <SettingsCard :title="t('settingsPage.backupAppsEnabled')">
+          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection :title="t('settingsPage.backupWebDAVTitle')">
+        <SettingsCard :title="t('settingsPage.backupWebDAVEnabled')">
+          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
+        </SettingsCard>
+        <SettingsCard :title="t('settingsPage.backupWebDAVEndpoint')">
+          <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
+        </SettingsCard>
       </SettingsSection>
       <SettingsSection :title="t('settingsPage.restore')">
         <SettingsCard :title="t('settingsPage.backupPassword')">

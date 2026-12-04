@@ -28,6 +28,7 @@ func toDomainApplication(m models.Application) Application {
 		// 旧库由 AutoMigrate 以 DEFAULT 1 回填 auto_update_enabled；模型层读出
 		// 的是解析后的 bool，缺省语义由列默认值保证。
 		AutoUpdateEnabled: m.AutoUpdateEnabled,
+		BackupEnabled:     m.BackupEnabled,
 		SpecYAML:          m.SpecYAML,
 		DeploymentMode:    m.DeploymentMode,
 		DeploymentServers: m.DeploymentServerIDsJSON,
@@ -72,6 +73,7 @@ func fromDomainApplication(app Application) *models.Application {
 		DeletionRequested:       app.DeletionRequested,
 		ReconcileStopped:        app.ReconcileStopped,
 		AutoUpdateEnabled:       app.AutoUpdateEnabled,
+		BackupEnabled:           app.BackupEnabled,
 		SpecYAML:                app.SpecYAML,
 		DeploymentMode:          app.DeploymentMode,
 		DeploymentServerIDsJSON: app.DeploymentServers,

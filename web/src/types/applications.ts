@@ -82,6 +82,8 @@ export interface ApplicationDto {
   enabled: boolean;
   /** Object-level auto-update opt-out (default true). Manual update is never blocked. */
   autoUpdateEnabled?: boolean;
+  /** Object-level persistent data backup toggle (default false). */
+  backupEnabled?: boolean;
   deletionRequested?: boolean;
   reconcileStopped?: boolean;
   specYaml: string;
@@ -116,6 +118,8 @@ export interface ApplicationSummaryDto {
   id: string;
   name: string;
   enabled: boolean;
+  autoUpdateEnabled?: boolean;
+  backupEnabled?: boolean;
   reconcileStopped?: boolean;
   imageReference?: string;
   instanceCount?: number;
@@ -135,6 +139,8 @@ export interface ApplicationSaveInput {
   enabled: boolean;
   /** Object-level auto-update opt-out (default true in the backend too). */
   autoUpdateEnabled?: boolean;
+  /** Object-level persistent data backup toggle (default false). */
+  backupEnabled?: boolean;
   specYaml: string;
   deploymentMode: DeploymentMode;
   deploymentServers: string[];

@@ -18,7 +18,6 @@ const (
 	InitRestartPath = "/restart"
 
 	MaintenanceModeNormal  = "normal"
-	MaintenanceModeExport  = "backup_export"
 	MaintenanceModeRestore = "restore"
 )
 
