@@ -5803,6 +5803,9 @@ Object.assign(messages.en, {
   'settingsPage.events.items.key_asset_export': 'Export key asset',
   'settingsPage.events.items.key_asset_import': 'Import key asset',
   'settingsPage.events.items.auto_update_run': 'Automatic update run',
+  'settingsPage.events.items.backup_system_run': 'System backup',
+  'settingsPage.events.items.backup_apps_run': 'Application data backup',
+  'settingsPage.events.items.backup_scheduled_run': 'Scheduled backup',
 });
 
 Object.assign(messages['zh-CN'], {
@@ -5880,5 +5883,8 @@ Object.assign(messages['zh-CN'], {
   'settingsPage.events.items.key_asset_export': '导出密钥资产',
   'settingsPage.events.items.key_asset_import': '导入密钥资产',
   'settingsPage.events.items.auto_update_run': '自动更新运行',
+  'settingsPage.events.items.backup_system_run': '系统备份',
+  'settingsPage.events.items.backup_apps_run': '应用数据备份',
+  'settingsPage.events.items.backup_scheduled_run': '定时备份',
 });
 

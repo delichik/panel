@@ -86,6 +86,9 @@ export const mockEventCatalog: EventCatalogItem[] = [
   { key: 'key_asset_export', group: 'certificates', defaultLevel: 'info' },
   { key: 'key_asset_import', group: 'certificates', defaultLevel: 'info' },
   { key: 'auto_update_run', group: 'system', defaultLevel: 'info' },
+  { key: 'backup_system_run', group: 'system', defaultLevel: 'info' },
+  { key: 'backup_apps_run', group: 'system', defaultLevel: 'info' },
+  { key: 'backup_scheduled_run', group: 'system', defaultLevel: 'info' },
 ];
 
 export let mockRuntimeSettings: RuntimeSettings = {

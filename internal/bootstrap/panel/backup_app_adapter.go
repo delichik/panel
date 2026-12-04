@@ -30,10 +30,16 @@ func (a *backupAppAdapter) ListBackupTargets(ctx context.Context) ([]backups.App
 	}
 	targets := make([]backups.AppBackupTarget, 0, len(list))
 	for _, app := range list {
-		if !app.HasPersistentData {
+		if !app.BackupEnabled {
 			continue
 		}
-		target, err := a.buildTarget(ctx, app)
+		// List() does not load application_persistent_locations (PersistentServers /
+		// HasPersistentData), so hydrate each opted-in application via Get().
+		full, err := a.apps.Get(ctx, app.ID)
+		if err != nil {
+			continue
+		}
+		target, err := a.buildTarget(ctx, full)
 		if err != nil {
 			continue
 		}
@@ -55,14 +61,36 @@ func (a *backupAppAdapter) buildTarget(ctx context.Context, app applications.App
 		ApplicationID:   app.ID,
 		ApplicationName: app.Name,
 		BackupEnabled:   app.BackupEnabled,
-		HasPersistent:   app.HasPersistentData,
+		HasPersistent:   app.HasPersistentData || len(app.PersistentServers) > 0,
 	}
+
+	rt, rtErr := a.apps.Runtime(ctx, app.ID)
+
+	// WritePersistentData requires serverID to be one of app.PersistentServers.
+	// Prefer a persistent server that currently has a running instance, then
+	// PersistentServers[0], and only fall back to DeploymentServers[0].
 	serverID := ""
-	if len(app.DeploymentServers) > 0 {
-		serverID = strings.TrimSpace(app.DeploymentServers[0])
+	if len(app.PersistentServers) > 0 {
+		if rtErr == nil {
+			persistentSet := make(map[string]struct{}, len(app.PersistentServers))
+			for _, sid := range app.PersistentServers {
+				if trimmed := strings.TrimSpace(sid); trimmed != "" {
+					persistentSet[trimmed] = struct{}{}
+				}
+			}
+			for _, inst := range rt.Instances {
+				if _, ok := persistentSet[inst.ServerID]; ok && strings.EqualFold(inst.Status, "running") {
+					serverID = inst.ServerID
+					break
+				}
+			}
+		}
+		if serverID == "" {
+			serverID = strings.TrimSpace(app.PersistentServers[0])
+		}
 	}
-	if serverID == "" && len(app.PersistentServers) > 0 {
-		serverID = strings.TrimSpace(app.PersistentServers[0])
+	if serverID == "" && len(app.DeploymentServers) > 0 {
+		serverID = strings.TrimSpace(app.DeploymentServers[0])
 	}
 	target.ServerID = serverID
 	if serverID != "" {
@@ -72,7 +100,7 @@ func (a *backupAppAdapter) buildTarget(ctx context.Context, app applications.App
 	}
 	// Inspect current runtime instances to locate the running container on the
 	// target server so we can stop/start it in-place without redeployment.
-	if rt, err := a.apps.Runtime(ctx, app.ID); err == nil {
+	if rtErr == nil {
 		for _, inst := range rt.Instances {
 			if serverID != "" && inst.ServerID != serverID {
 				continue

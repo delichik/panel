@@ -12,8 +12,11 @@ import (
 	"testing"
 
 	"panel/internal/modules/settings"
+	"panel/internal/modules/tasks"
 	"panel/internal/platform/config"
 	"panel/internal/platform/database"
+	platformevents "panel/internal/platform/events"
+	"panel/internal/platform/logging"
 	"panel/internal/platform/maintenance"
 )
 
@@ -340,5 +343,115 @@ func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 	_ = af.Close()
 	if err != nil || string(appData) != "new-app" {
 		t.Fatalf("read app latest = %q err=%v", string(appData), err)
+	}
+}
+
+func TestAppsBackupTaskEventErrorVisibility(t *testing.T) {
+	ctx := context.Background()
+	cfg, store := openTestBackupStore(t)
+
+	evStore := platformevents.NewStore(store.AppDB())
+	logging.SetContextStore(evStore)
+	defer logging.SetContextStore(nil)
+
+	taskSvc := tasks.NewService(store.AppDB())
+	settingsStub := &fakeBackupSettings{
+		rt: settings.RuntimeSettings{
+			Backup: settings.RuntimeBackupSettings{AppsEnabled: true, RetentionCount: 3},
+		},
+		password: "task-test-password",
+	}
+
+	// Case 1: 0 eligible apps -> completes cleanly with HadError=false (no false-positive from "0 failed").
+	provider := &fakeAppBackupProvider{zipPayload: samplePersistentZip(t)}
+	svc := NewService(ArchiveConfig{
+		DataRoot:     cfg.DataRoot,
+		AppDatabase:  cfg.AppDatabase,
+		PanelVersion: "1.0.0",
+	}, WithDB(store.AppDB()), WithSettings(settingsStub), WithAppProvider(provider))
+	svc.RegisterTasks(taskSvc)
+
+	task1, _, err := tasks.NewManager(taskSvc).Create(ctx, tasks.CreateInput{
+		Type:         TaskTypeBackupApps,
+		ResourceType: "application",
+		ResourceID:   "applications-backup",
+		TriggerType:  "user",
+		Summary:      "Manual application data backup",
+		ParamsJSON:   `{"trigger":"manual"}`,
+	}, tasks.Trigger{Type: "user", Manual: true})
+	if err != nil {
+		t.Fatalf("create task1: %v", err)
+	}
+	if err := tasks.NewManager(taskSvc).Run(ctx, task1); err != nil {
+		t.Fatalf("run task1: %v", err)
+	}
+	ev1, err := evStore.Get(ctx, task1.ID)
+	if err != nil {
+		t.Fatalf("get event1: %v", err)
+	}
+	if ev1.HadError {
+		t.Fatalf("expected HadError=false when 0 apps failed, got HadError=true (summary=%q)", ev1.Summary)
+	}
+	if ev1.State != "succeeded" {
+		t.Fatalf("expected state=succeeded, got %q", ev1.State)
+	}
+
+	// Case 2: enabled app succeeds -> completes cleanly with HadError=false.
+	provider.targets = []AppBackupTarget{{
+		ApplicationID:   "app-1",
+		ApplicationName: "Wiki",
+		BackupEnabled:   true,
+		HasPersistent:   true,
+		ServerID:        "srv-1",
+		ContainerID:     "cid-1",
+		IsRunning:       true,
+	}}
+	task2, _, err := tasks.NewManager(taskSvc).Create(ctx, tasks.CreateInput{
+		Type:         TaskTypeBackupApps,
+		ResourceType: "application",
+		ResourceID:   "applications-backup",
+		TriggerType:  "user",
+		Summary:      "Manual application data backup",
+		ParamsJSON:   `{"trigger":"manual"}`,
+	}, tasks.Trigger{Type: "user", Manual: true})
+	if err != nil {
+		t.Fatalf("create task2: %v", err)
+	}
+	if err := tasks.NewManager(taskSvc).Run(ctx, task2); err != nil {
+		t.Fatalf("run task2: %v", err)
+	}
+	ev2, err := evStore.Get(ctx, task2.ID)
+	if err != nil {
+		t.Fatalf("get event2: %v", err)
+	}
+	if ev2.HadError || ev2.State != "succeeded" {
+		t.Fatalf("expected clean success event, got state=%q hadError=%v summary=%q", ev2.State, ev2.HadError, ev2.Summary)
+	}
+
+	// Case 3: enabled app fails -> event fails with HadError=true and includes the actual failure detail.
+	provider.streamErr = errors.New("agent unreachable on srv-1")
+	task3, _, err := tasks.NewManager(taskSvc).Create(ctx, tasks.CreateInput{
+		Type:         TaskTypeBackupApps,
+		ResourceType: "application",
+		ResourceID:   "applications-backup",
+		TriggerType:  "user",
+		Summary:      "Manual application data backup",
+		ParamsJSON:   `{"trigger":"manual"}`,
+	}, tasks.Trigger{Type: "user", Manual: true})
+	if err != nil {
+		t.Fatalf("create task3: %v", err)
+	}
+	if err := tasks.NewManager(taskSvc).Run(ctx, task3); err != nil {
+		t.Fatalf("run task3: %v", err)
+	}
+	ev3, err := evStore.Get(ctx, task3.ID)
+	if err != nil {
+		t.Fatalf("get event3: %v", err)
+	}
+	if !ev3.HadError || ev3.State != "failed" {
+		t.Fatalf("expected failed event, got state=%q hadError=%v", ev3.State, ev3.HadError)
+	}
+	if !strings.Contains(ev3.Summary, "agent unreachable on srv-1") {
+		t.Fatalf("expected event summary to contain actual error detail, got %q", ev3.Summary)
 	}
 }

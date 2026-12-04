@@ -327,7 +327,7 @@ func (s *Service) executeSystemBackupTask(tc tasks.TaskContext) error {
 				LastRunSummary: err.Error(),
 			})
 		}
-		_ = s.tasks.AppendLog(ctx, task.ID, "system", "System backup failed: "+err.Error())
+		_ = s.tasks.AppendLog(ctx, task.ID, "stderr", "System backup failed: "+err.Error())
 		return s.tasks.Fail(ctx, task.ID, err)
 	}
 	summary := fmt.Sprintf("System backup created: %s (%d bytes)", rec.Filename, rec.SizeBytes)
@@ -354,27 +354,49 @@ func (s *Service) executeAppsBackupTask(tc tasks.TaskContext) error {
 	if trigger == "" {
 		trigger = BackupTriggerManual
 	}
-	logFn := func(msg string) { _ = s.tasks.AppendLog(ctx, task.ID, "system", msg) }
+	logFn := func(stream, msg string) { _ = s.tasks.AppendLog(ctx, task.ID, stream, msg) }
+	recordLastRun := func(status, summary string) {
+		if s.settings != nil {
+			_ = s.settings.RecordBackupLastRun(ctx, settings.RuntimeBackupRunState{
+				LastRunAt:      time.Now().UTC(),
+				LastRunStatus:  status,
+				LastRunTaskID:  task.ID,
+				LastRunSummary: summary,
+			})
+		}
+	}
 	if payload.ApplicationID != "" {
 		rec, err := s.RunApplicationBackup(ctx, payload.ApplicationID, trigger)
 		if err != nil {
-			logFn("Application backup failed: " + err.Error())
+			logFn("stderr", "Application backup failed: "+err.Error())
+			recordLastRun("failed", err.Error())
 			return s.tasks.Fail(ctx, task.ID, err)
 		}
 		summary := fmt.Sprintf("Application backup created: %s (%d bytes)", rec.Filename, rec.SizeBytes)
-		logFn(summary)
+		logFn("system", summary)
+		recordLastRun("succeeded", summary)
 		return s.tasks.Complete(ctx, task.ID, summary)
 	}
-	succeeded, failed, err := s.RunEnabledApplicationsBackup(ctx, trigger, logFn)
+	succeeded, failed, failures, err := s.RunEnabledApplicationsBackup(ctx, trigger, logFn)
 	if err != nil {
-		logFn("Application backup failed: " + err.Error())
+		logFn("stderr", "Application backup failed: "+err.Error())
+		recordLastRun("failed", err.Error())
 		return s.tasks.Fail(ctx, task.ID, err)
 	}
-	summary := fmt.Sprintf("Application backup finished: %d succeeded, %d failed", succeeded, failed)
-	logFn(summary)
-	if failed > 0 && succeeded == 0 {
-		return s.tasks.Fail(ctx, task.ID, fmt.Errorf("all %d application backups failed", failed))
+	if failed > 0 {
+		errSummary := fmt.Sprintf("Application backup: %d succeeded, %d failed (%s)", succeeded, failed, strings.Join(failures, "; "))
+		logFn("stderr", errSummary)
+		recordLastRun("failed", errSummary)
+		return s.tasks.Fail(ctx, task.ID, errors.New(errSummary))
 	}
+	// Do not include the word "failed" in success summaries: tasks.AppendLog
+	// classifies any line containing " failed" as error level and marks had_error=1.
+	summary := fmt.Sprintf("Application backup completed: %d succeeded", succeeded)
+	if succeeded == 0 {
+		summary = "No eligible applications found (enable backup on applications with persistent data)"
+	}
+	logFn("system", summary)
+	recordLastRun("succeeded", summary)
 	return s.tasks.Complete(ctx, task.ID, summary)
 }
 
@@ -383,30 +405,30 @@ func (s *Service) executeScheduledBackupTask(tc tasks.TaskContext) error {
 	if err := s.tasks.Start(ctx, task.ID); err != nil {
 		return err
 	}
-	logFn := func(msg string) { _ = s.tasks.AppendLog(ctx, task.ID, "system", msg) }
+	logFn := func(stream, msg string) { _ = s.tasks.AppendLog(ctx, task.ID, stream, msg) }
 	cfg := s.settings.Runtime().Backup
 	var errs []string
 	var parts []string
 	if cfg.SystemEnabled {
 		rec, err := s.RunSystemBackup(ctx, BackupTriggerScheduled)
 		if err != nil {
-			logFn("Scheduled system backup failed: " + err.Error())
+			logFn("stderr", "Scheduled system backup failed: "+err.Error())
 			errs = append(errs, "system: "+err.Error())
 		} else {
-			logFn(fmt.Sprintf("Scheduled system backup created: %s", rec.Filename))
+			logFn("system", fmt.Sprintf("Scheduled system backup created: %s", rec.Filename))
 			parts = append(parts, "system: ok")
 		}
 	}
 	if cfg.AppsEnabled {
-		okCount, failCount, err := s.RunEnabledApplicationsBackup(ctx, BackupTriggerScheduled, logFn)
+		okCount, failCount, failures, err := s.RunEnabledApplicationsBackup(ctx, BackupTriggerScheduled, logFn)
 		if err != nil {
-			logFn("Scheduled application backup failed: " + err.Error())
+			logFn("stderr", "Scheduled application backup failed: "+err.Error())
 			errs = append(errs, "apps: "+err.Error())
-		} else {
+		} else if failCount > 0 {
 			parts = append(parts, fmt.Sprintf("apps: %d ok, %d failed", okCount, failCount))
-			if failCount > 0 {
-				errs = append(errs, fmt.Sprintf("apps: %d failed", failCount))
-			}
+			errs = append(errs, "apps: "+strings.Join(failures, "; "))
+		} else {
+			parts = append(parts, fmt.Sprintf("apps: %d ok", okCount))
 		}
 	}
 	summary := strings.Join(parts, "; ")
@@ -542,36 +564,47 @@ func (s *Service) RunSystemBackup(ctx context.Context, trigger string) (BackupRe
 
 // RunEnabledApplicationsBackup backs up persistent data for all applications
 // that have BackupEnabled=true and a persistent mount.
-func (s *Service) RunEnabledApplicationsBackup(ctx context.Context, trigger string, logFn func(string)) (int, int, error) {
+func (s *Service) RunEnabledApplicationsBackup(ctx context.Context, trigger string, logFn func(stream, msg string)) (int, int, []string, error) {
 	if _, err := s.requireBackupPassword(); err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	if s.apps == nil {
-		return 0, 0, panelerr.New(http.StatusServiceUnavailable, "backup_apps_unavailable", "Application backup provider is unavailable")
+		return 0, 0, nil, panelerr.New(http.StatusServiceUnavailable, "backup_apps_unavailable", "Application backup provider is unavailable")
 	}
 	targets, err := s.apps.ListBackupTargets(ctx)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	var succeeded, failed int
+	var failures []string
 	for _, target := range targets {
-		if !target.BackupEnabled || !target.HasPersistent {
+		if !target.BackupEnabled {
 			continue
+		}
+		if !target.HasPersistent {
+			if logFn != nil {
+				logFn("system", fmt.Sprintf("Skipping application %s: no persistent data mount configured", target.ApplicationName))
+			}
+			continue
+		}
+		if logFn != nil {
+			logFn("system", fmt.Sprintf("Backing up application %s (server=%s)", target.ApplicationName, target.ServerID))
 		}
 		rec, err := s.backupSingleTarget(ctx, target, trigger)
 		if err != nil {
 			failed++
+			failures = append(failures, fmt.Sprintf("%s: %v", target.ApplicationName, err))
 			if logFn != nil {
-				logFn(fmt.Sprintf("Application %s backup failed: %v", target.ApplicationName, err))
+				logFn("stderr", fmt.Sprintf("Application %s backup failed: %v", target.ApplicationName, err))
 			}
 			continue
 		}
 		succeeded++
 		if logFn != nil {
-			logFn(fmt.Sprintf("Application %s backup created: %s (%d bytes)", target.ApplicationName, rec.Filename, rec.SizeBytes))
+			logFn("system", fmt.Sprintf("Application %s backup created: %s (%d bytes)", target.ApplicationName, rec.Filename, rec.SizeBytes))
 		}
 	}
-	return succeeded, failed, nil
+	return succeeded, failed, failures, nil
 }
 
 // RunApplicationBackup backs up one specific application's persistent data.

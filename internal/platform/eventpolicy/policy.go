@@ -92,6 +92,9 @@ var catalog = []Definition{
 
 	// System
 	{Key: "auto_update_run", Group: "system", DefaultLevel: LevelInfo},
+	{Key: "backup_system_run", Group: "system", DefaultLevel: LevelInfo},
+	{Key: "backup_apps_run", Group: "system", DefaultLevel: LevelInfo},
+	{Key: "backup_scheduled_run", Group: "system", DefaultLevel: LevelInfo},
 }
 
 var catalogIndex = func() map[string]Definition {
