@@ -174,6 +174,28 @@ const { t } = useI18n();
       </SettingsCard>
     </SettingsSection>
 
+    <div v-else-if="section === 'webdav'" class="grid gap-4">
+      <SettingsSection :title="t('settingsPage.webdav.serviceTitle')">
+        <SettingsCard :title="t('settingsPage.webdav.enabled')">
+          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
+        </SettingsCard>
+        <SettingsCard :title="t('settingsPage.webdav.endpoint')">
+          <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
+        </SettingsCard>
+        <SettingsCard :title="t('settingsPage.webdav.username')">
+          <template #control><Skeleton class="h-8 w-full sm:w-56" /></template>
+        </SettingsCard>
+        <SettingsCard :title="t('settingsPage.webdav.password')">
+          <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection :title="t('settingsPage.webdav.mountsTitle')">
+        <SettingsCard :title="t('settingsPage.webdav.mount.backups.title')">
+          <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
+        </SettingsCard>
+      </SettingsSection>
+    </div>
+
     <div v-else class="grid gap-4">
       <SettingsSection :title="t('settingsPage.backupPolicyTitle')">
         <SettingsCard :title="t('settingsPage.backupEncryptionPassword')">
@@ -184,14 +206,6 @@ const { t } = useI18n();
         </SettingsCard>
         <SettingsCard :title="t('settingsPage.backupAppsEnabled')">
           <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
-        </SettingsCard>
-      </SettingsSection>
-      <SettingsSection :title="t('settingsPage.backupWebDAVTitle')">
-        <SettingsCard :title="t('settingsPage.backupWebDAVEnabled')">
-          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.backupWebDAVEndpoint')">
-          <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
         </SettingsCard>
       </SettingsSection>
       <SettingsSection :title="t('settingsPage.restore')">

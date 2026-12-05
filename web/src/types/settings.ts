@@ -151,9 +151,6 @@ export interface RuntimeBackupSettings {
   includeMetrics: boolean;
   includeLogs: boolean;
   passwordConfigured: boolean;
-  webdavEnabled: boolean;
-  webdavUsername: string;
-  webdavPasswordConfigured: boolean;
   lastRunAt?: string;
   lastRunStatus?: string;
   lastRunTaskId?: string;
@@ -169,9 +166,33 @@ export interface RuntimeBackupUpdate {
   includeMetrics?: boolean;
   includeLogs?: boolean;
   password?: string;
-  webdavEnabled?: boolean;
-  webdavUsername?: string;
-  webdavPassword?: string;
+}
+
+export interface RuntimeWebDAVMount {
+  id: string;
+  path: string;
+  readOnly: boolean;
+  enabled: boolean;
+}
+
+export interface RuntimeWebDAVSettings {
+  enabled: boolean;
+  endpoint: string;
+  username: string;
+  passwordConfigured: boolean;
+  mounts: RuntimeWebDAVMount[];
+}
+
+export interface RuntimeWebDAVMountUpdate {
+  id: string;
+  enabled: boolean;
+}
+
+export interface RuntimeWebDAVUpdate {
+  enabled?: boolean;
+  username?: string;
+  password?: string;
+  mounts?: RuntimeWebDAVMountUpdate[];
 }
 
 export interface RuntimeSettings {
@@ -197,6 +218,8 @@ export interface RuntimeSettings {
   autoUpdate?: RuntimeAutoUpdateSettings;
   /** Unified backup partition; optional so older payloads/tests stay valid. */
   backup?: RuntimeBackupSettings;
+  /** Independent read-only WebDAV partition; optional so older payloads/tests stay valid. */
+  webdav?: RuntimeWebDAVSettings;
   /** Image registry partition; optional so older payloads/tests stay valid. */
   imageRegistry?: RuntimeImageRegistrySettings;
   /** Events & notifications partition; optional so older payloads/tests stay valid. */

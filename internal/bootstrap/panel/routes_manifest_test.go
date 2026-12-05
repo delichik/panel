@@ -108,8 +108,10 @@ func TestAPIRouteManifest(t *testing.T) {
 	//   新增 PUT /api/v1/settings/runtime/backups
 	//   新增 GET /api/v1/backups、POST /api/v1/backups/system/run、POST /api/v1/backups/applications/run
 	//   新增 GET /api/v1/backups/{id}/download、DELETE /api/v1/backups/{id}、POST /api/v1/backups/{id}/restore
-	const wantCount = 228
-	const wantHash = "526f4239482689309837e606fe173662bb4308ff103cef5ea6ed7543483af18a"
+	// 独立只读 WebDAV 服务与多挂载源设置分区（SET-RUN-027 / BKP-API-010，228 → 229）：
+	//   新增 PUT /api/v1/settings/runtime/webdav
+	const wantCount = 229
+	const wantHash = "388b01f5f10622cffe5b99b054453b6eb8480dd2125916aaf34b2facb78c9969"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

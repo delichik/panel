@@ -25,6 +25,10 @@ export default defineConfig({
         target: backendProxyTarget,
         changeOrigin: true,
       },
+      '/webdav': {
+        target: backendProxyTarget,
+        changeOrigin: true,
+      },
     },
   },
   build: {

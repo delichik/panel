@@ -2,13 +2,10 @@ package settings
 
 import (
 	"context"
-	"crypto/subtle"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 
 	panelerr "panel/internal/platform/errors"
 	secretstore "panel/internal/platform/secrets"
@@ -22,9 +19,6 @@ const (
 	RuntimeSettingBackupIncludeMetrics     = "backup.includeMetrics"
 	RuntimeSettingBackupIncludeLogs        = "backup.includeLogs"
 	RuntimeSettingBackupPasswordCiphertext = "backup.passwordCiphertext"
-	RuntimeSettingBackupWebDAVEnabled      = "backup.webdavEnabled"
-	RuntimeSettingBackupWebDAVUsername     = "backup.webdavUsername"
-	RuntimeSettingBackupWebDAVPasswordHash = "backup.webdavPasswordHash"
 	RuntimeSettingBackupLastRunAt          = "backup.lastRunAt"
 	RuntimeSettingBackupLastRunStatus      = "backup.lastRunStatus"
 	RuntimeSettingBackupLastRunTaskID      = "backup.lastRunTaskId"
@@ -33,7 +27,6 @@ const (
 
 	DefaultBackupScheduleTime   = "03:00"
 	DefaultBackupRetentionCount = 7
-	DefaultBackupWebDAVUsername = "backup"
 	MinBackupRetentionCount     = 1
 	MaxBackupRetentionCount     = 365
 
@@ -43,23 +36,20 @@ const (
 )
 
 // RuntimeBackupSettings 是设置页「备份」分区配置与只读运行态。
-// 密码密文与 WebDAV 密码哈希绝不通过 JSON 暴露，只返回 *Configured 布尔标记。
+// 密码密文绝不通过 JSON 暴露，只返回 passwordConfigured 布尔标记。
 type RuntimeBackupSettings struct {
-	SystemEnabled            bool   `json:"systemEnabled"`
-	AppsEnabled              bool   `json:"appsEnabled"`
-	ScheduleTime             string `json:"scheduleTime"`
-	RetentionCount           int    `json:"retentionCount"`
-	IncludeMetrics           bool   `json:"includeMetrics"`
-	IncludeLogs              bool   `json:"includeLogs"`
-	PasswordConfigured       bool   `json:"passwordConfigured"`
-	WebDAVEnabled            bool   `json:"webdavEnabled"`
-	WebDAVUsername           string `json:"webdavUsername"`
-	WebDAVPasswordConfigured bool   `json:"webdavPasswordConfigured"`
-	LastRunAt                string `json:"lastRunAt,omitempty"`
-	LastRunStatus            string `json:"lastRunStatus,omitempty"`
-	LastRunTaskID            string `json:"lastRunTaskId,omitempty"`
-	LastAutoRunAt            string `json:"lastAutoRunAt,omitempty"`
-	LastRunSummary           string `json:"lastRunSummary,omitempty"`
+	SystemEnabled      bool   `json:"systemEnabled"`
+	AppsEnabled        bool   `json:"appsEnabled"`
+	ScheduleTime       string `json:"scheduleTime"`
+	RetentionCount     int    `json:"retentionCount"`
+	IncludeMetrics     bool   `json:"includeMetrics"`
+	IncludeLogs        bool   `json:"includeLogs"`
+	PasswordConfigured bool   `json:"passwordConfigured"`
+	LastRunAt          string `json:"lastRunAt,omitempty"`
+	LastRunStatus      string `json:"lastRunStatus,omitempty"`
+	LastRunTaskID      string `json:"lastRunTaskId,omitempty"`
+	LastAutoRunAt      string `json:"lastAutoRunAt,omitempty"`
+	LastRunSummary     string `json:"lastRunSummary,omitempty"`
 }
 
 // RuntimeBackupUpdate 是 PUT /api/v1/settings/runtime/backups 的写入负载。
@@ -72,9 +62,6 @@ type RuntimeBackupUpdate struct {
 	IncludeMetrics *bool   `json:"includeMetrics"`
 	IncludeLogs    *bool   `json:"includeLogs"`
 	Password       *string `json:"password,omitempty"`
-	WebDAVEnabled  *bool   `json:"webdavEnabled"`
-	WebDAVUsername *string `json:"webdavUsername"`
-	WebDAVPassword *string `json:"webdavPassword,omitempty"`
 }
 
 type RuntimeBackupRunState struct {
@@ -93,8 +80,6 @@ func defaultBackupSettings() RuntimeBackupSettings {
 		RetentionCount: DefaultBackupRetentionCount,
 		IncludeMetrics: false,
 		IncludeLogs:    false,
-		WebDAVEnabled:  false,
-		WebDAVUsername: DefaultBackupWebDAVUsername,
 	}
 }
 
@@ -121,14 +106,6 @@ func validateBackupSettings(b RuntimeBackupSettings) error {
 	if b.RetentionCount < MinBackupRetentionCount || b.RetentionCount > MaxBackupRetentionCount {
 		return panelerr.Validation("invalid_backup_retention_count", "Backup retention count must be between 1 and 365")
 	}
-	if b.WebDAVEnabled {
-		if strings.TrimSpace(b.WebDAVUsername) == "" {
-			return panelerr.Validation("invalid_backup_webdav_username", "WebDAV username is required when WebDAV is enabled")
-		}
-		if !b.WebDAVPasswordConfigured {
-			return panelerr.Validation("backup_webdav_password_required", "WebDAV password must be configured before enabling WebDAV")
-		}
-	}
 	return nil
 }
 
@@ -137,7 +114,6 @@ func (s *Service) UpdateBackup(ctx context.Context, input RuntimeBackupUpdate) (
 	s.mu.RLock()
 	current := s.rt
 	passwordCiphertext := s.backupPasswordCiphertext
-	webdavPasswordHash := s.backupWebDAVPasswordHash
 	store := s.secretStore
 	s.mu.RUnlock()
 
@@ -164,12 +140,6 @@ func (s *Service) UpdateBackup(ctx context.Context, input RuntimeBackupUpdate) (
 	if input.IncludeLogs != nil {
 		next.IncludeLogs = *input.IncludeLogs
 	}
-	if input.WebDAVEnabled != nil {
-		next.WebDAVEnabled = *input.WebDAVEnabled
-	}
-	if input.WebDAVUsername != nil {
-		next.WebDAVUsername = strings.TrimSpace(*input.WebDAVUsername)
-	}
 
 	if input.Password != nil {
 		pw := *input.Password
@@ -190,22 +160,6 @@ func (s *Service) UpdateBackup(ctx context.Context, input RuntimeBackupUpdate) (
 		}
 	}
 
-	if input.WebDAVPassword != nil {
-		pw := *input.WebDAVPassword
-		if strings.TrimSpace(pw) != "" {
-			if len(pw) < 8 {
-				return RuntimeSettings{}, panelerr.Validation("invalid_backup_webdav_password", "WebDAV password must be at least 8 characters")
-			}
-			hashed, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-			if err != nil {
-				return RuntimeSettings{}, err
-			}
-			webdavPasswordHash = string(hashed)
-			next.WebDAVPasswordConfigured = true
-			values[RuntimeSettingBackupWebDAVPasswordHash] = webdavPasswordHash
-		}
-	}
-
 	if err := validateBackupSettings(next); err != nil {
 		return RuntimeSettings{}, err
 	}
@@ -216,8 +170,6 @@ func (s *Service) UpdateBackup(ctx context.Context, input RuntimeBackupUpdate) (
 	values[RuntimeSettingBackupRetentionCount] = strconv.Itoa(next.RetentionCount)
 	values[RuntimeSettingBackupIncludeMetrics] = strconv.FormatBool(next.IncludeMetrics)
 	values[RuntimeSettingBackupIncludeLogs] = strconv.FormatBool(next.IncludeLogs)
-	values[RuntimeSettingBackupWebDAVEnabled] = strconv.FormatBool(next.WebDAVEnabled)
-	values[RuntimeSettingBackupWebDAVUsername] = next.WebDAVUsername
 
 	if err := s.saveValues(ctx, values); err != nil {
 		return RuntimeSettings{}, err
@@ -226,14 +178,12 @@ func (s *Service) UpdateBackup(ctx context.Context, input RuntimeBackupUpdate) (
 	s.mu.Lock()
 	s.rt.Backup = next
 	s.backupPasswordCiphertext = passwordCiphertext
-	s.backupWebDAVPasswordHash = webdavPasswordHash
 	hook := s.backupRetentionHook
-	out := s.rt
 	s.mu.Unlock()
 	if hook != nil && input.RetentionCount != nil {
 		hook(ctx, next.RetentionCount)
 	}
-	return out, nil
+	return s.Runtime(), nil
 }
 
 // BackupPassword 解密并返回已配置的统一备份密码。未配置时返回 ("", false, nil)。
@@ -256,22 +206,6 @@ func (s *Service) BackupPassword() (string, bool, error) {
 		return "", false, nil
 	}
 	return string(plain), true, nil
-}
-
-// VerifyWebDAVCredentials 校验 WebDAV Basic Auth 凭据。
-func (s *Service) VerifyWebDAVCredentials(username, password string) bool {
-	s.mu.RLock()
-	enabled := s.rt.Backup.WebDAVEnabled
-	expectedUser := strings.TrimSpace(s.rt.Backup.WebDAVUsername)
-	hash := strings.TrimSpace(s.backupWebDAVPasswordHash)
-	s.mu.RUnlock()
-	if !enabled || expectedUser == "" || hash == "" {
-		return false
-	}
-	if subtle.ConstantTimeCompare([]byte(username), []byte(expectedUser)) != 1 {
-		return false
-	}
-	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
 func (s *Service) BackupLastRun() RuntimeBackupRunState {

@@ -180,3 +180,18 @@ func TestTranslateLocaleCoversServerCleanupDelete(t *testing.T) {
 		}
 	}
 }
+
+func TestTranslateLocaleCoversWebDAVValidation(t *testing.T) {
+	tests := map[string]string{
+		"invalid_webdav_username":  "启用 WebDAV 时必须填写用户名",
+		"webdav_password_required": "启用 WebDAV 前必须先设置密码",
+		"invalid_webdav_password":  "WebDAV 密码至少需要 8 个字符",
+		"invalid_webdav_mount":     "未知的 WebDAV 挂载目录",
+	}
+	for code, want := range tests {
+		if got := TranslateLocale(LocaleSimplifiedChinese, code, "fallback"); got != want {
+			t.Fatalf("translation for %s = %q, want %q", code, got, want)
+		}
+	}
+}
+

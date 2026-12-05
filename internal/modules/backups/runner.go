@@ -37,7 +37,6 @@ const (
 type SettingsProvider interface {
 	Runtime() settings.RuntimeSettings
 	BackupPassword() (string, bool, error)
-	VerifyWebDAVCredentials(username, password string) bool
 	BackupLastRun() settings.RuntimeBackupRunState
 	RecordBackupLastRun(ctx context.Context, state settings.RuntimeBackupRunState) error
 }
@@ -68,22 +67,6 @@ type AppBackupProvider interface {
 type backupTaskPayload struct {
 	Trigger       string `json:"trigger"`
 	ApplicationID string `json:"applicationId,omitempty"`
-}
-
-// WebDAVEnabled implements WebDAVCredentialsVerifier on *Service.
-func (s *Service) WebDAVEnabled() bool {
-	if s == nil || s.settings == nil {
-		return false
-	}
-	return s.settings.Runtime().Backup.WebDAVEnabled
-}
-
-// VerifyWebDAVCredentials implements WebDAVCredentialsVerifier on *Service.
-func (s *Service) VerifyWebDAVCredentials(username, password string) bool {
-	if s == nil || s.settings == nil {
-		return false
-	}
-	return s.settings.VerifyWebDAVCredentials(username, password)
 }
 
 func (s *Service) requireBackupPassword() (string, error) {

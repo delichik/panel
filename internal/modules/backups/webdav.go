@@ -2,157 +2,30 @@ package backups
 
 import (
 	"context"
-	"net"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
-	"sync"
-	"time"
 
 	"golang.org/x/net/webdav"
 )
 
 const (
-	WebDAVPrefix              = "/webdav/backups"
-	webdavMaxAuthFailures     = 10
-	webdavAuthLockoutDuration = 15 * time.Minute
-
 	WebDAVLatestSystemFilename = "latest.panel-backup"
 	WebDAVLatestAppFilename    = "latest.app-backup"
 )
 
-type WebDAVCredentialsVerifier interface {
-	WebDAVEnabled() bool
-	VerifyWebDAVCredentials(username, password string) bool
-}
-
-type webdavFailureWindow struct {
-	failures int
-	lockedTo time.Time
-}
-
-// WebDAVHandler exposes <dataRoot>/backups/ as a strictly read-only WebDAV
-// endpoint (OPTIONS, PROPFIND, GET, HEAD) protected by Basic Auth and per-IP
-// failure throttling. Intended for external pull backup tools such as
-// TrueNAS SCALE Cloud Sync Tasks (rclone WebDAV).
-type WebDAVHandler struct {
-	dataRoot string
-	verifier WebDAVCredentialsVerifier
-	dav      *webdav.Handler
-
-	mu       sync.Mutex
-	failures map[string]*webdavFailureWindow
-}
-
-func NewWebDAVHandler(dataRoot string, verifier WebDAVCredentialsVerifier) *WebDAVHandler {
-	root := BackupsRootDir(dataRoot)
-	h := &WebDAVHandler{
-		dataRoot: dataRoot,
-		verifier: verifier,
-		failures: make(map[string]*webdavFailureWindow),
-	}
-	h.dav = &webdav.Handler{
-		Prefix:     WebDAVPrefix,
-		FileSystem: readOnlyBackupFS{root: root},
-		LockSystem: webdav.NewMemLS(),
-	}
-	return h
-}
-
-func (h *WebDAVHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h == nil || h.verifier == nil || !h.verifier.WebDAVEnabled() {
-		http.NotFound(w, r)
-		return
-	}
-
-	// Strictly read-only: reject all mutating WebDAV/HTTP methods.
-	switch r.Method {
-	case http.MethodOptions, "PROPFIND", http.MethodGet, http.MethodHead:
-	default:
-		w.Header().Set("Allow", "OPTIONS, PROPFIND, GET, HEAD")
-		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	ip := clientIP(r)
-	if h.isLocked(ip) {
-		w.Header().Set("Retry-After", "900")
-		http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
-		return
-	}
-
-	username, password, ok := r.BasicAuth()
-	if !ok || !h.verifier.VerifyWebDAVCredentials(username, password) {
-		h.recordFailure(ip)
-		w.Header().Set("WWW-Authenticate", `Basic realm="Seamark Backups"`)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-	h.clearFailures(ip)
-
-	// Ensure the root directory exists so empty repositories return a valid
-	// WebDAV collection listing instead of 404.
-	_ = os.MkdirAll(BackupsRootDir(h.dataRoot), 0o700)
-
-	// Normalize /webdav/backups -> /webdav/backups/ for PROPFIND/GET compatibility.
-	if r.URL.Path == WebDAVPrefix {
-		r = r.Clone(r.Context())
-		r.URL.Path = WebDAVPrefix + "/"
-	}
-
-	h.dav.ServeHTTP(w, r)
-}
-
-func (h *WebDAVHandler) isLocked(ip string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	w, ok := h.failures[ip]
-	if !ok {
-		return false
-	}
-	if !w.lockedTo.IsZero() && time.Now().Before(w.lockedTo) {
-		return true
-	}
-	if !w.lockedTo.IsZero() && time.Now().After(w.lockedTo) {
-		delete(h.failures, ip)
-	}
-	return false
-}
-
-func (h *WebDAVHandler) recordFailure(ip string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	w, ok := h.failures[ip]
-	if !ok {
-		w = &webdavFailureWindow{}
-		h.failures[ip] = w
-	}
-	w.failures++
-	if w.failures >= webdavMaxAuthFailures {
-		w.lockedTo = time.Now().Add(webdavAuthLockoutDuration)
-	}
-}
-
-func (h *WebDAVHandler) clearFailures(ip string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.failures, ip)
-}
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
+// NewReadOnlyFS returns a strictly read-only webdav.FileSystem over
+// <dataRoot>/backups/. It hides dotfiles and .tmp files and exposes virtual
+// latest aliases:
+//   - /system/latest.panel-backup -> newest .panel-backup in system/
+//   - /apps/<app>/latest.app-backup -> newest .app-backup in apps/<app>/
+func NewReadOnlyFS(dataRoot string) webdav.FileSystem {
+	return readOnlyBackupFS{root: BackupsRootDir(dataRoot)}
 }
 
 // readOnlyBackupFS wraps webdav.Dir to enforce read-only access, hide dot/temp
-// files, and expose virtual latest aliases:
-//   - /system/latest.panel-backup -> newest .panel-backup in system/
-//   - /apps/<app>/latest.app-backup -> newest .app-backup in apps/<app>/
+// files, and expose virtual latest aliases.
 type readOnlyBackupFS struct {
 	root string
 }
@@ -167,7 +40,7 @@ func (fs readOnlyBackupFS) hiddenPath(name string) bool {
 	return false
 }
 
-// latestTargetForDir checks whether cleanDir (e.g. "/system" or "/apps/wiki-123")
+// latestAliasForDir checks whether cleanDir (e.g. "/system" or "/apps/wiki-123")
 // supports a virtual latest alias and returns the alias filename and matching suffix.
 func latestAliasForDir(cleanDir string) (aliasName string, ext string, ok bool) {
 	trimmed := strings.Trim(cleanDir, "/")

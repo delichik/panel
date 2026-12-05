@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮独立只读 WebDAV 服务与设置分区（2026-12-05）：前端新增 `settingsPage.section.webdav` 与 `settingsPage.webdav.{directAccessInfoTitle,directAccessInfoMessage,serviceTitle,serviceDescription,enabled,enabledHint,endpoint,endpointHint,openDirect,urlCopied,username,password,passwordHint,passwordPlaceholder,saved,mountSaved,saveFailed,readOnly,mountsTitle,mountsDescription}` 及 `settingsPage.webdav.mount.backups.{title,description}`，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）。后端新增稳定错误码中文翻译：`invalid_webdav_username`、`webdav_password_required`、`invalid_webdav_password`、`invalid_webdav_mount`（`internal/platform/i18n/i18n_test.go` 覆盖）。未删除既有词条。
+
 - 本轮允许修改入口代理设施域名记录的域名（2026-11-30）：前端更新 `applicationsPage.facilityRecordIdentityHint`（说明修改域名将迁移私有文件、重新匹配证书与更新托管 DNS）、移除 `applicationsPage.facilityRecordDomainReadonly`、新增 `applicationsPage.facilityRecordDomainRenameHint`（带 `{from}`/`{to}` 参数）；en / zh-CN 同键且值非空（`i18n.test.ts` 校验）。后端未新增错误码（复用既有 `facility_domain_duplicate` / `facility_domain_owner_conflict` / `resource_version_conflict`）。
 
 - 本轮临时访问凭据登录、倒计时展示与每小时每 IP 登录防爆破设置（2026-11-27）：前端将 `account.credentials.*` 统一改名为「临时访问凭据 / Temporary access credentials」，新增 `auth.loginMode.password|credential`、`auth.credential*`、`layout.tempCredential.remaining|banner`、`account.credentialSession.notice`、`account.credentials.actingUser|remaining`、`settingsPage.loginMaxFailuresPerHour|loginMaxFailuresPerHourHint|validationLoginMaxFailuresPerHour`；en / zh-CN 同键且值非空（`i18n.test.ts` 校验）。后端新增稳定错误码中文翻译：`invalid_login_max_failures_per_hour`。未删除既有词条。

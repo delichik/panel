@@ -35,6 +35,7 @@ import (
 	"panel/internal/modules/sshaccess"
 	"panel/internal/modules/systeminfo"
 	"panel/internal/modules/tasks"
+	modwebdav "panel/internal/modules/webdav"
 	"panel/internal/platform/cache"
 	"panel/internal/platform/config"
 	"panel/internal/platform/database"
@@ -421,7 +422,13 @@ func New(cfg config.Config) (*App, error) {
 		_ = asyncEvents.Flush(clearCtx)
 		asyncEvents.ResetKnownIDs()
 	})
-	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), overview.NewHandler(overviewSvc), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), backups.NewWebDAVHandler(cfg.DataRoot, backupSvc), sshaccess.NewHandler(sshAccessSvc))
+	webdavH := modwebdav.NewHandler(settingsSvc, modwebdav.Mount{
+		Name:       settings.WebDAVMountBackups,
+		FileSystem: backups.NewReadOnlyFS(cfg.DataRoot),
+		EnsureRoot: func() { _ = os.MkdirAll(backups.BackupsRootDir(cfg.DataRoot), 0o700) },
+		Enabled:    func() bool { return settingsSvc.WebDAVMountEnabled(settings.WebDAVMountBackups) },
+	})
+	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), overview.NewHandler(overviewSvc), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), webdavH, sshaccess.NewHandler(sshAccessSvc))
 	logging.From(initCtx).Info("application initialized")
 	keepAsyncEvents = true
 	keepCache = true
@@ -513,7 +520,7 @@ func applicationSaveSessionDir(cfg config.Config) string {
 	return filepath.Join(cfg.DataRoot, "tmp", "application-save-sessions")
 }
 
-func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, overviewH *overview.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, backupDAV *backups.WebDAVHandler, sshAccessH *sshaccess.Handler) {
+func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, overviewH *overview.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, webdavH *modwebdav.Handler, sshAccessH *sshaccess.Handler) {
 	a.mux.HandleFunc("GET /api/v1/setup/status", authH.SetupStatus)
 	a.mux.HandleFunc("POST /api/v1/setup", authH.Setup)
 	a.mux.HandleFunc("POST /api/v1/auth/login", authH.Login)
@@ -555,9 +562,9 @@ func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.H
 	systemH.RegisterRoutes(a.mux, authenticated)
 	diagnosticsH.RegisterRoutes(a.mux, authenticated)
 
-	if backupDAV != nil {
-		a.mux.Handle(backups.WebDAVPrefix, backupDAV)
-		a.mux.Handle(backups.WebDAVPrefix+"/", backupDAV)
+	if webdavH != nil {
+		a.mux.Handle(modwebdav.Prefix, webdavH)
+		a.mux.Handle(modwebdav.Prefix+"/", webdavH)
 	}
 
 	a.mux.HandleFunc("/", a.static)

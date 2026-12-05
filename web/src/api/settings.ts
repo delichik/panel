@@ -16,6 +16,7 @@ import type {
   RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
   RuntimeSettings,
+  RuntimeWebDAVUpdate,
   ServerVariableDefinition,
 } from '@/types/settings';
 
@@ -50,6 +51,9 @@ export const settingsApi = {
   },
   updateBackup(input: RuntimeBackupUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/backups', input);
+  },
+  updateWebDAV(input: RuntimeWebDAVUpdate) {
+    return apiClient.put<RuntimeSettings>('/settings/runtime/webdav', input);
   },
   updateImageRegistry(input: RuntimeImageRegistryUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/image-registry', input);

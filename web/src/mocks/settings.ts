@@ -15,6 +15,7 @@ import type {
   RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
   RuntimeSettings,
+  RuntimeWebDAVUpdate,
   ServerVariableDefinition,
 } from '@/types/settings';
 import { isImageRegistryScheme, normalizeImageRegistryEndpoint } from '@/utils/imageRegistry';
@@ -32,6 +33,14 @@ export class MockEventsSettingsError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
     this.name = 'MockEventsSettingsError';
+  }
+}
+
+/** WebDAV mock 校验失败：由 browser.ts 转换成契约错误码响应。 */
+export class MockWebDAVSettingsError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = 'MockWebDAVSettingsError';
   }
 }
 
@@ -105,6 +114,13 @@ export let mockRuntimeSettings: RuntimeSettings = {
     lastRunTaskId: 'task-auto-update-1',
   },
   imageRegistry: { endpoint: '', scheme: 'https' },
+  webdav: {
+    enabled: false,
+    endpoint: '/webdav/',
+    username: 'webdav',
+    passwordConfigured: false,
+    mounts: [{ id: 'backups', path: '/webdav/backups/', readOnly: true, enabled: true }],
+  },
   events: {
     notifyMinLevel: 'info',
     levelOverrides: {},
@@ -242,6 +258,59 @@ export function saveRuntimeEvents(input: RuntimeEventsUpdate): RuntimeSettings {
       notifyMinLevel,
       levelOverrides,
       catalog: mockEventCatalog,
+    },
+  };
+  return mockRuntimeSettings;
+}
+
+/** WebDAV 分区：指针语义，省略保留现值，启用前校验用户名与密码。 */
+export function saveRuntimeWebDAV(input: RuntimeWebDAVUpdate): RuntimeSettings {
+  const current = mockRuntimeSettings.webdav ?? {
+    enabled: false,
+    endpoint: '/webdav/',
+    username: 'webdav',
+    passwordConfigured: false,
+    mounts: [{ id: 'backups', path: '/webdav/backups/', readOnly: true, enabled: true }],
+  };
+  let enabled = current.enabled;
+  let username = current.username;
+  let passwordConfigured = current.passwordConfigured;
+  const mounts = current.mounts.map((m) => ({ ...m }));
+
+  if (input.enabled !== undefined) enabled = Boolean(input.enabled);
+  if (input.username !== undefined) username = input.username.trim();
+  if (input.password !== undefined && input.password.trim() !== '') {
+    if (input.password.length < 8) {
+      throw new MockWebDAVSettingsError('invalid_webdav_password', 'WebDAV password must be at least 8 characters');
+    }
+    passwordConfigured = true;
+  }
+  if (input.mounts !== undefined) {
+    for (const upd of input.mounts) {
+      const target = mounts.find((m) => m.id === upd.id);
+      if (!target) {
+        throw new MockWebDAVSettingsError('invalid_webdav_mount', 'Unknown WebDAV mount source');
+      }
+      target.enabled = Boolean(upd.enabled);
+    }
+  }
+  if (enabled) {
+    if (!username) {
+      throw new MockWebDAVSettingsError('invalid_webdav_username', 'WebDAV username is required when WebDAV is enabled');
+    }
+    if (!passwordConfigured) {
+      throw new MockWebDAVSettingsError('webdav_password_required', 'WebDAV password must be configured before enabling WebDAV');
+    }
+  }
+
+  mockRuntimeSettings = {
+    ...mockRuntimeSettings,
+    webdav: {
+      enabled,
+      endpoint: current.endpoint || '/webdav/',
+      username,
+      passwordConfigured,
+      mounts,
     },
   };
   return mockRuntimeSettings;

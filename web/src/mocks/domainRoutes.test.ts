@@ -694,6 +694,30 @@ describe('domain mock routes', () => {
     expect(branding.data.branding).toEqual({ loginTitle: 'Ops', loginSubtitle: 'Control plane' });
     expect(branding.data.agent.downloadVerifyTls).toBe(true);
 
+    const webdavMissingPass = await fetch('/api/v1/settings/runtime/webdav', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(webdavMissingPass.status).toBe(422);
+    expect((await webdavMissingPass.json()).error.code).toBe('webdav_password_required');
+
+    const webdavSaved = await (await fetch('/api/v1/settings/runtime/webdav', {
+      method: 'PUT',
+      body: JSON.stringify({
+        enabled: true,
+        username: 'panel-dav',
+        password: 'strong-password-1',
+        mounts: [{ id: 'backups', enabled: false }],
+      }),
+    })).json();
+    expect(webdavSaved.data.webdav).toEqual({
+      enabled: true,
+      endpoint: '/webdav/',
+      username: 'panel-dav',
+      passwordConfigured: true,
+      mounts: [{ id: 'backups', path: '/webdav/backups/', readOnly: true, enabled: false }],
+    });
+
     const unauthenticated = await fetch('/api/v1/auth/session');
     const unauthenticatedEnvelope = await unauthenticated.json();
     expect(unauthenticatedEnvelope.data.authenticated).toBe(false);

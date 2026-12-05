@@ -243,6 +243,7 @@ type RuntimeSettings struct {
 	ImageRegistry                  RuntimeImageRegistrySettings `json:"imageRegistry"`
 	AutoUpdate                     RuntimeAutoUpdateSettings    `json:"autoUpdate"`
 	Backup                         RuntimeBackupSettings        `json:"backup"`
+	WebDAV                         RuntimeWebDAVSettings        `json:"webdav"`
 	SSHAccess                      RuntimeSSHAccessSettings     `json:"sshAccess"`
 	Events                         RuntimeEventsSettings        `json:"events"`
 	JWTSecret                      string                       `json:"-"`
@@ -333,7 +334,7 @@ type Service struct {
 	autoUpdateRunner         AutoUpdateManualRunner
 	secretStore              *secretstore.Store
 	backupPasswordCiphertext string
-	backupWebDAVPasswordHash string
+	webdavPasswordHash       string
 	backupRetentionHook      func(context.Context, int)
 }
 
@@ -373,6 +374,7 @@ func (s *Service) Runtime() RuntimeSettings {
 	rt := s.rt
 	s.mu.RUnlock()
 	rt.Events = cloneEventsSettings(rt.Events)
+	rt.WebDAV = cloneWebDAVSettings(rt.WebDAV)
 	return rt
 }
 
@@ -959,7 +961,16 @@ func (s *Service) load(ctx context.Context) error {
 		return err
 	}
 	next := defaultRuntimeSettings(s.cfg)
-	var backupPasswordCiphertext, backupWebDAVPasswordHash string
+	var backupPasswordCiphertext, webdavPasswordHash string
+	var (
+		hasNewWebDAVEnabled      bool
+		hasNewWebDAVUsername     bool
+		hasNewWebDAVPasswordHash bool
+		legacyWebDAVEnabled      bool
+		hasLegacyWebDAVEnabled   bool
+		legacyWebDAVUsername     string
+		legacyWebDAVPasswordHash string
+	)
 	for _, row := range rows {
 		key, value := row.Key, row.Value
 		switch key {
@@ -1087,15 +1098,29 @@ func (s *Service) load(ctx context.Context) error {
 		case RuntimeSettingBackupPasswordCiphertext:
 			backupPasswordCiphertext = strings.TrimSpace(value)
 			next.Backup.PasswordConfigured = backupPasswordCiphertext != ""
-		case RuntimeSettingBackupWebDAVEnabled:
-			next.Backup.WebDAVEnabled = strings.TrimSpace(value) == "true"
-		case RuntimeSettingBackupWebDAVUsername:
+		case RuntimeSettingWebDAVEnabled:
+			next.WebDAV.Enabled = strings.TrimSpace(value) == "true"
+			hasNewWebDAVEnabled = true
+		case RuntimeSettingWebDAVUsername:
 			if trimmed := strings.TrimSpace(value); trimmed != "" {
-				next.Backup.WebDAVUsername = trimmed
+				next.WebDAV.Username = trimmed
 			}
-		case RuntimeSettingBackupWebDAVPasswordHash:
-			backupWebDAVPasswordHash = strings.TrimSpace(value)
-			next.Backup.WebDAVPasswordConfigured = backupWebDAVPasswordHash != ""
+			hasNewWebDAVUsername = true
+		case RuntimeSettingWebDAVPasswordHash:
+			webdavPasswordHash = strings.TrimSpace(value)
+			next.WebDAV.PasswordConfigured = webdavPasswordHash != ""
+			hasNewWebDAVPasswordHash = true
+		case RuntimeSettingWebDAVMounts:
+			next.WebDAV.Mounts = applyWebDAVMountStates(next.WebDAV.Mounts, value)
+		case legacyRuntimeSettingBackupWebDAVEnabled:
+			legacyWebDAVEnabled = strings.TrimSpace(value) == "true"
+			hasLegacyWebDAVEnabled = true
+		case legacyRuntimeSettingBackupWebDAVUsername:
+			if trimmed := strings.TrimSpace(value); trimmed != "" {
+				legacyWebDAVUsername = trimmed
+			}
+		case legacyRuntimeSettingBackupWebDAVPasswordHash:
+			legacyWebDAVPasswordHash = strings.TrimSpace(value)
 		case RuntimeSettingBackupLastRunAt:
 			next.Backup.LastRunAt = strings.TrimSpace(value)
 		case RuntimeSettingBackupLastRunStatus:
@@ -1108,6 +1133,18 @@ func (s *Service) load(ctx context.Context) error {
 			next.Backup.LastRunSummary = strings.TrimSpace(value)
 		}
 	}
+	// Alpha migration fallback: honor legacy backup.webdav* keys until the
+	// user saves via PUT /api/v1/settings/runtime/webdav.
+	if !hasNewWebDAVEnabled && hasLegacyWebDAVEnabled {
+		next.WebDAV.Enabled = legacyWebDAVEnabled
+	}
+	if !hasNewWebDAVUsername && legacyWebDAVUsername != "" {
+		next.WebDAV.Username = legacyWebDAVUsername
+	}
+	if !hasNewWebDAVPasswordHash && legacyWebDAVPasswordHash != "" {
+		webdavPasswordHash = legacyWebDAVPasswordHash
+		next.WebDAV.PasswordConfigured = true
+	}
 	if err := validateRuntimeSettings(next); err != nil {
 		return err
 	}
@@ -1117,7 +1154,7 @@ func (s *Service) load(ctx context.Context) error {
 	s.mu.Lock()
 	s.rt = next
 	s.backupPasswordCiphertext = backupPasswordCiphertext
-	s.backupWebDAVPasswordHash = backupWebDAVPasswordHash
+	s.webdavPasswordHash = webdavPasswordHash
 	s.mu.Unlock()
 	i18n.SetDefaultLocale(next.Language)
 	_ = logging.SetLevel(next.LogLevel)
@@ -1164,6 +1201,7 @@ func defaultRuntimeSettings(cfg config.Config) RuntimeSettings {
 			ScheduleTime: DefaultAutoUpdateScheduleTime,
 		},
 		Backup: defaultBackupSettings(),
+		WebDAV: defaultWebDAVSettings(),
 		SSHAccess: RuntimeSSHAccessSettings{
 			SuccessRetentionDays: 30,
 			FailureRetentionDays: 3,

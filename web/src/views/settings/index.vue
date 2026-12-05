@@ -51,13 +51,14 @@ import AppearanceSectionSkeleton from './AppearanceSectionSkeleton.vue';
 import EventsSection from './EventsSection.vue';
 import RuntimeSectionSkeleton from './RuntimeSectionSkeleton.vue';
 import BackupSettingsSection from './components/BackupSettingsSection.vue';
+import WebDAVSettingsSection from './components/WebDAVSettingsSection.vue';
 
 const { t, locale, setLocale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-/** 11 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
-const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'backups', 'image-registry'] as const;
+/** 12 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
+const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'backups', 'webdav', 'image-registry'] as const;
 type SectionKey = (typeof sectionKeys)[number];
 
 function isSectionKey(value: string): value is SectionKey {
@@ -166,6 +167,7 @@ const allSections: Array<{ key: SectionKey; label: string; permission?: string }
   { key: 'system-certificates', label: t('settingsPage.section.systemCertificates'), permission: 'settings.security' },
   { key: 'system', label: t('settingsPage.section.system'), permission: 'settings.manage' },
   { key: 'backups', label: t('settingsPage.section.backups'), permission: 'backups.export' },
+  { key: 'webdav', label: t('settingsPage.section.webdav'), permission: 'settings.manage' },
   { key: 'image-registry', label: t('settingsPage.section.imageRegistry'), permission: 'settings.manage' },
 ];
 const sections = computed(() =>
@@ -1578,6 +1580,12 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
           </SettingsSection>
+
+          <WebDAVSettingsSection
+            v-else-if="activeSection === 'webdav'"
+            :webdav-settings="runtime?.webdav"
+            @updated="runtime = $event"
+          />
 
           <template v-else>
             <BackupSettingsSection :backup-settings="runtime?.backup" @updated="runtime = $event" />

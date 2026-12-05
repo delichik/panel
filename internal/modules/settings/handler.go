@@ -71,6 +71,10 @@ func (h *Handler) UpdateBackup(w http.ResponseWriter, r *http.Request) {
 	updatePartition(h, w, r, h.service.UpdateBackup)
 }
 
+func (h *Handler) UpdateWebDAV(w http.ResponseWriter, r *http.Request) {
+	updatePartition(h, w, r, h.service.UpdateWebDAV)
+}
+
 // RuntimeAutoUpdateRunResult 是手动「立即运行一次」端点的响应（202 Accepted）。
 // 已有活跃 auto_update_run 时返回其 taskId（幂等，不重复派发）。
 type RuntimeAutoUpdateRunResult struct {

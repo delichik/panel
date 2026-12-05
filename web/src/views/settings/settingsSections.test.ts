@@ -245,21 +245,33 @@ describe('settings page sections use the shared WinUI SettingsCard shell', () =>
     }
   });
 
-  it('renders unified backup policy, WebDAV, repository, and restore sections with card rows', async () => {
+  it('renders unified backup policy, repository, and restore sections without embedded WebDAV', async () => {
     const { t } = useI18n();
     const view = await render('/settings/backups');
 
     const sections = view.findAll('[data-settings-section]');
-    expect(sections).toHaveLength(4);
+    expect(sections).toHaveLength(3);
     expect(sections[0]!.find('h2').text()).toBe(t('settingsPage.backupPolicyTitle'));
-    expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.backupWebDAVTitle'));
-    expect(sections[2]!.find('h2').text()).toBe(t('settingsPage.backupRepoTitle'));
-    expect(sections[3]!.find('h2').text()).toBe(t('settingsPage.restore'));
+    expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.backupRepoTitle'));
+    expect(sections[2]!.find('h2').text()).toBe(t('settingsPage.restore'));
 
     const restoreButton = view.findAll('button').find((item) => item.text() === t('settingsPage.confirmRestore'));
     expect(restoreButton).toBeTruthy();
     expect(restoreButton!.attributes('disabled')).toBeDefined();
     expect(restoreButton!.classes()).toContain('max-sm:w-full');
+  });
+
+  it('renders standalone WebDAV service and mounted directories section at /settings/webdav', async () => {
+    const { t } = useI18n();
+    const view = await render('/settings/webdav');
+
+    expect(view.find('h1').text()).toBe(t('settingsPage.section.webdav'));
+    const sections = view.findAll('[data-settings-section]');
+    expect(sections).toHaveLength(2);
+    expect(sections[0]!.find('h2').text()).toBe(t('settingsPage.webdav.serviceTitle'));
+    expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.webdav.mountsTitle'));
+    expect(view.find('[data-testid="webdav-open-root"]').exists()).toBe(true);
+    expect(view.find('[data-testid="webdav-open-mount-backups"]').exists()).toBe(true);
   });
 
   it('keeps the danger confirmation wired from the runtime card row', async () => {
@@ -671,11 +683,12 @@ describe('settings page section navigation', () => {
     expect(tablist.classes()).toContain('overflow-y-hidden');
 
     const tabs = view.findAll('[role="tab"]');
-    expect(tabs).toHaveLength(11);
+    expect(tabs).toHaveLength(12);
     expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.events'));
+    expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.webdav'));
     expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.imageRegistry'));
-    // 镜像仓库是第 11 个分区。
-    expect(tabs[10]!.text()).toBe(t('settingsPage.section.imageRegistry'));
+    // 镜像仓库是第 12 个分区。
+    expect(tabs[11]!.text()).toBe(t('settingsPage.section.imageRegistry'));
     const selected = view.find('[role="tab"][aria-selected="true"]');
     expect(selected.text()).toBe(t('settingsPage.section.security'));
   });
@@ -701,7 +714,7 @@ describe('settings page section navigation', () => {
     const view = await render('/settings/backups');
 
     expect(view.find('[role="tab"][aria-selected="true"]').text()).toBe(t('settingsPage.section.backups'));
-    expect(view.findAll('[data-settings-section]')).toHaveLength(4);
+    expect(view.findAll('[data-settings-section]')).toHaveLength(3);
   });
 
   it('keeps the tab header fixed while only the section content scrolls', async () => {

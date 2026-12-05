@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,19 +18,13 @@ import (
 )
 
 type fakeBackupSettings struct {
-	rt         settings.RuntimeSettings
-	password   string
-	webdavUser string
-	webdavPass string
+	rt       settings.RuntimeSettings
+	password string
 }
 
 func (f *fakeBackupSettings) Runtime() settings.RuntimeSettings { return f.rt }
 func (f *fakeBackupSettings) BackupPassword() (string, bool, error) {
 	return f.password, f.password != "", nil
-}
-func (f *fakeBackupSettings) WebDAVEnabled() bool { return f.rt.Backup.WebDAVEnabled }
-func (f *fakeBackupSettings) VerifyWebDAVCredentials(username, password string) bool {
-	return f.rt.Backup.WebDAVEnabled && username == f.webdavUser && password == f.webdavPass
 }
 func (f *fakeBackupSettings) BackupLastRun() settings.RuntimeBackupRunState {
 	return settings.RuntimeBackupRunState{}
@@ -262,7 +254,7 @@ func TestApplicationBackupStopsStreamsStartsWithReconcileSuppressed(t *testing.T
 	}
 }
 
-func TestWebDAVReadOnlyAuthAndHiddenFiles(t *testing.T) {
+func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 	dataRoot := t.TempDir()
 	sysDir := SystemBackupsDir(dataRoot)
 	if err := os.MkdirAll(sysDir, 0o700); err != nil {
@@ -275,87 +267,61 @@ func TestWebDAVReadOnlyAuthAndHiddenFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	verifier := &fakeBackupSettings{
-		rt: settings.RuntimeSettings{
-			Backup: settings.RuntimeBackupSettings{WebDAVEnabled: false},
-		},
-		webdavUser: "truenas",
-		webdavPass: "strong-dav-pass",
-	}
-	h := NewWebDAVHandler(dataRoot, verifier)
+	fs := NewReadOnlyFS(dataRoot)
+	ctx := context.Background()
 
-	// Disabled -> 404.
-	req := httptest.NewRequest(http.MethodGet, "/webdav/backups/system/system-test.panel-backup", nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("disabled WebDAV status = %d, want 404", rec.Code)
+	// Mutating operations must fail with permission error.
+	if err := fs.Mkdir(ctx, "/newdir", 0o700); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("Mkdir err = %v, want ErrPermission", err)
 	}
-
-	// Enable WebDAV -> unauthenticated 401.
-	verifier.rt.Backup.WebDAVEnabled = true
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated WebDAV status = %d, want 401", rec.Code)
+	if err := fs.RemoveAll(ctx, "/system/system-test.panel-backup"); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("RemoveAll err = %v, want ErrPermission", err)
+	}
+	if err := fs.Rename(ctx, "/system/system-test.panel-backup", "/system/x"); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("Rename err = %v, want ErrPermission", err)
+	}
+	if _, err := fs.OpenFile(ctx, "/system/new.txt", os.O_CREATE|os.O_WRONLY, 0o600); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("OpenFile write err = %v, want ErrPermission", err)
 	}
 
-	// Authenticated mutating methods -> 405.
-	for _, method := range []string{http.MethodPut, http.MethodDelete, "MKCOL", "MOVE", "COPY"} {
-		mreq := httptest.NewRequest(method, "/webdav/backups/system/system-test.panel-backup", strings.NewReader("x"))
-		mreq.SetBasicAuth("truenas", "strong-dav-pass")
-		mrec := httptest.NewRecorder()
-		h.ServeHTTP(mrec, mreq)
-		if mrec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("%s status = %d, want 405", method, mrec.Code)
-		}
+	// Hidden/temp file must be invisible.
+	if _, err := fs.Stat(ctx, "/system/.in-progress.tmp"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("hidden file Stat err = %v, want ErrNotExist", err)
 	}
 
-	// Authenticated GET -> 200.
-	greq := httptest.NewRequest(http.MethodGet, "/webdav/backups/system/system-test.panel-backup", nil)
-	greq.SetBasicAuth("truenas", "strong-dav-pass")
-	grec := httptest.NewRecorder()
-	h.ServeHTTP(grec, greq)
-	if grec.Code != http.StatusOK || grec.Body.String() != "encrypted-data" {
-		t.Fatalf("GET status=%d body=%q", grec.Code, grec.Body.String())
-	}
-
-	// Hidden/temp file must be invisible (404).
-	hreq := httptest.NewRequest(http.MethodGet, "/webdav/backups/system/.in-progress.tmp", nil)
-	hreq.SetBasicAuth("truenas", "strong-dav-pass")
-	hrec := httptest.NewRecorder()
-	h.ServeHTTP(hrec, hreq)
-	if hrec.Code != http.StatusNotFound {
-		t.Fatalf("hidden temp file status = %d, want 404", hrec.Code)
-	}
-
-	// PROPFIND on /webdav/backups/system/ lists backup, virtual latest alias, and excludes hidden temp file.
-	preq := httptest.NewRequest("PROPFIND", "/webdav/backups/system/", nil)
-	preq.Header.Set("Depth", "1")
-	preq.SetBasicAuth("truenas", "strong-dav-pass")
-	prec := httptest.NewRecorder()
-	h.ServeHTTP(prec, preq)
-	if prec.Code != http.StatusMultiStatus {
-		t.Fatalf("PROPFIND status = %d, want 207", prec.Code)
-	}
-	body := prec.Body.String()
-	if !strings.Contains(body, "system-test.panel-backup") || !strings.Contains(body, WebDAVLatestSystemFilename) || strings.Contains(body, ".in-progress.tmp") {
-		t.Fatalf("unexpected PROPFIND response: %s", body)
-	}
-
-	// Add a newer system backup and verify /system/latest.panel-backup resolves to the newest one.
+	// Add a newer system backup and verify latest.panel-backup resolves to newest.
 	if err := os.WriteFile(filepath.Join(sysDir, "system-zzzz-newer.panel-backup"), []byte("newer-system-data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	lreq := httptest.NewRequest(http.MethodGet, "/webdav/backups/system/"+WebDAVLatestSystemFilename, nil)
-	lreq.SetBasicAuth("truenas", "strong-dav-pass")
-	lrec := httptest.NewRecorder()
-	h.ServeHTTP(lrec, lreq)
-	if lrec.Code != http.StatusOK || lrec.Body.String() != "newer-system-data" {
-		t.Fatalf("GET system latest status=%d body=%q", lrec.Code, lrec.Body.String())
+	f, err := fs.OpenFile(ctx, "/system/"+WebDAVLatestSystemFilename, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("OpenFile system latest failed: %v", err)
+	}
+	data, err := io.ReadAll(f)
+	_ = f.Close()
+	if err != nil || string(data) != "newer-system-data" {
+		t.Fatalf("read system latest = %q err=%v", string(data), err)
 	}
 
-	// Application directory exposes latest.app-backup pointing to the newest app archive.
+	// Directory listing includes real archives + virtual latest and excludes hidden temp file.
+	df, err := fs.OpenFile(ctx, "/system", os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := df.Readdir(-1)
+	_ = df.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		names[entry.Name()] = true
+	}
+	if !names["system-test.panel-backup"] || !names["system-zzzz-newer.panel-backup"] || !names[WebDAVLatestSystemFilename] || names[".in-progress.tmp"] {
+		t.Fatalf("unexpected system dir entries: %+v", names)
+	}
+
+	// Application directory exposes latest.app-backup pointing to newest app archive.
 	appDir := filepath.Join(BackupsRootDir(dataRoot), "apps", "wiki-1234")
 	if err := os.MkdirAll(appDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -366,19 +332,13 @@ func TestWebDAVReadOnlyAuthAndHiddenFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appDir, "wiki-20261203-030000-bbbb.app-backup"), []byte("new-app"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	apreq := httptest.NewRequest("PROPFIND", "/webdav/backups/apps/wiki-1234/", nil)
-	apreq.Header.Set("Depth", "1")
-	apreq.SetBasicAuth("truenas", "strong-dav-pass")
-	aprec := httptest.NewRecorder()
-	h.ServeHTTP(aprec, apreq)
-	if aprec.Code != http.StatusMultiStatus || !strings.Contains(aprec.Body.String(), WebDAVLatestAppFilename) {
-		t.Fatalf("PROPFIND app dir missing latest alias: status=%d body=%s", aprec.Code, aprec.Body.String())
+	af, err := fs.OpenFile(ctx, "/apps/wiki-1234/"+WebDAVLatestAppFilename, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("OpenFile app latest failed: %v", err)
 	}
-	agreq := httptest.NewRequest(http.MethodGet, "/webdav/backups/apps/wiki-1234/"+WebDAVLatestAppFilename, nil)
-	agreq.SetBasicAuth("truenas", "strong-dav-pass")
-	agrec := httptest.NewRecorder()
-	h.ServeHTTP(agrec, agreq)
-	if agrec.Code != http.StatusOK || agrec.Body.String() != "new-app" {
-		t.Fatalf("GET app latest status=%d body=%q", agrec.Code, agrec.Body.String())
+	appData, err := io.ReadAll(af)
+	_ = af.Close()
+	if err != nil || string(appData) != "new-app" {
+		t.Fatalf("read app latest = %q err=%v", string(appData), err)
 	}
 }

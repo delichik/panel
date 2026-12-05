@@ -18,7 +18,7 @@ import Switch from '@/components/ui/Switch.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
-import { ClipboardList, DatabaseBackup, Download, RefreshCcw, RotateCcw, Trash2, UploadCloud } from '@/icons';
+import { DatabaseBackup, Download, RefreshCcw, RotateCcw, Trash2, UploadCloud } from '@/icons';
 import type { BackupRecordItem, RestorePreflightResponse, RuntimeBackupSettings, RuntimeSettings } from '@/types/settings';
 import { formatDateTime, localTimeOfDayToUtc, utcTimeOfDayToLocal } from '@/utils/datetime';
 
@@ -51,14 +51,10 @@ const form = reactive({
   includeMetrics: false,
   includeLogs: false,
   passwordInput: '',
-  webdavEnabled: false,
-  webdavUsername: 'backup',
-  webdavPasswordInput: '',
 });
 
 const savingConfig = ref(false);
 const savingPassword = ref(false);
-const savingWebDAV = ref(false);
 const runningSystem = ref(false);
 const runningApps = ref(false);
 
@@ -89,11 +85,6 @@ const restorePendingManual = ref(false);
 let restoreProbeTimer: number | null = null;
 
 const passwordConfigured = computed(() => Boolean(props.backupSettings?.passwordConfigured));
-const webdavPasswordConfigured = computed(() => Boolean(props.backupSettings?.webdavPasswordConfigured));
-const webdavUrl = computed(() => {
-  if (typeof window === 'undefined') return '/webdav/backups/';
-  return `${window.location.origin}/webdav/backups/`;
-});
 
 const filteredRecords = computed(() => {
   if (kindFilter.value === 'all') return records.value;
@@ -108,8 +99,6 @@ function syncFromProps(cfg?: RuntimeBackupSettings) {
   form.retentionCount = String(cfg.retentionCount || 7);
   form.includeMetrics = Boolean(cfg.includeMetrics);
   form.includeLogs = Boolean(cfg.includeLogs);
-  form.webdavEnabled = Boolean(cfg.webdavEnabled);
-  form.webdavUsername = cfg.webdavUsername || 'backup';
 }
 
 watch(
@@ -184,41 +173,6 @@ async function savePassword() {
     notifyError(resolveApiErrorMessage(err, t('settingsPage.backupSaveFailed')));
   } finally {
     savingPassword.value = false;
-  }
-}
-
-async function saveWebDAV() {
-  if (!canManageSettings.value) return;
-  savingWebDAV.value = true;
-  try {
-    const updated = await settingsApi.updateBackup({
-      webdavEnabled: form.webdavEnabled,
-      webdavUsername: form.webdavUsername.trim(),
-      ...(form.webdavPasswordInput.trim() ? { webdavPassword: form.webdavPasswordInput } : {}),
-    });
-    form.webdavPasswordInput = '';
-    emit('updated', updated);
-    notifySuccess(t('settingsPage.backupWebDAVSaved'));
-  } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupSaveFailed')));
-  } finally {
-    savingWebDAV.value = false;
-  }
-}
-
-function generateWebDAVPassword() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^*';
-  const arr = new Uint32Array(20);
-  crypto.getRandomValues(arr);
-  form.webdavPasswordInput = Array.from(arr, (n) => chars[n % chars.length]).join('');
-}
-
-async function copyText(text: string, message: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    notifySuccess(message);
-  } catch {
-    notifyError(t('common.copyFailed'));
   }
 }
 
@@ -492,57 +446,7 @@ onBeforeUnmount(() => {
       </template>
     </SettingsSection>
 
-    <!-- 2. Read-only WebDAV pull -->
-    <SettingsSection v-if="canManageSettings" :title="t('settingsPage.backupWebDAVTitle')" :description="t('settingsPage.backupWebDAVDescription')">
-      <SettingsCard :title="t('settingsPage.backupWebDAVEnabled')" :description="t('settingsPage.backupWebDAVEnabledHint')">
-        <template #control>
-          <Switch v-model="form.webdavEnabled" :label="t('settingsPage.backupWebDAVEnabled')" />
-        </template>
-      </SettingsCard>
-
-      <SettingsCard :title="t('settingsPage.backupWebDAVEndpoint')" :description="t('settingsPage.backupWebDAVEndpointHint')">
-        <template #control>
-          <div class="flex w-full items-center gap-2 sm:w-auto">
-            <code class="truncate rounded-control border border-divider bg-surface-subtle px-2.5 py-1.5 text-caption text-foreground">{{ webdavUrl }}</code>
-            <Button variant="secondary" @click="copyText(webdavUrl, t('settingsPage.backupWebDAVUrlCopied'))">
-              <ClipboardList />{{ t('common.copy') }}
-            </Button>
-          </div>
-        </template>
-      </SettingsCard>
-
-      <SettingsCard :title="t('settingsPage.backupWebDAVUsername')">
-        <template #control>
-          <Input v-model="form.webdavUsername" class="w-full sm:w-56" autocomplete="off" />
-        </template>
-      </SettingsCard>
-
-      <SettingsCard :title="t('settingsPage.backupWebDAVPassword')" :description="t('settingsPage.backupWebDAVPasswordHint')">
-        <template #control>
-          <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-            <Badge :tone="webdavPasswordConfigured ? 'success' : 'neutral'">
-              {{ webdavPasswordConfigured ? t('settingsPage.configured') : t('settingsPage.notConfigured') }}
-            </Badge>
-            <Input
-              v-model="form.webdavPasswordInput"
-              class="w-full sm:w-56"
-              type="text"
-              autocomplete="new-password"
-              :placeholder="webdavPasswordConfigured ? t('settingsPage.backupPasswordReplacePlaceholder') : t('settingsPage.backupWebDAVPasswordPlaceholder')"
-            />
-            <Button variant="secondary" @click="generateWebDAVPassword">{{ t('settingsPage.generatePassword') }}</Button>
-          </div>
-        </template>
-      </SettingsCard>
-
-      <template #footer>
-        <Button variant="primary" :loading="savingWebDAV" @click="saveWebDAV">
-          {{ t('common.save') }}
-        </Button>
-      </template>
-    </SettingsSection>
-
-    <!-- 3. Local Backup Repository -->
+    <!-- 2. Local Backup Repository -->
     <SettingsSection v-if="canExportBackups" :title="t('settingsPage.backupRepoTitle')" :description="t('settingsPage.backupRepoDescription', { size: formatBytes(totalBytes), count: records.length })">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
