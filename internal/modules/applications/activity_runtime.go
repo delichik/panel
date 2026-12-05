@@ -45,7 +45,7 @@ func (r *serviceRuntimeReconciler) collectExecutionProgress(ctx context.Context,
 		unlock := r.service.lockExecutionEvidence(req.ExecutionID)
 		defer unlock()
 	}
-	ctxStore := events.NewStore(r.service.db)
+	ctxStore := events.NewStore(r.service.eventsStoreDB())
 	var after int64
 	var epoch, stream string
 	if rec, err := ctxStore.Get(ctx, req.ExecutionID); err == nil {

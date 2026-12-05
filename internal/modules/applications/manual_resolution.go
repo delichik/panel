@@ -125,7 +125,7 @@ func (s *Service) applyManualResult(ctx context.Context, store *controlplane.Sto
 		return err
 	}
 	var n int
-	if queryErr := store.DB().QueryRowContext(ctx, `SELECT count(*) FROM events WHERE execution_id=? AND state=?`, job.ExecutionID, outcome).Scan(&n); queryErr != nil {
+	if queryErr := s.eventsStoreDB().QueryRowContext(ctx, `SELECT count(*) FROM events WHERE execution_id=? AND state=?`, job.ExecutionID, outcome).Scan(&n); queryErr != nil {
 		return queryErr
 	}
 	if n >= 1 {

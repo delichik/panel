@@ -58,7 +58,7 @@ func TestProxyRequestDiagnosticsExplainAndGroupErrors(t *testing.T) {
 
 // FAC-RP-012: a later successful node must not hide another node's failure.
 func TestFacilityDeploymentDiagnosticsKeepsEachNodesFailure(t *testing.T) {
-	svc, _, closeStore := newFacilityEditTestService(t)
+	svc, store, closeStore := newFacilityEditTestService(t)
 	defer closeStore()
 	ctx := context.Background()
 	if _, err := svc.db.Exec(`INSERT INTO credentials(id,name,type,username,created_at,updated_at) VALUES('diagnostic-credential','diagnostic','password','root',?,?)`, time.Now(), time.Now()); err != nil {
@@ -107,7 +107,7 @@ func TestFacilityDeploymentDiagnosticsKeepsEachNodesFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	var before, after int
-	if err := svc.db.QueryRow(`SELECT count(*) FROM activity_events`).Scan(&before); err != nil {
+	if err := store.LogDB().QueryRow(`SELECT count(*) FROM events`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
@@ -120,11 +120,11 @@ func TestFacilityDeploymentDiagnosticsKeepsEachNodesFailure(t *testing.T) {
 	if result, err := svc.DiagnoseReverseProxy(ctx, "failed-node"); err != nil || result.Status != "unavailable" || len(result.Issues) != 0 {
 		t.Fatalf("read failure did not degrade safely: %#v %v", result, err)
 	}
-	if err := svc.db.QueryRow(`SELECT count(*) FROM activity_events`).Scan(&after); err != nil {
+	if err := store.LogDB().QueryRow(`SELECT count(*) FROM events`).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
 	if before != after || agent.calls != 3 {
-		t.Fatal("diagnostics wrote activity events or retried reads")
+		t.Fatal("diagnostics wrote process events or retried reads")
 	}
 	if _, err := svc.db.Exec(`UPDATE application_instances SET desired_state='purged' WHERE server_id='failed-node'`); err != nil {
 		t.Fatal(err)

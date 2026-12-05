@@ -11,7 +11,6 @@ import (
 
 	agentclient "panel/internal/agent/client"
 	agentcontract "panel/internal/agent/contract"
-	"panel/internal/modules/activity"
 	"panel/internal/modules/appearance"
 	"panel/internal/modules/applications"
 	"panel/internal/modules/autoupdate"
@@ -66,8 +65,8 @@ type App struct {
 	mux            *http.ServeMux
 	auth           *auth.Service
 	tasks          *tasks.Worker
+	taskCleanup    *tasks.CleanupWorker
 	metricsCleanup *metrics.CleanupWorker
-	activity       *activity.Service
 	eventLogs      *systemEventWriter
 	applicationSvc *applications.Service
 	settings       *settings.Service
@@ -94,7 +93,8 @@ func New(cfg config.Config) (*App, error) {
 		_ = store.Close()
 		return nil, err
 	}
-	asyncEvents := events.NewAsyncStore(events.NewStore(store.AppDB()))
+	eventsStore := events.NewStore(store.LogDB())
+	asyncEvents := events.NewAsyncStore(eventsStore)
 	logging.SetContextStore(asyncEvents)
 	keepAsyncEvents := false
 	defer func() {
@@ -109,13 +109,7 @@ func New(cfg config.Config) (*App, error) {
 		return nil, err
 	}
 	taskSvc := tasks.NewService(store.AppDB())
-	activitySvc := activity.NewService(store.AppDB(), store.LogDB())
-	if err := activitySvc.Init(context.Background()); err != nil {
-		_ = store.Close()
-		return nil, err
-	}
-	activitySvc.Commands = activityCommands(taskSvc, store.AppDB())
-	eventWriter := &systemEventWriter{service: activitySvc}
+	eventWriter := &systemEventWriter{}
 	taskSvc.SetRuntimeEvents(eventWriter)
 	certBridge := &applicationCertificateBridge{}
 	containerBridge := &applicationContainerBridge{}
@@ -224,6 +218,7 @@ func New(cfg config.Config) (*App, error) {
 		SaveSessionDir: applicationSaveSessionDir(cfg),
 		DataRoot:       cfg.DataRoot,
 	},
+		applications.WithEventsDB(store.LogDB()),
 		applications.WithServerProvider(serverSvc),
 		applications.WithBuiltinVariableResolver(variableRegistry),
 		applications.WithInternalFileProvider(internalFileRegistry),
@@ -311,6 +306,7 @@ func New(cfg config.Config) (*App, error) {
 	systemSvc := systeminfo.NewService(nil)
 	systemSvc.Start(context.Background())
 	taskWorker := tasks.NewWorker(taskSvc)
+	taskCleanup := tasks.NewCleanupWorker(taskSvc, tasks.WithEventsStore(eventsStore))
 	diagnosticsSvc := diagnostics.NewServiceWithTaskRuntime(
 		taskWorker,
 		diagnostics.DatabaseSource{Name: "app", DB: store.AppDB(), Path: cfg.AppDatabase},
@@ -367,8 +363,8 @@ func New(cfg config.Config) (*App, error) {
 		mux:            http.NewServeMux(),
 		auth:           authSvc,
 		tasks:          taskWorker,
+		taskCleanup:    taskCleanup,
 		metricsCleanup: metricsCleanup,
-		activity:       activitySvc,
 		eventLogs:      eventWriter,
 		system:         systemSvc,
 		agentReports:   reportCollector,
@@ -398,6 +394,7 @@ func New(cfg config.Config) (*App, error) {
 		return nil, err
 	}
 	taskWorker.Start(context.Background())
+	taskCleanup.Start(context.Background())
 	periodicCtx, periodicCancel := context.WithCancel(context.Background())
 	a.periodicCancel = periodicCancel
 	serverSvc.StartPeriodic(periodicCtx, taskSvc)
@@ -417,7 +414,7 @@ func New(cfg config.Config) (*App, error) {
 	logging.From(initCtx).Info("background services started")
 	taskHandler := tasks.NewHandler(taskSvc, taskWorker)
 	taskHandler.SetExternalResolver(applicationSvc.ResolveExecutionManually)
-	eventsSvc := modevents.NewService(store.AppDB(), filepath.Join(cfg.DataRoot, "logs"))
+	eventsSvc := modevents.NewService(store.LogDB(), filepath.Join(cfg.DataRoot, "logs"))
 	eventsSvc.SetBeforeClear(func(clearCtx context.Context) {
 		_ = asyncEvents.Flush(clearCtx)
 		asyncEvents.ResetKnownIDs()
@@ -473,6 +470,9 @@ func (a *App) stopBackgroundServices() {
 	}
 	if a.applicationSvc != nil {
 		_ = a.applicationSvc.StopOrchestrator()
+	}
+	if a.taskCleanup != nil {
+		a.taskCleanup.Stop()
 	}
 	if a.tasks != nil {
 		a.tasks.Stop()

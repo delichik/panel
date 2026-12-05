@@ -37,6 +37,18 @@ type extraIndexDecl struct {
 	partial bool
 }
 
+// TempTablePrefix is the unified prefix for temporary tables created during
+// ORM table rebuilds and hand-written migrations. Unknown-table pruning always
+// skips tables with this prefix so in-flight migration/rebuild tables are never
+// dropped prematurely.
+const TempTablePrefix = "__tmp_"
+
+// IsTempTable reports whether name uses the unified migration/rebuild
+// temporary table prefix.
+func IsTempTable(name string) bool {
+	return strings.HasPrefix(name, TempTablePrefix)
+}
+
 // isReservedTable reports whether name is an ORM-internal metadata table.
 // Internal tables never appear in drift reports and never participate in
 // deletion logic.
@@ -295,12 +307,13 @@ func sameCols(a, b []string) bool {
 // migrator runs one AutoMigrate pass on a single dedicated connection so
 // that PRAGMA foreign_keys applies to every statement.
 type migrator struct {
-	conn         *sql.Conn
-	destructive  bool
-	logf         func(format string, args ...any)
-	report       *DriftReport
-	allFKs       map[string][]actualFK
-	extraIndexes map[string][]extraIndexDecl
+	conn           *sql.Conn
+	destructive    bool
+	skipDropTables bool
+	logf           func(format string, args ...any)
+	report         *DriftReport
+	allFKs         map[string][]actualFK
+	extraIndexes   map[string][]extraIndexDecl
 }
 
 // execer is satisfied by both *sql.Conn and *sql.Tx so DDL helpers can run
@@ -315,61 +328,47 @@ func (m *migrator) log(format string, args ...any) {
 	}
 }
 
-// AutoMigrate brings the database in line with all registered models. It
-// only manages tables it has taken over (recorded in orm_meta); the first
-// takeover of an existing table records a snapshot and performs a strictly
-// non-destructive column sync without deleting anything. Destructive
-// changes are gated by WithDestructive. It delegates to AutoMigrateModels
-// with the globally registered models.
+// AutoMigrate brings the database in line with all registered models. For
+// registered tables, the first takeover records a snapshot and performs a
+// non-destructive column sync; subsequent passes sync managed columns/indexes.
+// For tables as a whole, only declared models, ORM metadata tables, sqlite_*
+// internals, and TempTablePrefix temporary tables are kept (unknown tables are
+// dropped when WithDestructive(true) is set, unless WithSkipDropTables(true)
+// defers pruning to PruneUnknownTables).
 func AutoMigrate(ctx context.Context, db *sql.DB, opts ...Option) (*DriftReport, error) {
 	return AutoMigrateModels(ctx, db, registeredModelValues(), opts...)
 }
 
-// AutoMigrateModels brings the database in line with the given models only.
-// It is the per-database variant of AutoMigrate: models that are not in the
-// list are never created, synced or dropped, and tables managed by an
-// earlier pass that are no longer declared in the list are reported as
-// stale (dropped only with WithDestructive). Model metadata is parsed on
-// the fly; the global registration registry is not touched.
-func AutoMigrateModels(ctx context.Context, db *sql.DB, models []any, opts ...Option) (*DriftReport, error) {
-	o := &Options{}
-	for _, fn := range opts {
-		fn(o)
-	}
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
+func parseModelInfos(models []any) ([]*modelInfo, map[string][]extraIndexDecl, error) {
 	infos := make([]*modelInfo, 0, len(models))
 	extras := map[string][]extraIndexDecl{}
 	for _, mdl := range models {
 		t := reflect.TypeOf(mdl)
 		if t == nil {
-			return nil, fmt.Errorf("orm: cannot migrate a nil model")
+			return nil, nil, fmt.Errorf("orm: cannot migrate a nil model")
 		}
 		if t.Kind() == reflect.Pointer {
 			t = t.Elem()
 		}
 		info, err := metaFor(t)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if isReservedTable(info.table) {
-			return nil, fmt.Errorf("orm: model %v uses reserved table name %q", info.typ, info.table)
+		if isReservedTable(info.table) || IsTempTable(info.table) {
+			return nil, nil, fmt.Errorf("orm: model %v uses reserved table name %q", info.typ, info.table)
 		}
 		infos = append(infos, info)
 		for table, ddlList := range info.extraIndexDDL {
 			for _, ddl := range ddlList {
 				decl, err := parseExtraIndexDDL(ddl)
 				if err != nil {
-					return nil, fmt.Errorf("orm: model %s: %w", info.table, err)
+					return nil, nil, fmt.Errorf("orm: model %s: %w", info.table, err)
 				}
 				dup := false
 				for _, ex := range extras[table] {
 					if ex.name == decl.name {
 						if ex.ddl != ddl {
-							return nil, fmt.Errorf("orm: conflicting extra index %s for table %s", decl.name, table)
+							return nil, nil, fmt.Errorf("orm: conflicting extra index %s for table %s", decl.name, table)
 						}
 						dup = true
 						break
@@ -381,8 +380,94 @@ func AutoMigrateModels(ctx context.Context, db *sql.DB, models []any, opts ...Op
 			}
 		}
 	}
-	m := &migrator{conn: conn, destructive: o.Destructive, logf: o.Logger, report: &DriftReport{}, extraIndexes: extras}
+	return infos, extras, nil
+}
+
+// AutoMigrateModels brings the database in line with the given models only.
+// It is the per-database variant of AutoMigrate: only declared models, ORM
+// metadata tables, sqlite_* internals, and TempTablePrefix temporary tables
+// are kept; any other table in the database is treated as unknown and dropped
+// when WithDestructive(true) is set (unless WithSkipDropTables(true) defers
+// table deletion to PruneUnknownTables at the end of migration). Model metadata
+// is parsed on the fly; the global registration registry is not touched.
+func AutoMigrateModels(ctx context.Context, db *sql.DB, models []any, opts ...Option) (*DriftReport, error) {
+	o := &Options{}
+	for _, fn := range opts {
+		fn(o)
+	}
+	infos, extras, err := parseModelInfos(models)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	m := &migrator{
+		conn:           conn,
+		destructive:    o.Destructive,
+		skipDropTables: o.SkipDropTables,
+		logf:           o.Logger,
+		report:         &DriftReport{},
+		extraIndexes:   extras,
+	}
 	if err := m.run(ctx, infos); err != nil {
+		return m.report, err
+	}
+	return m.report, nil
+}
+
+// PruneUnknownTables drops every table in db that is not in models, not an ORM
+// reserved metadata table (orm_meta / orm_migrations), not a SQLite internal
+// table (sqlite_*), and not a TempTablePrefix temporary table. Intended to run
+// at the very end of a multi-stage database migration after all data migration
+// steps have finished reading legacy tables.
+func PruneUnknownTables(ctx context.Context, db *sql.DB, models []any, opts ...Option) (*DriftReport, error) {
+	o := &Options{}
+	for _, fn := range opts {
+		fn(o)
+	}
+	infos, extras, err := parseModelInfos(models)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	m := &migrator{
+		conn:         conn,
+		destructive:  o.Destructive,
+		logf:         o.Logger,
+		report:       &DriftReport{},
+		extraIndexes: extras,
+	}
+	if err := m.ensureMetaTable(ctx); err != nil {
+		return m.report, err
+	}
+	snaps, err := m.loadSnapshots(ctx)
+	if err != nil {
+		return m.report, err
+	}
+	modelTables := make(map[string]*modelInfo, len(infos))
+	for _, meta := range infos {
+		modelTables[meta.table] = meta
+	}
+	fkOn, err := m.foreignKeysPragma(ctx)
+	if err != nil {
+		return m.report, err
+	}
+	if fkOn {
+		if _, err := m.conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+			return m.report, err
+		}
+		defer func() {
+			_, _ = m.conn.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`)
+		}()
+	}
+	if err := m.dropStaleTables(ctx, snaps, modelTables); err != nil {
 		return m.report, err
 	}
 	return m.report, nil
@@ -424,8 +509,10 @@ func (m *migrator) run(ctx context.Context, models []*modelInfo) error {
 			return fmt.Errorf("orm: sync %s: %w", meta.table, err)
 		}
 	}
-	if err := m.dropStaleTables(ctx, snaps, modelTables); err != nil {
-		return err
+	if !m.skipDropTables {
+		if err := m.dropStaleTables(ctx, snaps, modelTables); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -487,24 +574,45 @@ func (m *migrator) tableExists(ctx context.Context, name string) (bool, error) {
 	return n > 0, nil
 }
 
-func (m *migrator) listTables(ctx context.Context) ([]string, error) {
-	rows, err := m.conn.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+type physicalTable struct {
+	name    string
+	virtual bool
+}
+
+func (m *migrator) listPhysicalTables(ctx context.Context) ([]physicalTable, error) {
+	rows, err := m.conn.QueryContext(ctx, `SELECT name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	var out []physicalTable
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, createSQL string
+		if err := rows.Scan(&name, &createSQL); err != nil {
 			return nil, err
 		}
-		if name == "orm_meta" || name == "orm_migrations" {
+		if isReservedTable(name) {
 			continue
 		}
-		out = append(out, name)
+		upper := strings.ToUpper(strings.TrimSpace(createSQL))
+		out = append(out, physicalTable{
+			name:    name,
+			virtual: strings.HasPrefix(upper, "CREATE VIRTUAL TABLE"),
+		})
 	}
 	return out, rows.Err()
+}
+
+func (m *migrator) listTables(ctx context.Context) ([]string, error) {
+	tables, err := m.listPhysicalTables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(tables))
+	for _, t := range tables {
+		out = append(out, t.name)
+	}
+	return out, nil
 }
 
 func (m *migrator) introspect(ctx context.Context, table string) (*tableState, error) {
@@ -1081,7 +1189,7 @@ func (m *migrator) rebuildTable(ctx context.Context, meta *modelInfo, actual *ta
 		return fmt.Errorf("rebuild %s: begin transaction: %w", meta.table, err)
 	}
 	defer tx.Rollback()
-	tmp := "__orm_rebuild_" + meta.table
+	tmp := TempTablePrefix + "orm_rebuild_" + meta.table
 	// A previous crashed rebuild may have left a stale temp table; drop it so
 	// the CREATE TABLE below never fails on an existing name.
 	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+quoteIdent(tmp)); err != nil {
@@ -1390,62 +1498,143 @@ func (m *migrator) syncFK(meta *modelInfo, actual *tableState) {
 	}
 }
 
-// dropStaleTables drops managed tables that no registered model declares.
-// Tables are dropped children-first based on PRAGMA foreign_key_list;
-// cycles and references from unmanaged tables go to Pending.
+// dropStaleTables enforces the known-tables-only policy: every table in the
+// database that is not in models, not an ORM reserved table (orm_meta /
+// orm_migrations), not a SQLite internal table (sqlite_*), and not a temporary
+// table prefixed with TempTablePrefix is treated as unknown and dropped (or
+// reported in SkippedDestructive when destructive mode is off). Virtual tables
+// (e.g. FTS5) are dropped before regular tables so SQLite cleans up their
+// shadow tables automatically; regular tables are dropped children-first based
+// on PRAGMA foreign_key_list, while FK cycles and references from preserved
+// tables (models or TempTablePrefix tables) go to Pending.
 func (m *migrator) dropStaleTables(ctx context.Context, snaps map[string]*snapshot, models map[string]*modelInfo) error {
-	var candidates []string
-	for t := range snaps {
-		if isReservedTable(t) {
-			continue
-		}
-		if _, ok := models[t]; !ok {
-			candidates = append(candidates, t)
-		}
-	}
-	if len(candidates) == 0 {
-		return nil
-	}
-	cand := make(map[string]bool, len(candidates))
-	for _, t := range candidates {
-		cand[t] = true
-	}
-	tables, err := m.listTables(ctx)
+	physical, err := m.listPhysicalTables(ctx)
 	if err != nil {
 		return err
 	}
+	candSet := map[string]bool{}
+	virtualSet := map[string]bool{}
+	for _, pt := range physical {
+		if isReservedTable(pt.name) || IsTempTable(pt.name) {
+			continue
+		}
+		if _, ok := models[pt.name]; ok {
+			continue
+		}
+		candSet[pt.name] = true
+		if pt.virtual {
+			virtualSet[pt.name] = true
+		}
+	}
+	for t := range snaps {
+		if isReservedTable(t) || IsTempTable(t) {
+			continue
+		}
+		if _, ok := models[t]; ok {
+			continue
+		}
+		candSet[t] = true
+	}
+	if len(candSet) == 0 {
+		return nil
+	}
+
+	// Phase 1: virtual tables first so SQLite removes their shadow tables
+	// (e.g. FTS5 *_data, *_content, *_docsize, *_idx, *_config) cleanly.
+	var virtualCandidates []string
+	for t := range virtualSet {
+		virtualCandidates = append(virtualCandidates, t)
+	}
+	sort.Strings(virtualCandidates)
+	for _, vt := range virtualCandidates {
+		if !m.destructive {
+			m.report.SkippedDestructive = append(m.report.SkippedDestructive, "table "+vt)
+			delete(candSet, vt)
+			continue
+		}
+		if _, err := m.conn.ExecContext(ctx, `DROP TABLE IF EXISTS `+quoteIdent(vt)); err != nil {
+			return fmt.Errorf("drop virtual table %s: %w", vt, err)
+		}
+		if _, err := m.conn.ExecContext(ctx, `DELETE FROM orm_meta WHERE table_name = ?`, vt); err != nil {
+			return err
+		}
+		m.report.DroppedTables = append(m.report.DroppedTables, vt)
+		m.log("orm: dropped virtual table %s", vt)
+		delete(candSet, vt)
+	}
+
+	// Refresh physical tables after dropping virtual tables so auto-removed
+	// shadow tables are removed from candidates without errors or duplicates.
+	if len(virtualCandidates) > 0 && m.destructive {
+		physical, err = m.listPhysicalTables(ctx)
+		if err != nil {
+			return err
+		}
+		alive := make(map[string]bool, len(physical))
+		for _, pt := range physical {
+			alive[pt.name] = true
+		}
+		for t := range candSet {
+			if !alive[t] {
+				if _, hasSnap := snaps[t]; hasSnap {
+					if _, err := m.conn.ExecContext(ctx, `DELETE FROM orm_meta WHERE table_name = ?`, t); err != nil {
+						return err
+					}
+				}
+				delete(candSet, t)
+			}
+		}
+	}
+	if len(candSet) == 0 {
+		return nil
+	}
+
+	// Phase 2: regular unknown tables, children-first by PRAGMA foreign_key_list.
 	refs := map[string][]string{}
-	for _, t := range tables {
-		fks, err := m.foreignKeyList(ctx, t)
+	for _, pt := range physical {
+		if pt.virtual {
+			continue
+		}
+		fks, err := m.foreignKeyList(ctx, pt.name)
 		if err != nil {
 			return err
 		}
 		for _, fk := range fks {
-			if cand[fk.table] {
-				refs[fk.table] = append(refs[fk.table], t)
+			if candSet[fk.table] {
+				refs[fk.table] = append(refs[fk.table], pt.name)
 			}
 		}
 	}
-	remaining := map[string]bool{}
-	for _, t := range candidates {
+	remaining := make(map[string]bool, len(candSet))
+	for t := range candSet {
 		remaining[t] = true
 	}
 	for len(remaining) > 0 {
-		progress := false
+		ordered := make([]string, 0, len(remaining))
 		for t := range remaining {
+			ordered = append(ordered, t)
+		}
+		sort.Strings(ordered)
+		progress := false
+		for _, t := range ordered {
 			blocked := false
 			for _, ref := range refs[t] {
+				if ref == t {
+					continue
+				}
 				if remaining[ref] {
 					blocked = true
 					break
+				}
+				if candSet[ref] {
+					continue
 				}
 				exists, err := m.tableExists(ctx, ref)
 				if err != nil {
 					return err
 				}
 				if exists {
-					// Referenced by a table that is not being dropped
-					// (unmanaged table or registered model).
+					// Referenced by a preserved table (registered model or TempTablePrefix table).
 					blocked = true
 					break
 				}
@@ -1471,8 +1660,13 @@ func (m *migrator) dropStaleTables(ctx context.Context, snaps map[string]*snapsh
 			progress = true
 		}
 		if !progress {
+			still := make([]string, 0, len(remaining))
 			for t := range remaining {
-				m.report.Pending = append(m.report.Pending, fmt.Sprintf("table %s cannot be dropped: FK cycle or references from tables outside the ORM", t))
+				still = append(still, t)
+			}
+			sort.Strings(still)
+			for _, t := range still {
+				m.report.Pending = append(m.report.Pending, fmt.Sprintf("table %s cannot be dropped: FK cycle or references from preserved tables", t))
 			}
 			break
 		}

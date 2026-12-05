@@ -689,33 +689,49 @@ func (s *Service) SetTriggeredBy(ctx context.Context, taskID, triggeredBy string
 		UpdateColumns(ctx, map[string]any{"triggered_by": triggeredBy})
 }
 
-// CleanupRetained deletes terminal generic Runs older than retention
-// (TASK-CLEAN-001 / ENG-RET-001 class 2). It never deletes application_deploy
-// rows (class 3), active/non-terminal rows, or diagnostic AppDB events.
+// CleanupRetained deletes terminal generic Runs older than retention in
+// bounded batches (TASK-CLEAN-001 / ENG-RET-001 class 2). It never deletes
+// application_deploy rows (class 3), active/non-terminal rows, or diagnostic
+// LogDB events.
 func (s *Service) CleanupRetained(ctx context.Context, retention time.Duration) (int64, error) {
 	if s == nil || s.db == nil || retention <= 0 {
 		return 0, nil
 	}
 	cutoff := time.Now().UTC().Add(-retention).Format(time.RFC3339Nano)
-	args := append([]any{}, stringArgs(terminalStatuses)...)
-	args = append(args, cutoff)
-	res, err := orm.RawExec(ctx, s.db, `
+	deleteSQL := `
 DELETE FROM event_runs
-WHERE type <> 'application_deploy'
-  AND status IN (`+placeholders(len(terminalStatuses))+`)
-  AND finished_at IS NOT NULL AND finished_at <> ''
-  AND finished_at < ?`, args...)
-	if err != nil {
-		return 0, err
+WHERE id IN (
+  SELECT id FROM event_runs
+  WHERE type <> 'application_deploy'
+    AND status IN (` + placeholders(len(terminalStatuses)) + `)
+    AND finished_at IS NOT NULL AND finished_at <> ''
+    AND finished_at < ?
+  LIMIT ?
+)`
+	var total int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
+		args := append([]any{}, stringArgs(terminalStatuses)...)
+		args = append(args, cutoff, defaultGCBatchSize)
+		res, err := orm.RawExec(ctx, s.db, deleteSQL, args...)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < int64(defaultGCBatchSize) {
+			break
+		}
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	if n > 0 {
+	if total > 0 {
 		s.invalidateAllFirstActiveKeys()
 	}
-	return n, nil
+	return total, nil
 }
 
 func (s *Service) Get(ctx context.Context, taskID string) (Task, error) {

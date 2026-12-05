@@ -112,7 +112,7 @@ func (c *slowRunEngineClient) finishExecution(ctx context.Context) error {
 func TestBindRunEngineWorkerResolvesUncertainDeployAfterDispatchWait(t *testing.T) {
 	svc, base, _, closeStore := newTestService(t)
 	defer closeStore()
-	logging.SetContextStore(events.NewStore(svc.db))
+	logging.SetContextStore(events.NewStore(svc.eventsStoreDB()))
 	defer logging.SetContextStore(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -126,7 +126,7 @@ func TestBindRunEngineWorkerResolvesUncertainDeployAfterDispatchWait(t *testing.
 	client := &slowRunEngineClient{
 		fakeRuntimeClient: base,
 		spool:             spool,
-		db:                svc.db,
+		db:                svc.eventsStoreDB(),
 		entered:           make(chan struct{}),
 		release:           make(chan struct{}),
 	}

@@ -12,7 +12,7 @@ import (
 func eventLevel(t *testing.T, svc *Service, eventID string) string {
 	t.Helper()
 	var level string
-	if err := svc.db.QueryRow(`SELECT level FROM events WHERE id=?`, eventID).Scan(&level); err != nil {
+	if err := testLogDB(t, svc).QueryRow(`SELECT level FROM events WHERE id=?`, eventID).Scan(&level); err != nil {
 		t.Fatalf("read events level for %s: %v", eventID, err)
 	}
 	return level

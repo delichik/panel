@@ -57,8 +57,8 @@
 | 40 | `GET` | `/api/v1/debug/tasks` | [备份、恢复与诊断](backup-restore-diagnostics.md) `DIAG-SNP-003`（event executor 快照；路径名保留） |
 | 41 | `GET` | `/api/v1/dns/domains` | [DNS、证书与密钥资产](dns-certificates-key-assets.md) |
 | 42 | `GET` | `/api/v1/dns/domains/{domainId}/records` | [DNS、证书与密钥资产](dns-certificates-key-assets.md) |
-| 43 | `GET` | `/api/v1/events` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`；AppDB `events` 进程行（state/module/level），筛选 origin/operationId/executionId/module/from/to/hadError |
-| 44 | `POST` | `/api/v1/events/clear` | [工程质量与发布](engineering-release.md) `ENG-EVT-002`；确认后清空 AppDB `events` + JSONL |
+| 43 | `GET` | `/api/v1/events` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`；LogDB `events` 进程行（state/module/level），筛选 origin/operationId/executionId/module/from/to/hadError |
+| 44 | `POST` | `/api/v1/events/clear` | [工程质量与发布](engineering-release.md) `ENG-EVT-002`；确认后清空 LogDB `events` + JSONL |
 | 45 | `GET` | `/api/v1/events/export` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`；NDJSON 导出 |
 | 46 | `GET` | `/api/v1/events/{eventId}` | [工程质量与发布](engineering-release.md) `ENG-EVT-001` |
 | 47 | `GET` | `/api/v1/events/{eventId}/logs` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`；JSONL 行（level/eventId/msg，无 state） |

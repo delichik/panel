@@ -49,11 +49,4 @@ func TestManualResolutionFencesVersionAndConcurrentDeclarations(t *testing.T) {
 	if successful != 1 {
 		t.Fatalf("concurrent declarations committed %d outcomes", successful)
 	}
-	var records int
-	if err := db.QueryRow(`SELECT count(*) FROM activity_events WHERE execution_id=? AND event_type='execution.verified'`, job.ExecutionID).Scan(&records); err != nil {
-		t.Fatal(err)
-	}
-	if records != 0 {
-		t.Fatalf("execution.verified must not write activity_events, got %d", records)
-	}
 }

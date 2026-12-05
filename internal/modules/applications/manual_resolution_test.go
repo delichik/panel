@@ -54,9 +54,9 @@ func TestManualJobResolutionPreservesHumanEvidenceWithoutFabricatedObservation(t
 	if err := store.MarkUncertain(ctx, job, "transport lost"); err != nil {
 		t.Fatal(err)
 	}
-	client := &manualTransportClient{activityTransportClient: &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.db, serverID: job.ServerID}}
+	client := &manualTransportClient{activityTransportClient: &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.eventsStoreDB(), serverID: job.ServerID}}
 	svc.runtimeClient = client
-	logging.SetContextStore(events.NewStore(svc.db))
+	logging.SetContextStore(events.NewStore(svc.eventsStoreDB()))
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 	if _, err := svc.ResolveExecutionManually(ctx, job.ExecutionID, "succeeded", "checked remote process"); err == nil {
 		t.Fatal("unauthenticated declaration accepted")
@@ -82,12 +82,12 @@ func TestManualJobResolutionPreservesHumanEvidenceWithoutFabricatedObservation(t
 	if observedState != "unknown" {
 		t.Fatalf("manual declaration fabricated runtime observation: %s", observedState)
 	}
-	var activityRows int
-	if err := svc.db.QueryRow(`SELECT count(*) FROM activity_events WHERE execution_id=?`, job.ExecutionID).Scan(&activityRows); err != nil {
+	var legacyTable int
+	if err := svc.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='activity_events'`).Scan(&legacyTable); err != nil {
 		t.Fatal(err)
 	}
-	if activityRows != 0 {
-		t.Fatalf("manual resolution must not write activity_events, got %d", activityRows)
+	if legacyTable != 0 {
+		t.Fatalf("retired activity_events table must not exist")
 	}
 	if _, err := svc.ResolveExecutionManually(userCtx, job.ExecutionID, "failed", "different declaration"); err == nil {
 		t.Fatal("terminal declaration was overwritten")
@@ -141,9 +141,9 @@ func TestManualPurgeSuccessRunsFinalizer(t *testing.T) {
 	if err := store.MarkUncertain(ctx, job, "transport lost"); err != nil {
 		t.Fatal(err)
 	}
-	client := &manualTransportClient{activityTransportClient: &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.db, serverID: job.ServerID}}
+	client := &manualTransportClient{activityTransportClient: &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.eventsStoreDB(), serverID: job.ServerID}}
 	svc.runtimeClient = client
-	logging.SetContextStore(events.NewStore(svc.db))
+	logging.SetContextStore(events.NewStore(svc.eventsStoreDB()))
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 	userCtx := activitylog.WithActor(ctx, activitylog.Actor{Kind: "user", ID: "admin", Name: "operator"})
 	if _, err := svc.ResolveExecutionManually(userCtx, job.ExecutionID, "succeeded", "confirmed remote purge completed"); err != nil {

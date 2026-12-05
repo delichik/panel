@@ -839,12 +839,12 @@ func TestApplicationReconcileScanDoesNotRewriteCachedInstanceObservation(t *test
 	if source != "reconcile" || state != "running" || generation != 99 || specHash != "reconcile-hash" || storedObservedAt != observedAt {
 		t.Fatalf("cached scan rewrote observation: source=%q state=%q generation=%d specHash=%q observedAt=%q", source, state, generation, specHash, storedObservedAt)
 	}
-	var rejections int
-	if err := store.AppDB().QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='observation.rejected'`).Scan(&rejections); err != nil {
+	var legacyTable int
+	if err := store.AppDB().QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='activity_events'`).Scan(&legacyTable); err != nil {
 		t.Fatal(err)
 	}
-	if rejections != 0 {
-		t.Fatalf("cached scan appended %d observation rejection warnings", rejections)
+	if legacyTable != 0 {
+		t.Fatalf("retired activity_events table must not exist")
 	}
 }
 

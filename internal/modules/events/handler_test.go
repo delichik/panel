@@ -39,8 +39,8 @@ func openTestHandler(t *testing.T) (*modevents.Handler, *events.Store, string) {
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		t.Fatalf("mkdir logs: %v", err)
 	}
-	svc := modevents.NewService(store.AppDB(), logDir)
-	return modevents.NewHandler(svc), events.NewStore(store.AppDB()), logDir
+	svc := modevents.NewService(store.LogDB(), logDir)
+	return modevents.NewHandler(svc), events.NewStore(store.LogDB()), logDir
 }
 
 func decodeData(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {

@@ -2325,13 +2325,14 @@ func newTestServiceWithOptions(t *testing.T, opts ...Option) (*Service, *fakeRun
 		}
 	}
 	taskSvc := tasks.NewService(store.AppDB())
+	allOpts := append([]Option{WithEventsDB(store.LogDB())}, opts...)
 	svc := NewServiceWithOptions(store.AppDB(), runtime, taskSvc, Config{
 		Namespace:      "apps",
 		Region:         "global",
 		Datacenter:     "dc1",
 		SaveSessionDir: filepath.Join(dir, "sessions"),
 		DataRoot:       cfg.DataRoot,
-	}, opts...)
+	}, allOpts...)
 	svc.RegisterTasks(taskSvc)
 	svc.SetServerProvider(servers)
 	svc.SetApplicationReconcileTrigger(&fakeApplicationReconcileTrigger{svc: svc, tasks: taskSvc})

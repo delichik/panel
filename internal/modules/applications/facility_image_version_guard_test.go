@@ -60,7 +60,7 @@ func TestResolveExecutionAppliesFacilityProxyImageVersionGuard(t *testing.T) {
 	ctx := context.Background()
 	svc, base, _, closeStore := newTestService(t)
 	defer closeStore()
-	logging.SetContextStore(events.NewStore(svc.db))
+	logging.SetContextStore(events.NewStore(svc.eventsStoreDB()))
 	defer logging.SetContextStore(nil)
 
 	spool, err := executionevents.Open(t.TempDir())
@@ -82,7 +82,7 @@ func TestResolveExecutionAppliesFacilityProxyImageVersionGuard(t *testing.T) {
 		DesiredSpecHash:     "proxy-hash",
 		RenderedRuntimeSpec: []byte(`{"image":"nginx:1.27-alpine"}`),
 	}
-	client := &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.db, serverID: req.ServerID}
+	client := &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.eventsStoreDB(), serverID: req.ServerID}
 	svc.runtimeClient = client
 
 	session, _, err := spool.Begin(ctx, agentcontract.RuntimeReconcileRequest{

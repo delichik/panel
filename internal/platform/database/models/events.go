@@ -1,6 +1,6 @@
 package models
 
-// Event 对应 AppDB events：一次过程的索引（状态渠道）；日志正文在 JSONL 文件。
+// Event 对应 LogDB events：一次过程的索引（状态渠道）；日志正文在 <dataRoot>/logs JSONL 文件。
 type Event struct {
 	ID            string `orm:"primary_key;column:id"`
 	Module        string `orm:"not_null"`

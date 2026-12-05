@@ -66,10 +66,15 @@ func (waveExtra) ExtraIndexDDL() map[string][]string {
 
 func TestAutoMigrateModelsScopesToGivenModels(t *testing.T) {
 	db := openTestDB(t)
-	if _, err := db.Exec(`CREATE TABLE wave_untouched (id TEXT PRIMARY KEY, name TEXT NOT NULL)`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE wave_unknown (id TEXT PRIMARY KEY, name TEXT NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	report, err := AutoMigrateModels(context.Background(), db, []any{&waveBasic{}}, WithDestructive(true))
+	if _, err := db.Exec(`CREATE TABLE ` + TempTablePrefix + `keep_me (id TEXT PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	// WithSkipDropTables(true) keeps legacy/unknown tables readable during
+	// multi-stage migrations until PruneUnknownTables runs at the end.
+	report, err := AutoMigrateModels(context.Background(), db, []any{&waveBasic{}}, WithDestructive(true), WithSkipDropTables(true))
 	if err != nil {
 		t.Fatalf("AutoMigrateModels: %v", err)
 	}
@@ -77,15 +82,35 @@ func TestAutoMigrateModelsScopesToGivenModels(t *testing.T) {
 		t.Fatalf("AddedTables = %v", report.AddedTables)
 	}
 	if len(report.DroppedTables) != 0 {
-		t.Fatalf("DroppedTables = %v", report.DroppedTables)
+		t.Fatalf("DroppedTables with SkipDropTables = %v", report.DroppedTables)
 	}
-	if len(report.Pending) != 0 {
-		t.Fatalf("Pending = %v", report.Pending)
+	if !tableExists(t, db, "wave_unknown") || !tableExists(t, db, TempTablePrefix+"keep_me") {
+		t.Fatal("tables must remain intact while SkipDropTables is true")
 	}
-	if !tableExists(t, db, "wave_untouched") {
-		t.Fatal("non-listed table must stay untouched")
+
+	// PruneUnknownTables drops unknown tables while preserving declared models
+	// and unified-prefix temporary tables.
+	pruneReport, err := PruneUnknownTables(context.Background(), db, []any{&waveBasic{}}, WithDestructive(true))
+	if err != nil {
+		t.Fatalf("PruneUnknownTables: %v", err)
 	}
-	// second destructive pass still leaves the non-listed table alone.
+	if !contains(pruneReport.DroppedTables, "wave_unknown") {
+		t.Fatalf("DroppedTables = %v, want wave_unknown", pruneReport.DroppedTables)
+	}
+	if len(pruneReport.Pending) != 0 {
+		t.Fatalf("Pending = %v", pruneReport.Pending)
+	}
+	if tableExists(t, db, "wave_unknown") {
+		t.Fatal("unknown table must be dropped")
+	}
+	if !tableExists(t, db, TempTablePrefix+"keep_me") {
+		t.Fatal("TempTablePrefix table must be skipped during pruning")
+	}
+	if !tableExists(t, db, "wave_basic") {
+		t.Fatal("declared model table must survive pruning")
+	}
+
+	// Second destructive pass is idempotent and leaves TempTablePrefix untouched.
 	report2, err := AutoMigrateModels(context.Background(), db, []any{&waveBasic{}}, WithDestructive(true))
 	if err != nil {
 		t.Fatalf("AutoMigrateModels(2nd): %v", err)
@@ -93,8 +118,8 @@ func TestAutoMigrateModelsScopesToGivenModels(t *testing.T) {
 	if len(report2.DroppedTables) != 0 || len(report2.Pending) != 0 {
 		t.Fatalf("2nd pass drift: %+v", report2)
 	}
-	if !tableExists(t, db, "wave_untouched") {
-		t.Fatal("non-listed table must survive a destructive pass")
+	if !tableExists(t, db, TempTablePrefix+"keep_me") {
+		t.Fatal("TempTablePrefix table must survive subsequent destructive passes")
 	}
 }
 
@@ -121,11 +146,27 @@ type waveReserved struct {
 
 func (waveReserved) TableName() string { return "orm_meta" }
 
+type waveTempReserved struct {
+	ID string `orm:"primary_key"`
+}
+
+func (waveTempReserved) TableName() string { return TempTablePrefix + "model" }
+
 func TestAutoMigrateModelsRejectsReservedTableName(t *testing.T) {
 	db := openTestDB(t)
+	if err := Register(&waveReserved{}); err == nil || !strings.Contains(err.Error(), "reserved table name") {
+		t.Fatalf("Register(reserved): expected reserved table name error, got %v", err)
+	}
+	if err := Register(&waveTempReserved{}); err == nil || !strings.Contains(err.Error(), "reserved table name") {
+		t.Fatalf("Register(temp): expected reserved table name error for temp prefix, got %v", err)
+	}
 	_, err := AutoMigrateModels(context.Background(), db, []any{&waveReserved{}})
 	if err == nil || !strings.Contains(err.Error(), "reserved table name") {
 		t.Fatalf("expected reserved table name error, got %v", err)
+	}
+	_, err = AutoMigrateModels(context.Background(), db, []any{&waveTempReserved{}})
+	if err == nil || !strings.Contains(err.Error(), "reserved table name") {
+		t.Fatalf("expected reserved table name error for temp prefix, got %v", err)
 	}
 }
 

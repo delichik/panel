@@ -88,6 +88,9 @@ func Register(models ...any) error {
 		if err != nil {
 			return err
 		}
+		if isReservedTable(info.table) || IsTempTable(info.table) {
+			return fmt.Errorf("orm: model %v uses reserved table name %q", info.typ, info.table)
+		}
 		parsed = append(parsed, info)
 	}
 	metaMu.Lock()

@@ -3,17 +3,14 @@ package panel
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"panel/internal/modules/tasks"
 	"strings"
 	"sync"
 	"time"
 
 	"go.uber.org/zap"
-	"panel/internal/modules/activity"
 	auth "panel/internal/modules/identity"
 	"panel/internal/modules/runtimeevents"
 	"panel/internal/platform/activitylog"
@@ -27,7 +24,6 @@ import (
 // systemEventWriter writes system observations via unified logging.
 type systemEventWriter struct {
 	maintenance maintenance.Gate
-	service     *activity.Service
 	mu          sync.Mutex
 	cancel      context.CancelFunc
 	done        chan struct{}
@@ -178,45 +174,8 @@ func (a *App) activityAuth(next http.Handler) http.Handler {
 		if receivedID != "" {
 			a.finishRequest(ctx, r, capture, receivedID)
 		}
-		capture.finish(ctx, a.activity)
+		capture.finish(ctx)
 	}))
-}
-
-func activityCommands(service *tasks.Service, db *sql.DB) func(context.Context, []activity.Execution) []activity.Command {
-	return func(ctx context.Context, executions []activity.Execution) []activity.Command {
-		out := []activity.Command{}
-		seen := map[string]bool{}
-		for _, execution := range executions {
-			taskID, _, _ := strings.Cut(execution.ExecutionID, ":attempt:")
-			if seen[taskID] {
-				continue
-			}
-			seen[taskID] = true
-			task, err := service.Get(ctx, taskID)
-			if err != nil {
-				var count int
-				if db != nil && db.QueryRowContext(ctx, `SELECT COUNT(*) FROM event_runs WHERE type='application_deploy' AND execution_id=? AND status='running' AND error_class='uncertainty'`, execution.ExecutionID).Scan(&count) == nil && count > 0 {
-					out = append(out, activity.Command{Kind: "resolve", ExecutionID: execution.ExecutionID})
-				}
-				continue
-			}
-			if task.Status == tasks.StatusRunning && task.Stage == "uncertain" {
-				out = append(out, activity.Command{Kind: "resolve", ExecutionID: task.ID})
-				continue
-			}
-			def, ok := service.Registry().Definition(task.Type)
-			if !ok || def.Execute == nil {
-				continue
-			}
-			if def.AllowRetry && (task.Status == tasks.StatusFailed || task.Status == tasks.StatusFailedRetryable || task.Status == tasks.StatusBlocked) {
-				out = append(out, activity.Command{Kind: "retry", ExecutionID: task.ID})
-			}
-			if def.AllowRunNow && (task.Status == tasks.StatusQueued || task.Status == tasks.StatusScheduled || task.Status == tasks.StatusFailedRetryable) {
-				out = append(out, activity.Command{Kind: "run-now", ExecutionID: task.ID})
-			}
-		}
-		return out
-	}
 }
 
 type activityResponse struct {
@@ -266,7 +225,7 @@ func (w *activityResponse) Flush() {
 		f.Flush()
 	}
 }
-func (w *activityResponse) finish(ctx context.Context, _ *activity.Service) {
+func (w *activityResponse) finish(ctx context.Context) {
 	if w.streaming {
 		return
 	}

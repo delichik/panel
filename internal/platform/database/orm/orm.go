@@ -13,10 +13,11 @@ import (
 	"strings"
 )
 
-// Options configures AutoMigrate.
+// Options configures AutoMigrate, AutoMigrateModels, and PruneUnknownTables.
 type Options struct {
-	Destructive bool
-	Logger      func(format string, args ...any)
+	Destructive    bool
+	SkipDropTables bool
+	Logger         func(format string, args ...any)
 }
 
 // Option mutates Options.
@@ -26,6 +27,13 @@ type Option func(*Options)
 // (dropping columns, indexes and tables). The default is false.
 func WithDestructive(b bool) Option {
 	return func(o *Options) { o.Destructive = b }
+}
+
+// WithSkipDropTables defers unknown-table pruning during AutoMigrateModels so
+// multi-stage migrations can read legacy tables before PruneUnknownTables runs
+// at the very end of database migration.
+func WithSkipDropTables(b bool) Option {
+	return func(o *Options) { o.SkipDropTables = b }
 }
 
 // WithLogger installs a logger for migration progress messages.

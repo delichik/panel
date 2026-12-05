@@ -51,12 +51,12 @@ func TestPlanningFailureIsVisibleWithoutJobAndClearsAfterSuccessfulPlan(t *testi
 	if jobs := jobsForApplication(t, svc, app.ID); len(jobs) != 0 {
 		t.Fatalf("failed plan created jobs: %#v", jobs)
 	}
-	var events int
-	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='operation.failed' AND operation_id=?`, issue.OperationID).Scan(&events); err != nil {
+	var legacyTable int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='activity_events'`).Scan(&legacyTable); err != nil {
 		t.Fatal(err)
 	}
-	if events != 0 {
-		t.Fatalf("planning failure must not write activity_events, got %d", events)
+	if legacyTable != 0 {
+		t.Fatalf("retired activity_events table must not exist")
 	}
 	page, err := svc.ListSummaries(ctx, 1, 20, "")
 	if err != nil || len(page.Items) != 1 || page.Items[0].PlanningError == nil {
@@ -258,7 +258,7 @@ func TestMonitoringJobWithProgressStageShowsDeploying(t *testing.T) {
 func TestPlanFailureWithContextStorePersistsErrorWithoutDeadlock(t *testing.T) {
 	svc, _, _, closeStore := newTestService(t)
 	defer closeStore()
-	eventsStore := events.NewStore(svc.db)
+	eventsStore := events.NewStore(svc.eventsStoreDB())
 	logging.SetContextStore(eventsStore)
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 

@@ -440,7 +440,8 @@ func TestMigrateRebuildDropsStaleTempTableAndCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Simulate a crashed previous rebuild that left its temp table behind.
-	if _, err := db.Exec(`CREATE TABLE "__orm_rebuild_mig_rebuild_tx" (id TEXT PRIMARY KEY)`); err != nil {
+	staleTmp := TempTablePrefix + "orm_rebuild_mig_rebuild_tx"
+	if _, err := db.Exec(`CREATE TABLE "` + staleTmp + `" (id TEXT PRIMARY KEY)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := Register(&migRebuildTxV2{}); err != nil {
@@ -450,7 +451,7 @@ func TestMigrateRebuildDropsStaleTempTableAndCommits(t *testing.T) {
 	if !contains(r.RebuiltTables, "mig_rebuild_tx") {
 		t.Fatalf("RebuiltTables = %v", r.RebuiltTables)
 	}
-	if tableExists(t, db, "__orm_rebuild_mig_rebuild_tx") {
+	if tableExists(t, db, staleTmp) {
 		t.Fatal("stale rebuild temp table should be dropped")
 	}
 	var name string
@@ -723,10 +724,11 @@ func TestMigrateDropTableCyclePending(t *testing.T) {
 	}
 }
 
-func TestMigrateDropTableBlockedByUnmanagedChild(t *testing.T) {
+func TestMigrateDropTableBlockedByPreservedTempChild(t *testing.T) {
 	db := openTestDB(t)
 	seedManaged(t, db, "mig_unm_p", `CREATE TABLE mig_unm_p (id TEXT PRIMARY KEY)`, simpleCols("id", "TEXT", true, true), nil, nil)
-	if _, err := db.Exec(`CREATE TABLE mig_unm_child (id TEXT PRIMARY KEY, pid TEXT REFERENCES mig_unm_p(id))`); err != nil {
+	// A preserved TempTablePrefix table referencing an unknown parent blocks dropping it.
+	if _, err := db.Exec(`CREATE TABLE ` + TempTablePrefix + `child (id TEXT PRIMARY KEY, pid TEXT REFERENCES mig_unm_p(id))`); err != nil {
 		t.Fatal(err)
 	}
 	r := runMigrate(t, db, true)
@@ -734,7 +736,67 @@ func TestMigrateDropTableBlockedByUnmanagedChild(t *testing.T) {
 		t.Fatalf("Pending = %v", r.Pending)
 	}
 	if !tableExists(t, db, "mig_unm_p") {
-		t.Fatal("parent dropped despite unmanaged child reference")
+		t.Fatal("parent dropped despite preserved temp child reference")
+	}
+	if !tableExists(t, db, TempTablePrefix+"child") {
+		t.Fatal("TempTablePrefix child must be skipped")
+	}
+}
+
+func TestMigrateKnownTablesOnlyDropsUnknownAndVirtualSkipsTemp(t *testing.T) {
+	db := openTestDB(t)
+	if err := Register(&migBasic{}); err != nil {
+		t.Fatal(err)
+	}
+	// Create unknown parent + unknown child (neither ever in orm_meta),
+	// an unknown FTS5 virtual table (with shadow tables), and a __tmp_* table.
+	for _, ddl := range []string{
+		`CREATE TABLE legacy_parent (id TEXT PRIMARY KEY)`,
+		`CREATE TABLE legacy_child (id TEXT PRIMARY KEY, pid TEXT REFERENCES legacy_parent(id))`,
+		`CREATE VIRTUAL TABLE legacy_search USING fts5(body, tokenize='trigram')`,
+		`INSERT INTO legacy_search(body) VALUES('hello world')`,
+		`CREATE TABLE ` + TempTablePrefix + `work (id TEXT PRIMARY KEY)`,
+	} {
+		if _, err := db.Exec(ddl); err != nil {
+			t.Fatalf("setup %q: %v", ddl, err)
+		}
+	}
+
+	// Non-destructive pass reports unknown tables in SkippedDestructive, skips __tmp_work, drops nothing.
+	r1 := runMigrate(t, db, false)
+	if !contains(r1.SkippedDestructive, "table legacy_parent") ||
+		!contains(r1.SkippedDestructive, "table legacy_child") ||
+		!contains(r1.SkippedDestructive, "table legacy_search") {
+		t.Fatalf("SkippedDestructive = %v", r1.SkippedDestructive)
+	}
+	if contains(r1.SkippedDestructive, "table "+TempTablePrefix+"work") {
+		t.Fatalf("TempTablePrefix table must not appear in SkippedDestructive: %v", r1.SkippedDestructive)
+	}
+	if len(r1.Pending) != 0 {
+		t.Fatalf("non-destructive Pending = %v", r1.Pending)
+	}
+	if !tableExists(t, db, "legacy_parent") || !tableExists(t, db, "legacy_search") {
+		t.Fatal("non-destructive pass must not drop tables")
+	}
+
+	// Destructive pass drops unknown FTS5 virtual table (+ shadow tables) and
+	// unknown regular tables (child before parent), keeping mig_basic and __tmp_work.
+	r2 := runMigrate(t, db, true)
+	if len(r2.Pending) != 0 {
+		t.Fatalf("destructive Pending = %v", r2.Pending)
+	}
+	for _, want := range []string{"legacy_search", "legacy_child", "legacy_parent"} {
+		if !contains(r2.DroppedTables, want) {
+			t.Fatalf("DroppedTables = %v, missing %s", r2.DroppedTables, want)
+		}
+	}
+	for _, gone := range []string{"legacy_parent", "legacy_child", "legacy_search", "legacy_search_data", "legacy_search_content", "legacy_search_docsize"} {
+		if tableExists(t, db, gone) {
+			t.Fatalf("unknown table %s should have been dropped", gone)
+		}
+	}
+	if !tableExists(t, db, "mig_basic") || !tableExists(t, db, TempTablePrefix+"work") {
+		t.Fatal("known model table and TempTablePrefix table must survive")
 	}
 }
 

@@ -41,7 +41,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		{s.securityDB, models.SecurityModels()},
 	}
 	for _, pass := range dbs {
-		if _, err := orm.AutoMigrateModels(ctx, pass.db, pass.models, orm.WithDestructive(true)); err != nil {
+		if _, err := orm.AutoMigrateModels(ctx, pass.db, pass.models, orm.WithDestructive(true), orm.WithSkipDropTables(true)); err != nil {
 			return fmt.Errorf("auto migrate schema: %w", err)
 		}
 	}
@@ -55,12 +55,13 @@ func (s *Store) Migrate(ctx context.Context) error {
 		}
 	}
 	// application_revisions used to be written to LogDB. Copy the immutable
-	// snapshots forward before new planners start creating AppDB jobs. The
-	// legacy table remains readable for older diagnostics, but it is no longer
-	// part of the control-plane write path.
+	// snapshots forward before unknown-table pruning drops the retired LogDB
+	// table at the end of Migrate.
 	if err := s.migrateApplicationRevisionsToAppDB(ctx); err != nil {
 		return fmt.Errorf("migrate application revisions: %w", err)
 	}
+	// Legacy AppDB events / log_contexts rows are ephemeral diagnostic logs and
+	// are intentionally discarded when Step 8 prunes unknown tables.
 	// 3. Cheap idempotent normalization that must re-run on every start so
 	//    rows inserted between restarts stay normalized.
 	if err := normalizeAppDefaultsOn(ctx, s.appDB); err != nil {
@@ -99,15 +100,22 @@ func (s *Store) Migrate(ctx context.Context) error {
 	//    module-level one-time migrations that run after Open, and the ORM
 	//    would otherwise drop them before those migrations can read them.
 	for _, pass := range dbs {
-		if _, err := orm.AutoMigrateModels(ctx, pass.db, pass.models); err != nil {
+		if _, err := orm.AutoMigrateModels(ctx, pass.db, pass.models, orm.WithSkipDropTables(true)); err != nil {
 			return fmt.Errorf("auto migrate refresh: %w", err)
 		}
 	}
-	if err := activitylog.Migrate(ctx, s.appDB); err != nil {
-		return err
-	}
+	// Drop any legacy activity_* control triggers left on event_runs /
+	// application_instances before unknown-table pruning drops retired tables.
 	if err := activitylog.InstallControlTriggers(ctx, s.appDB); err != nil {
 		return err
+	}
+	// 8. Final step: enforce known-tables-only across all databases after every
+	//    data migration has finished reading legacy tables. Keeps only declared
+	//    models, ORM metadata tables, sqlite_* internals, and __tmp_* temp tables.
+	for _, pass := range dbs {
+		if _, err := orm.PruneUnknownTables(ctx, pass.db, pass.models, orm.WithDestructive(true)); err != nil {
+			return fmt.Errorf("prune unknown tables: %w", err)
+		}
 	}
 	return nil
 }
@@ -135,9 +143,6 @@ func preAppMigrationSteps() []orm.Step {
 		}},
 		{ID: "migrate_reverse_proxy_routes_table", Run: func(ctx context.Context, tx *sql.Tx) error {
 			return migrateReverseProxyRoutesTableOn(ctx, tx)
-		}},
-		{ID: "rename_log_contexts_to_events", Run: func(ctx context.Context, tx *sql.Tx) error {
-			return renameLogContextsToEventsOn(ctx, tx)
 		}},
 		{ID: "rename_tasks_to_event_runs", Run: func(ctx context.Context, tx *sql.Tx) error {
 			return renameTasksToEventRunsOn(ctx, tx)
@@ -359,53 +364,6 @@ func tableExistsOn(ctx context.Context, q migrationExecutor, name string) (bool,
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name=?`, name).Scan(&n)
 	return n > 0, err
-}
-
-func renameLogContextsToEventsOn(ctx context.Context, q migrationExecutor) error {
-	hasLegacy, err := tableExistsOn(ctx, q, "log_contexts")
-	if err != nil || !hasLegacy {
-		return err
-	}
-	hasEvents, err := tableExistsOn(ctx, q, "events")
-	if err != nil {
-		return err
-	}
-	if hasEvents {
-		if _, err := q.ExecContext(ctx, `DROP TABLE IF EXISTS log_contexts`); err != nil {
-			return err
-		}
-		return nil
-	}
-	if _, err := q.ExecContext(ctx, `ALTER TABLE log_contexts RENAME TO events`); err != nil {
-		return err
-	}
-	// stream_id → id
-	cols, err := tableColumnsOn(ctx, q, "events")
-	if err != nil {
-		return err
-	}
-	if cols["stream_id"] && !cols["id"] {
-		if _, err := q.ExecContext(ctx, `ALTER TABLE events RENAME COLUMN stream_id TO id`); err != nil {
-			return err
-		}
-	}
-	if cols["result"] && !cols["state"] {
-		if _, err := q.ExecContext(ctx, `ALTER TABLE events RENAME COLUMN result TO state`); err != nil {
-			return err
-		}
-		if _, err := q.ExecContext(ctx, `UPDATE events SET state='running' WHERE TRIM(COALESCE(state,''))='' AND TRIM(COALESCE(finished_at,''))=''`); err != nil {
-			return err
-		}
-	}
-	if !cols["level"] {
-		if _, err := q.ExecContext(ctx, `ALTER TABLE events ADD COLUMN level TEXT NOT NULL DEFAULT 'info'`); err != nil {
-			return err
-		}
-		if _, err := q.ExecContext(ctx, `UPDATE events SET level='error' WHERE had_error!=0`); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func renameTasksToEventRunsOn(ctx context.Context, q migrationExecutor) error {
@@ -1500,7 +1458,11 @@ func migrateReverseProxyConfigurationOn(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE facility_app_configs_new (
+	tmpTable := orm.TempTablePrefix + "facility_app_configs"
+	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+tmpTable); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE `+tmpTable+` (
 		id TEXT PRIMARY KEY,
 		version INTEGER NOT NULL DEFAULT 1,
 		deployment_server_ids_json TEXT NOT NULL DEFAULT '[]',
@@ -1515,14 +1477,14 @@ func migrateReverseProxyConfigurationOn(ctx context.Context, tx *sql.Tx) error {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO facility_app_configs_new(id,version,deployment_server_ids_json,domains_json,last_error,updated_at) VALUES(?,?,?,?,?,?)`, row.ID, 1, row.ServersRaw, string(domainsRaw), row.LastError, row.UpdatedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO `+tmpTable+`(id,version,deployment_server_ids_json,domains_json,last_error,updated_at) VALUES(?,?,?,?,?,?)`, row.ID, 1, row.ServersRaw, string(domainsRaw), row.LastError, row.UpdatedAt); err != nil {
 			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DROP TABLE facility_app_configs`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `ALTER TABLE facility_app_configs_new RENAME TO facility_app_configs`); err != nil {
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE `+tmpTable+` RENAME TO facility_app_configs`); err != nil {
 		return err
 	}
 	return nil
@@ -1972,7 +1934,11 @@ func migrateCertificateScopeConstraintOn(ctx context.Context, tx *sql.Tx) error 
 	if strings.Contains(createSQL, "'prefixes'") {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE certificates_new (
+	tmpTable := orm.TempTablePrefix + "certificates"
+	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+tmpTable); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE `+tmpTable+` (
 		id TEXT PRIMARY KEY,
 		asset_id TEXT NOT NULL DEFAULT '',
 		name TEXT NOT NULL,
@@ -1997,14 +1963,14 @@ func migrateCertificateScopeConstraintOn(ctx context.Context, tx *sql.Tx) error 
 	)`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO certificates_new(id,asset_id,name,domain_id,domain,prefix,scope,domains_json,variable_name,certificate_path,private_key_path,issuer,status,last_error,auto_renew,next_renew_at,not_before,not_after,created_at,updated_at)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO `+tmpTable+`(id,asset_id,name,domain_id,domain,prefix,scope,domains_json,variable_name,certificate_path,private_key_path,issuer,status,last_error,auto_renew,next_renew_at,not_before,not_after,created_at,updated_at)
 		SELECT id,COALESCE(asset_id,''),name,domain_id,domain,prefix,scope,domains_json,variable_name,certificate_path,private_key_path,issuer,status,last_error,auto_renew,next_renew_at,not_before,not_after,created_at,updated_at FROM certificates`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DROP TABLE certificates`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `ALTER TABLE certificates_new RENAME TO certificates`); err != nil {
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE `+tmpTable+` RENAME TO certificates`); err != nil {
 		return err
 	}
 	return nil

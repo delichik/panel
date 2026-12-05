@@ -147,7 +147,7 @@
 - 存储共享导出生效判定修复（2026-11-12）：Agent `StorageStatus` 不再仅用 `pgrep -x rpc.nfsd`（Ubuntu 24.04+ 上 rpc.nfsd 写完 `/proc/fs/nfsd/threads` 即退出，导致导出已加载仍报「nfs server process is not running」）；改为优先 threads>0，回退 rpc.nfsd 进程。不新增路由/API/表；对应 `FAC-STO-008`。
 - 应用详情的容器日志增加实例选择、单实例自动加载、手动刷新及请求取消；既有 logs API 必传 instanceId，未新增路由/API/数据库字段。对应 `APP-RUN-002`、`UI-APP-007`。
 
-- 可观测性 `/activity` 与旧 `/operations`、`/tasks` 收敛为 `/events`（AppDB **过程**行：一件事，state/module/level）+ `/logs`（JSONL 行：level+eventId，无 state；瞬时诊断只在此）；普通日志不得自动新建 `events` 行（`ENG-LOG-007`）。过程行 title/summary 须符合 `ENG-EVT-010`（人话、可深链）；部署决策须更新意图主过程。旧路由兼容重定向。产品读走 `/api/v1/events*` 与 `/api/v1/logs`（`eventId` 可选；legacy `/api/v1/log-contexts*` 仍可用）。对应 `UI-EVT-004..007`、`UI-LOG-001..003`、`ENG-EVT-001`/`ENG-EVT-010`（`UI-ACT-*`、`ENG-LOG-008`、`LOG-CTX-*` 已废弃）；前端证据含 `IntentRecordsPage.test.ts`、`logs/index.test.ts`、`events`/`logs` API/mock、`activityRedirect`/`activityReference`。RunEngine Phase A 不改这条诊断读面，也不新增执行页路由（`ENG-RUN-002`，`UI-EVT-004` 不变）。
+- 可观测性 `/activity` 与旧 `/operations`、`/tasks` 收敛为 `/events`（LogDB **过程**行：一件事，state/module/level）+ `/logs`（JSONL 行：level+eventId，无 state；瞬时诊断只在此）；普通日志不得自动新建 `events` 行（`ENG-LOG-007`）。过程行 title/summary 须符合 `ENG-EVT-010`（人话、可深链）；部署决策须更新意图主过程。旧路由兼容重定向。产品读走 `/api/v1/events*` 与 `/api/v1/logs`（`eventId` 可选；legacy `/api/v1/log-contexts*` 仍可用）。对应 `UI-EVT-004..007`、`UI-LOG-001..003`、`ENG-EVT-001`/`ENG-EVT-010`（`UI-ACT-*`、`ENG-LOG-008`、`LOG-CTX-*` 已废弃）；前端证据含 `IntentRecordsPage.test.ts`、`logs/index.test.ts`、`events`/`logs` API/mock、`activityRedirect`/`activityReference`。RunEngine Phase A 不改这条诊断读面，也不新增执行页路由（`ENG-RUN-002`，`UI-EVT-004` 不变）。
 
 `web/src/router/index.ts` 当前含 31 条路由 `path:` 声明（含父路由、重定向与 catch-all；设置页 9 条已合并为 1 条 redirect + 1 条 `settings/:section`）。逐操作标准见 `ui-pages.md`，全局守卫及慢网路由进行中反馈见 `ui-shell-and-conventions.md`。
 
@@ -256,27 +256,28 @@
 
 ## 4. 持久化基线
 
-当前 ORM 模型有 49 个数据库内表声明；`application_revisions` 在 app 与 log 库分别存在，含义不同。coordination 库当前 0 个业务模型。
+当前 ORM 模型按五库隔离声明（AppDB 46 + LogDB 4 + CoordDB 0 + MetricsDB 1 + SecurityDB 2 = **53** 张表）；`Store.Migrate` 在全部迁移步骤末尾执行 `orm.PruneUnknownTables`，仅保留各库已知模型表、`orm_meta`/`orm_migrations`、`sqlite_*` 与统一前缀临时表（`__tmp_*`）。
 
 | 数据库 | 在管表 |
 | --- | --- |
-| app | `credentials`、`servers`、`package_updates`、`package_refreshes`、`image_updates`、`image_refreshes`、`applications`、`application_persistent_locations`、`application_reconcile_states`、`container_observations`、`docker_resource_snapshots`、`application_revisions`、`dns_domains`、`dns_record_snapshots`、`application_edit_sessions`、`application_edit_session_files`、`application_edit_session_operations`、`application_files`、`application_instances`、`facility_app_configs`、`facility_static_assets`、`reverse_proxy_routes`、`facility_proxy_image_states`、`facility_edit_sessions`、`facility_edit_session_assets`、`facility_edit_session_operations`、`storage_share_configs`、`storage_share_partitions`、`network_probe_configs`、`network_probe_results`、`metrics_facility_configs`、`appearance_settings`、`certificates`、`self_signed_certificates`、`key_assets`、`overview_card_configurations`、`runtime_settings`、`auth_state`、`auth_accounts`、`events`、`event_runs`、`event_run_steps` |
-| log | `application_revisions`、`runtime_events`、`runtime_event_details`、`key_asset_exports` |
+| app | `credentials`、`servers`、`package_updates`、`package_refreshes`、`image_updates`、`image_refreshes`、`applications`、`application_persistent_locations`、`application_reconcile_states`、`container_observations`、`docker_resource_snapshots`、`application_revisions`、`dns_domains`、`dns_record_snapshots`、`application_edit_sessions`、`application_edit_session_files`、`application_edit_session_operations`、`application_files`、`application_instances`、`facility_app_configs`、`facility_static_assets`、`reverse_proxy_routes`、`facility_proxy_image_states`、`facility_edit_sessions`、`facility_edit_session_assets`、`facility_edit_session_operations`、`storage_share_configs`、`storage_share_partitions`、`network_probe_configs`、`network_probe_results`、`metrics_facility_configs`、`appearance_settings`、`certificates`、`self_signed_certificates`、`key_assets`、`overview_card_configurations`、`runtime_settings`、`auth_state`、`backup_records`、`users`、`roles`、`role_permissions`、`user_roles`、`access_credentials`、`event_runs`、`event_run_steps` |
+| log | `events`、`runtime_events`、`runtime_event_details`、`key_asset_exports` |
 | coordination | 无业务表 |
 | metrics | `metrics_snapshots` |
+| security | `ssh_access_sessions`、`ssh_access_attempts` |
 
 - `COV-DATA-001`：新增表必须列入正确数据库；同名跨库表必须分别说明用途、备份和迁移，不得按表名误连。
 - `COV-DATA-002`：删除表必须同时处理模型、迁移、索引、外键、服务查询、备份恢复和旧版本升级；仅从 `AllModels` 移除不构成安全删除。
-- `COV-DATA-003`：AppDB 遗留 `activity_events/activity_evidence_chunks` 仍为专有只追加 schema（不计入 ORM 模型数量），但新产品/过程事实改走 JSONL + AppDB `events`（进程行索引）；LogDB 的 Activity projection/checkpoint/FTS 保留为遗留只读索引，启动不再投影新事实。
+- `COV-DATA-003`：已退役的 `internal/modules/activity` 及 AppDB `activity_events`/`activity_evidence_chunks`/旧 `events` 与 LogDB Activity projection/checkpoint/FTS 及旧 `application_revisions` 不再在启动时创建或关联，升级旧库时在迁移末尾由 `orm.PruneUnknownTables` 自动删除（旧 AppDB `events` 作为临时诊断日志直接丢弃）；产品/过程事实统一走 JSONL + LogDB `events`。
 
-- `applications.planning_error_json` 保存当前规划诊断，默认空值；随应用进入备份/恢复，旧数据库由 ORM 增列且不修改原有配置。失败与恢复事件继续使用 AppDB 活动日志，不新增表；对应 `APP-PLAN-001`、`ORCH-PLAN-006`。
+- `applications.planning_error_json` 保存当前规划诊断，默认空值；随应用进入备份/恢复，旧数据库由 ORM 增列且不修改原有配置。失败与恢复事件继续使用统一事件日志，不新增表；对应 `APP-PLAN-001`、`ORCH-PLAN-006`。
 - Debug 清理同步清除 `applications.planning_error_json`，保留资源版本和期望/观测事实。清理状态为当前进程状态，会话标记只保存未确认清理的 runId；本轮无数据库 schema 变更，对应 `DIAG-CLR-002/007`。
 
 - 内部例行 event run 的日志降噪不新增表：AppDB `event_runs` 由 ORM 自动增列 `quiet`（`NOT NULL DEFAULT 0`，自旧 `tasks` 迁移后存量行保持 info），创建 run 时由注册定义写入；对应 `TASK-REG-003`。
 - 服务器连接代理模式不新增表：`servers` 由 ORM 自动增列 `proxy_mode`（`TEXT NOT NULL DEFAULT 'direct'`）、`tunnel_server_id`、`socks5_address`、`socks5_username`、`socks5_password_ciphertext`（均 `TEXT NOT NULL DEFAULT ''`）；`tunnel_server_id` 不加外键，允许悬空以表达“隧道服务器已删除”，因此删除隧道服务器不必级联改写依赖方。SOCKS5 密码经 secretstore 加密，associated data 固定为 `assetID=serverID`、`assetType="server_proxy"`、`field="socks5_password"`，明文永不落库。旧 alpha 数据由增列默认值直接等价 `direct`，无需一次性数据迁移，既有服务器字段与行不得被改写；备份/恢复沿用 `servers` 表既有清单。对应 `SRV-PROXY-007`、`SRV-PROXY-013`、`DATA-MIG-008`。
 - 网络探测设施与磁盘 IO（2026-11-16）：新增 app 库 `network_probe_configs`（单行 `id='network_probe'`，`mode` 带 `CHECK(mode IN ('all','selected'))`，`server_ids_json`、`version`、`updated_at`）与 `network_probe_results`（主键 `(source_server_id,target_server_id)`、`target_address`、`sampled_at`、`latency_ms`、`packet_loss_percent`、`sent`、`received`、`error`，另有 `idx_network_probe_results_target` 索引），ORM 表数 44 → 46；两表无外键，服务器删除时在同一删除事务内清理结果行并修剪 `selected` 配置（`FAC-PRB-007`、`SRV-DEL-007`）。2026-11-17 再为 `network_probe_configs` 由 AutoMigrate 增列 `interval_seconds`/`ping_count`/`ping_timeout_seconds`（`INTEGER NOT NULL DEFAULT 60/3/2`，旧 alpha 行自动默认值，`FAC-PRB-010`），不改表数；同日起 `interval_seconds` 的 Panel 保存范围收紧为 60..3600 秒（1..60 分钟，前端按分钟输入），旧 10..59 秒行在读取侧归一回默认 60 秒、数据库列语义仍为秒。`metrics_snapshots` 由 ORM 自动增列可空 `disk_read_bytes_rate`/`disk_write_bytes_rate`（NULL=未测得磁盘 IO，旧库升级后既有行为 NULL；旧 Agent 无 `disk_io_available` 时不得写 0），不新增指标表、不改磁盘用量既有列语义；备份/恢复仍覆盖 app 与 metrics 库文件，无需新增 manifest 条目（`DATA-MIG-009`）。对应 `OBS-MET-001/007/008`、`FAC-PRB-001/005/007/010`、`AGT-RPT-004`。
 - 指标设施（2026-11-17）：新增 app 库 `metrics_facility_configs`（单行 `id='metrics'`，`mode TEXT NOT NULL` 带 `CHECK(mode IN ('all','selected'))`、`server_ids_json TEXT NOT NULL`、`retention_days INTEGER NOT NULL`、`collection_interval_seconds INTEGER NOT NULL`、`cleanup_schedule TEXT NOT NULL` 带 `CHECK(cleanup_schedule IN ('hourly','daily','weekly'))`、`version INTEGER NOT NULL`、`updated_at DATETIME NOT NULL`），ORM 表数 46 → 47；表由既有 destructive AutoMigrate 自动创建，旧库升级即为空表，首次启动由 `EnsureMigrated` 用 `runtime_settings` 旧三键（`metricsRetentionDays`/`metricsCollectionIntervalSeconds`/`cleanupSchedule`）播种且只播种一次、旧键保留不删除（`FAC-MET-006`）。指标样本仍只在 metrics 库 `metrics_snapshots`，不新增/拆分指标表；服务器删除在同一事务内修剪 `selected` 的 `server_ids_json`（`version`+1）并沿用 `OBS-MET-006` 删除指标行（`FAC-MET-007`、`SRV-DEL-007`）。备份/恢复继续覆盖 app 与 metrics 库文件，无需新增 manifest 条目（`DATA-MIG-009`）。对应 `FAC-MET-001/003/006/007`、`SET-RUN-021`、`OBS-MET-005/006`。
-- 部署 Run 已并入 `event_runs`（`type='application_deploy'`），ORM 不再注册 `jobs`；生产 claim/Execute 经 Manager。诊断表 `events` 不并入 Run。对应 `ENG-RUN-001`、`ENG-RET-001`（`GAP-030` 已关）。
+- 部署 Run 已并入 `event_runs`（`type='application_deploy'`），ORM 不再注册 `jobs`；生产 claim/Execute 经 Manager。诊断表 `events` 迁入 LogDB，不并入 Run。对应 `ENG-RUN-001`、`ENG-RET-001`（`GAP-030` 已关）。
 
 ## 5. 常驻与周期后台行为
 
@@ -287,7 +288,7 @@
 | 应用 orchestrator scanner/worker | app 库 Job、Instance desired/observed、revision、事件 | 协调、任务与运行事件 |
 | Event executor worker（queue/stale/orphan） | `event_runs` 执行与恢复；**不含**周期 ticker | 协调、任务与运行事件及各触发域 |
 | 模块自有周期 SchedulerLoop / DailyAtLoop | `StartPeriodic`：agent 检查、信息采集、镜像/包刷新、每日本地 03:00 未使用镜像清理（`image_unused_cleanup`，7 天 `Created` 年龄门禁）、证书续签、Panel TLS、应用 reconcile、入口代理镜像检查（6h，`FAC-RP-014`）、自动更新调度（30s ticker 读取热设置，计划时间窗口触发 `auto_update_run`，`TASK-PER-004`）等。除应用 reconcile/autoupdate 外，经 `TriggerPeriodicNow`/`CollectInputs` 创建 event run。应用 reconcile 的 CollectInputs 只请求 Planner，不创建 event run（`TASK-PER-003`）；autoupdate 由模块自有 ticker 直接创建 `auto_update_run`，不经 event executor 中央 runner | 相应领域与 `TASK-PER-001`；镜像清理见 `IMG-DEL-003`；自动更新见 `SET-RUN-023`/`TASK-PER-004`/`FAC-RP-014`/`PKG-API-011` |
-| Task 清理 | 任务保留策略 | 协调、任务与运行事件 |
+| Task / Deploy / Revision / Events 清理（`tasks.CleanupWorker`） | 启动即运行并每小时执行一次（支持 Debug 清库前暂停/恢复）：分批清理超 24h 终态通用 `event_runs`、压缩终态 `application_deploy` 的 `desired_spec_json` 并按 7d/20 条策略清理历史部署行、压缩 `application_revisions.job_json` 并清理未引用旧/孤儿修订、按 30d/50000 行裁剪 LogDB `events` | 协调、任务与运行事件（`ENG-RET-001`、`TASK-CLEAN-001`） |
 | metrics 清理 | metrics 快照保留策略（指标设施 `retentionDays`/`cleanupSchedule`，`FAC-MET-005`） | 应用与设施应用；身份、设置与系统 |
 | runtime event buffered writer/清理 | 运行事件及详情 | 协调、任务与运行事件 |
 | Agent report collector | Server/Agent 状态、指标（含 `replayed` 补报与未采样磁盘样本）、资源观察、包状态、应用漂移、网络探测配置下发与结果落库、指标设施按节点下发采集间隔与禁用节点跳过落库 | 服务器、安全与软件包；容器与资源；协调；应用与设施应用（`FAC-PRB-*`、`FAC-MET-002/004`） |

@@ -113,53 +113,6 @@ func (*TaskStep) ExtraIndexDDL() map[string][]string {
 	}
 }
 
-// TaskLog 对应 task_logs。
-type TaskLog struct {
-	ID     int64     `orm:"primary_key;auto_increment"`
-	TaskID string    `orm:"not_null;references:tasks(id);on_delete:CASCADE"`
-	Time   time.Time `orm:"not_null"`
-	Stream string    `orm:"not_null"`
-	Line   string    `orm:"not_null"`
-}
-
-func (*TaskLog) TableName() string { return "task_logs" }
-
-// ExtraIndexDDL returns the task_logs index that orm tags cannot express.
-func (*TaskLog) ExtraIndexDDL() map[string][]string {
-	return map[string][]string{
-		"task_logs": {
-			"CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id)",
-		},
-	}
-}
-
-// ApplicationRevision 对应 application_revisions。
-type ApplicationRevision struct {
-	ID                  string           `orm:"primary_key"`
-	ApplicationID       string           `orm:"not_null"`
-	Generation          int              `orm:"not_null"`
-	SpecHash            string           `orm:"not_null"`
-	RenderedRuntimeSpec map[string]any   `orm:"json;not_null;default:'{}'"`
-	ManagedFileManifest []map[string]any `orm:"json;not_null;default:'[]'"`
-	ImageReference      string           `orm:"not_null;default:''"`
-	ResolvedImageDigest string           `orm:"not_null;default:''"`
-	SpecYAML            string           `orm:"not_null;default:''"`
-	JobJSON             map[string]any   `orm:"json;not_null;default:'{}'"`
-	CreatedAt           time.Time        `orm:"not_null"`
-}
-
-func (*ApplicationRevision) TableName() string { return "application_revisions" }
-
-// ExtraIndexDDL 返回 application_revisions 表无法用 orm tag 表达的复合索引与复合 UNIQUE。
-func (*ApplicationRevision) ExtraIndexDDL() map[string][]string {
-	return map[string][]string{
-		"application_revisions": {
-			"CREATE INDEX IF NOT EXISTS idx_application_revisions_app_created ON application_revisions(application_id, created_at)",
-			"CREATE UNIQUE INDEX IF NOT EXISTS uq_application_revisions_application_generation ON application_revisions(application_id, generation)",
-		},
-	}
-}
-
 // RuntimeEvent 对应 runtime_events。
 type RuntimeEvent struct {
 	ID              string    `orm:"primary_key"`

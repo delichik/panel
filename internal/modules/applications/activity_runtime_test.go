@@ -70,9 +70,9 @@ func trackedTransport(t *testing.T) (*serviceRuntimeReconciler, *activityTranspo
 	}
 	t.Cleanup(func() { spool.Close() })
 	req := control.ReconcileRequestRPC{OperationID: "original-operation", RunID: "original-run", JobID: "job", ExecutionID: "execution", ApplicationID: "app", InstanceID: "instance", ServerID: "srv-a", Action: "apply", DesiredGeneration: 7, DesiredSpecHash: "hash"}
-	client := &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.db, serverID: req.ServerID}
+	client := &activityTransportClient{fakeRuntimeClient: base, spool: spool, db: svc.eventsStoreDB(), serverID: req.ServerID}
 	svc.runtimeClient = client
-	logging.SetContextStore(events.NewStore(svc.db))
+	logging.SetContextStore(events.NewStore(svc.eventsStoreDB()))
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 	seedCtx := logging.With(context.Background(), logging.Context{
 		StreamID: req.ExecutionID, Module: "agent-evidence", OperationID: req.OperationID, ExecutionID: req.ExecutionID, RequestID: req.RunID,
@@ -86,7 +86,7 @@ func trackedTransport(t *testing.T) (*serviceRuntimeReconciler, *activityTranspo
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err = events.NewStore(svc.db).SetLastSourceSeq(seedCtx, req.ExecutionID, 0); err != nil {
+	if err = events.NewStore(svc.eventsStoreDB()).SetLastSourceSeq(seedCtx, req.ExecutionID, 0); err != nil {
 		t.Fatal(err)
 	}
 	session, _, err := spool.Begin(context.Background(), contract.RuntimeReconcileRequest{OperationID: req.OperationID, RunID: req.RunID, JobID: req.JobID, ExecutionID: req.ExecutionID, ApplicationID: req.ApplicationID, InstanceID: req.InstanceID, ServerID: req.ServerID, Action: req.Action, DesiredGeneration: req.DesiredGeneration, DesiredSpecHash: req.DesiredSpecHash})

@@ -47,8 +47,8 @@
 
 | 数据库 | 规范归属 | 禁止事项 |
 | --- | --- | --- |
-| app | 配置、资源、应用 desired/observed、不可变协调 revision、Job、遗留 `activity_events` schema（不再接受新产品事实）、凭据元数据、设置、认证状态、进程行 `events`、event executor `event_runs`/`event_run_steps`、网络探测配置与最新观测（`network_probe_configs`/`network_probe_results`）、指标设施配置（`metrics_facility_configs`）、全局外观设置（`appearance_settings`，仅背景资产元数据） | 不存高容量 JSONL 正文或指标时间序列；JSONL 在 `<dataRoot>/logs`；外观背景图片字节在 `<dataRoot>/appearance/`，不得把图片或 base64 原图存入本库 |
-| log | 遗留可重建 Activity 查询投影/FTS（不再投影新事实）、应用修订历史投影、运行事件及详情、密钥导出审计 | 不作为应用协调、event executor 或新产品/过程事实来源 |
+| app | 配置、资源、应用 desired/observed、不可变协调 revision、Job、凭据元数据、设置、认证状态、event executor `event_runs`/`event_run_steps`、网络探测配置与最新观测（`network_probe_configs`/`network_probe_results`）、指标设施配置（`metrics_facility_configs`）、全局外观设置（`appearance_settings`，仅背景资产元数据）、备份仓库元数据（`backup_records`） | 不存高容量 JSONL 正文、诊断进程索引 `events` 或指标时间序列；JSONL 在 `<dataRoot>/logs`；外观背景图片字节在 `<dataRoot>/appearance/`，不得把图片或 base64 原图存入本库 |
+| log | 诊断进程事件索引（`events`）、运行事件及详情（`runtime_events`/`runtime_event_details`）、密钥导出审计（`key_asset_exports`） | 不作为应用协调、event executor 或期望/观测事实来源；默认不随系统热备打包（`backup.includeLogs=false`）；已退役的 Activity 投影/FTS 表与旧 `application_revisions` 在迁移末尾自动清理 |
 | coordination | 当前不注册业务模型，保留路径只为兼容和备份拓扑 | 不重新引入旧 lifecycle 表作为第二事实源 |
 | metrics | 指标快照时间序列（含可空磁盘 IO 速率列 `disk_read_bytes_rate`/`disk_write_bytes_rate`，NULL=未测得） | 不存资源配置或身份数据 |
 
@@ -71,12 +71,12 @@
 
 外观设置新增一张 app 库表 `appearance_settings`（`internal/platform/database/models/app_models.go`，注册于 `AppModels()`）：单行全局配置（`id` 固定 `appearance`，带 `CHECK(id = 'appearance')`；`theme_mode` 默认 `system`、`mica` 默认 1、`accent` 默认 `blue`、`background_kind` 默认 `none`、`background_preset`、`background_asset_id`、`background_mime`、`background_width`、`background_height`、`background_bytes`、`background_revision`、`initialized` 默认 0、`updated_at`）。图片字节**不入库**：归一化 master 与 160×90 缩略图位于 `<dataRoot>/appearance/<assetId>/`（`master.jpg|master.png`、`thumb.jpg`，目录 0700/文件 0644，`assetId` 为内容 SHA-256 前缀），DB 只保存 MIME/尺寸/字节数/revision 等元数据；写入顺序固定为“写新资产目录 → 提交 DB → 删除旧资产目录”，启动与每 6 小时清理 24 小时以上未被引用的孤儿目录，DB 记录指向缺失文件时降级为无背景并告警（`SET-APP-008/010`）。表由既有 destructive AutoMigrate 创建，旧 alpha 库升级即为空表，首次启动幂等 seed 默认行（`initialized=false`），无需一次性数据迁移（`DATA-MIG-008/009`）；只有 DELETE 背景才删除资产目录，PUT 省略背景或切到 `none`/`preset` 均保留资产供重新启用（`SET-APP-002/009`）。备份/恢复继续覆盖整个 `dataRoot` 与四库文件，外观目录自动纳入、恢复为整目录替换，无需新增 manifest 条目（`BKP-API-005`）。
 
-- `DATA-MIG-001`：全部在管表必须在 `internal/platform/database/models` 有模型并按 app/log/coordination/metrics 明确分组；新增表必须同时进入正确清单。
+- `DATA-MIG-001`：全部在管表必须在 `internal/platform/database/models` 有模型并按 app/log/coordination/metrics/security 明确分组；新增表必须同时进入正确清单。
 - `DATA-MIG-002`：启动迁移按库隔离执行，不得因全局注册表把模型建入错误数据库；父表排序、外键、CHECK、复合/部分/唯一索引必须可重复创建且与模型合同一致。
 - `DATA-MIG-003`：迁移必须幂等。同一版本数据库连续启动不得产生 schema drift、重复数据或重复索引。
 - `DATA-MIG-004`：一次性数据迁移用有稳定 ID 的 Step 记录，按事务执行；已成功的 Step 不重复执行，失败 Step 不记录为完成。
-- `DATA-MIG-005`：删除列/表、收紧约束、重建表前必须有旧数据搬移/备份方案；表重建的建临时表、复制、换名、重建索引必须位于原子事务，崩溃后不得丢原表。
-- `DATA-MIG-006`：ORM 只允许自动删除已接管快照中的对象；外部列、表、索引不得被自动删除。破坏性同步必须显式开启，非破坏模式只报告差异。
+- `DATA-MIG-005`：删除列/表、收紧约束、重建表前必须有旧数据搬移/备份方案；表重建的建临时表、复制、换名、重建索引必须位于原子事务，崩溃后不得丢原表；所有迁移与表重建临时表必须使用统一前缀 `orm.TempTablePrefix`（`__tmp_`）。
+- `DATA-MIG-006`：表级清理采用「只保留已知表」策略，且必须发生在全部数据库迁移步骤的最后（`orm.PruneUnknownTables`）：仅保留当前库声明的模型表、ORM 元数据表（`orm_meta`/`orm_migrations`）、SQLite 内置表（`sqlite_*`）以及统一前缀临时表（`__tmp_*`），其余所有未知/遗留表（含 FTS5 虚表及其影子表）在破坏性模式下统一删除（先删虚表再按外键子表优先，被保留表引用或成环则记入 `Pending`）；列与索引级仍只自动删除已接管快照中的受管对象，外部列与外部索引不得自动删除。破坏性同步必须显式开启，非破坏模式只报告差异。
 - `DATA-MIG-007`：可空时间无值统一为 NULL；历史空字符串在读取、更新和启动归一化时按未设置处理，不得导致升级失败。
 - `DATA-MIG-008`：迁移必须保留 alpha 旧版本升级路径，包括旧数据库名、旧秘密字段、旧证书/密钥资产和已下线协调表的明确处理；不得只验证全新数据库。
 - `DATA-MIG-009`：备份/恢复清单必须覆盖五库及规范声明的数据文件；新增持久化位置时必须同步更新备份合同。`dataRoot` 内的持久化数据（含 `<dataRoot>/appearance/` 外观背景资产目录与 `<dataRoot>/logs`）随整目录归档自动纳入，存储于 dataRoot 之外的文件必须显式声明。
@@ -92,13 +92,13 @@
 
 ## 7. ORM 行为合同
 
-- `DATA-ORM-001`：模型表名/列名/tag 解析稳定且并发安全；非法 tag、列冲突、无效自增或外键声明必须在注册/迁移前失败。
+- `DATA-ORM-001`：模型表名/列名/tag 解析稳定且并发安全；非法 tag、列冲突、无效自增、保留名/临时表前缀（`orm_meta`/`orm_migrations`/`__tmp_*`）或外键声明必须在注册/迁移前失败。
 - `DATA-ORM-002`：查询 builder 的用户值一律使用 `?` 参数，不得拼接；标识符和排序表达式只接受调用方已验证的常量。
 - `DATA-ORM-003`：空 IN 产生恒假条件，空 NOT IN 产生恒真条件；LIKE 搜索转义反斜线、`%` 和 `_`。
 - `DATA-ORM-004`：`First` 无数据返回 `sql.ErrNoRows`，`One` 要求恰好一行；`UpdateColumns` 与 `Delete` 没有 WHERE 时必须拒绝。
 - `DATA-ORM-005`：Insert 回填自增主键并处理创建/更新时间；Update 需要非空主键；批量插入分块且错误不得被吞掉。
 - `DATA-ORM-006`：JSON、时间、bool、二进制、指针和 `sql.Null*` 的读写必须往返一致；NULL 读入非指针标量时保持零值且不得污染相邻字段。
-- `DATA-ORM-007`：AutoMigrate 首次接管已有表时只记录快照，不执行删除；后续差异输出 Added/Dropped/Rebuilt/Pending/SkippedDestructive 的可审计报告。
+- `DATA-ORM-007`：AutoMigrate 首次接管已有表时只记录快照，不执行列/索引删除；未知表清理遵循 `DATA-MIG-006`（可通过 `WithSkipDropTables(true)` 延后至 `PruneUnknownTables` 在迁移最后执行，始终跳过 `orm.TempTablePrefix` 临时表）；差异输出 `Added/Dropped/Rebuilt/Pending/SkippedDestructive` 的可审计报告。
 - `DATA-ORM-008`：切换 `PRAGMA foreign_keys` 的迁移必须固定在同一专用连接上，并在成功或失败后恢复原值。
 
 ## 8. 并发、幂等与恢复

@@ -43,13 +43,13 @@ func TestManualVerificationPreservesUncertaintyAndReleasesQueue(t *testing.T) {
 	if resolved.Status != StatusCompleted {
 		t.Fatalf("unexpected resolved status: %s", resolved.Status)
 	}
-	// Product facts go to unified logging; activity_events must not receive verification rows.
-	var manual int
-	if err := svc.db.QueryRow(`SELECT count(*) FROM activity_events WHERE operation_id=? AND event_type='execution.verified'`, task.OperationID).Scan(&manual); err != nil {
+	// Product facts go to unified logging; retired activity_events table is pruned at migration end.
+	var legacyTable int
+	if err := svc.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='activity_events'`).Scan(&legacyTable); err != nil {
 		t.Fatal(err)
 	}
-	if manual != 0 {
-		t.Fatalf("execution.verified still written to activity_events: %d", manual)
+	if legacyTable != 0 {
+		t.Fatalf("retired activity_events table must not exist")
 	}
 	if _, err := svc.ResolveUncertain(actorCtx, task.ID, "failed", "changed my mind"); err == nil {
 		t.Fatal("verification overwrote a completed fact")

@@ -78,6 +78,7 @@ type Service struct {
 	servers               ServerProvider
 	agentErrors           AgentErrorHandler
 	tasks                 *tasks.Service
+	eventsDB              *sql.DB
 	config                Config
 	configProvider        func() Config
 	renderer              templatex.Renderer
@@ -226,6 +227,25 @@ func WithImageDigestResolver(resolver ImageDigestResolver) Option {
 			s.imageResolver = resolver
 		}
 	}
+}
+
+// WithEventsDB configures the LogDB connection backing the process events table.
+func WithEventsDB(db *sql.DB) Option {
+	return func(s *Service) {
+		if db != nil {
+			s.eventsDB = db
+		}
+	}
+}
+
+func (s *Service) eventsStoreDB() *sql.DB {
+	if s != nil && s.eventsDB != nil {
+		return s.eventsDB
+	}
+	if s == nil {
+		return nil
+	}
+	return s.db
 }
 
 func (s *Service) SetReverseProxyReconciler(reconciler ReverseProxyReconciler) {
@@ -2645,7 +2665,7 @@ func insertRevisionWithExec(ctx context.Context, exec orm.Executor, app Applicat
 	}
 	_, err = orm.RawExec(ctx, exec, `INSERT OR IGNORE INTO application_revisions(id,application_id,generation,spec_hash,rendered_runtime_spec,managed_file_manifest,image_reference,resolved_image_digest,spec_yaml,job_json,created_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		id.New("arev"), app.ID, app.Generation, app.SpecHash, string(raw), "[]", app.ImageReference, app.ImageDigest, app.SpecYAML, string(raw), formatTime(time.Now().UTC()))
+		id.New("arev"), app.ID, app.Generation, app.SpecHash, string(raw), "[]", app.ImageReference, app.ImageDigest, app.SpecYAML, "{}", formatTime(time.Now().UTC()))
 	return err
 }
 

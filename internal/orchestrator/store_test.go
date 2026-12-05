@@ -115,9 +115,6 @@ func newOrchestratorTestDB(t *testing.T) *sql.DB {
 		db.Close()
 		t.Fatal(err)
 	}
-	if err := activitylog.Migrate(context.Background(), db); err != nil {
-		t.Fatal(err)
-	}
 	if err := activitylog.InstallControlTriggers(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
@@ -215,13 +212,6 @@ func TestObservationWriterUsesSequenceAndLeaseFencing(t *testing.T) {
 	if err != nil || stale.Accepted {
 		t.Fatalf("stale observation = %#v, %v", stale, err)
 	}
-	var routineRejections int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='observation.rejected'`).Scan(&routineRejections); err != nil {
-		t.Fatal(err)
-	}
-	if routineRejections != 0 {
-		t.Fatalf("routine stale report must not append a user warning, got %d", routineRejections)
-	}
 	store := NewStore(db).withNow(func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) })
 	job, claimed, err := store.Claim(ctx, "job-1", "worker-a", time.Minute)
 	if err != nil || !claimed {
@@ -230,13 +220,6 @@ func TestObservationWriterUsesSequenceAndLeaseFencing(t *testing.T) {
 	wrong, err := writer.Write(ctx, Observation{InstanceID: "inst-1", Source: "reconcile", ObservedAt: time.Unix(4, 0).UTC(), ObservedState: ObservedRunning, JobID: job.ID, LeaseToken: "stale"})
 	if err != nil || wrong.Accepted {
 		t.Fatalf("wrong lease observation = %#v, %v", wrong, err)
-	}
-	var rejected int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='observation.rejected'`).Scan(&rejected); err != nil {
-		t.Fatal(err)
-	}
-	if rejected != 0 {
-		t.Fatalf("observation.rejected must not write activity_events, got %d", rejected)
 	}
 	owned, err := writer.Write(ctx, Observation{InstanceID: "inst-1", Source: "reconcile", ObservedAt: time.Unix(4, 0).UTC(), ObservedState: ObservedRunning, JobID: job.ID, LeaseToken: job.LeaseToken})
 	if err != nil || !owned.Accepted {
@@ -262,13 +245,6 @@ func TestObservationWriterExplainsMissingInstanceForDurableJob(t *testing.T) {
 	})
 	if err != nil || result.Accepted {
 		t.Fatalf("missing instance observation = %#v, %v", result, err)
-	}
-	var rejected int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='observation.rejected'`).Scan(&rejected); err != nil {
-		t.Fatal(err)
-	}
-	if rejected != 0 {
-		t.Fatalf("observation.rejected must not write activity_events, got %d", rejected)
 	}
 }
 

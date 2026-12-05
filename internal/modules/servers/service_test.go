@@ -562,13 +562,13 @@ func TestDeleteServerDisablesApplicationWithoutDeploymentTarget(t *testing.T) {
 	if !enabled["app_all"] {
 		t.Fatal("expected the all-mode application to stay enabled while another node exists")
 	}
-	// System-initiated disable is recorded via unified logging, not activity_events.
-	var disabledEvents int
-	if err := store.AppDB().QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='application.disabled'`).Scan(&disabledEvents); err != nil {
+	// System-initiated disable is recorded via unified logging; retired activity_events table is absent.
+	var legacyTable int
+	if err := store.AppDB().QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='activity_events'`).Scan(&legacyTable); err != nil {
 		t.Fatal(err)
 	}
-	if disabledEvents != 0 {
-		t.Fatalf("application.disabled must not write activity_events, got %d", disabledEvents)
+	if legacyTable != 0 {
+		t.Fatalf("retired activity_events table must not exist")
 	}
 }
 
@@ -673,7 +673,7 @@ func TestConnectivityUsesBoundedSudoTimeoutAndCompletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(logging.CloseFileSinkForTest)
-	logging.SetContextStore(events.NewStore(store.AppDB()))
+	logging.SetContextStore(events.NewStore(store.LogDB()))
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 
 	credSvc := newServerTestCredentialService(t, store, cfg)
@@ -2481,7 +2481,7 @@ func testServerService(t *testing.T, exec sshx.RemoteExecutor) (*Service, *tasks
 		t.Fatal(err)
 	}
 	t.Cleanup(logging.CloseFileSinkForTest)
-	logging.SetContextStore(events.NewStore(store.AppDB()))
+	logging.SetContextStore(events.NewStore(store.LogDB()))
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 	if _, err := store.AppDB().Exec(`INSERT INTO credentials(id,name,type,username,created_at,updated_at) VALUES('cred_1','c','password','du','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
@@ -3142,7 +3142,7 @@ func TestRecordAgentReportStreamTracksStabilityWindow(t *testing.T) {
 
 func TestDeleteServerDisablingAppsWithContextStoreNoDeadlock(t *testing.T) {
 	svc, _, store := testServerService(t, nil)
-	eventsStore := events.NewStore(store.AppDB())
+	eventsStore := events.NewStore(store.LogDB())
 	ctx := context.Background()
 	srv, err := svc.Create(ctx, SaveRequest{Name: "sole-node", IPv4: "127.0.0.1", Port: 22, SSHUsername: "root", CredentialID: "cred_1"})
 	if err != nil {

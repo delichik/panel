@@ -27,12 +27,10 @@ var appTables = []string{
 	"certificates", "self_signed_certificates", "key_assets", "overview_card_configurations",
 	"runtime_settings", "appearance_settings", "auth_state", "backup_records", "users", "roles", "role_permissions", "user_roles",
 	"access_credentials", "event_runs", "event_run_steps",
-	"events",
 }
 
 var logTables = []string{
-	"application_revisions",
-	"runtime_events", "runtime_event_details", "key_asset_exports",
+	"events", "runtime_events", "runtime_event_details", "key_asset_exports",
 }
 
 var coordTables = []string{}
@@ -96,7 +94,7 @@ func assertEmpty(t *testing.T, dbName, field string, got []string) {
 
 func listTables(t *testing.T, db *sql.DB) []string {
 	t.Helper()
-	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('orm_meta','orm_migrations','activity_events','activity_evidence_chunks') ORDER BY name`)
+	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('orm_meta','orm_migrations') ORDER BY name`)
 	if err != nil {
 		t.Fatalf("list tables: %v", err)
 	}

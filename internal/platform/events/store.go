@@ -374,7 +374,7 @@ func boolToInt(v bool) int {
 
 const clearBatchSize = 1000
 
-// ClearBatched deletes all AppDB events rows in short transactions (ENG-EVT-002).
+// ClearBatched deletes all LogDB events rows in short transactions (ENG-EVT-002).
 func (s *Store) ClearBatched(ctx context.Context) error {
 	if s == nil || s.db == nil {
 		return nil
@@ -406,4 +406,90 @@ func (s *Store) ClearBatched(ctx context.Context) error {
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+}
+
+// PruneRetained deletes non-running LogDB events rows older than maxAge or
+// exceeding maxRows (newest updated_at kept) in short batched transactions.
+// Zero/negative maxAge or maxRows disables that respective bound.
+func (s *Store) PruneRetained(ctx context.Context, maxAge time.Duration, maxRows int) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, nil
+	}
+	var total int64
+	if maxAge > 0 {
+		cutoff := time.Now().UTC().Add(-maxAge).Format(time.RFC3339Nano)
+		for {
+			tx, err := s.db.BeginTx(ctx, nil)
+			if err != nil {
+				return total, err
+			}
+			result, err := tx.ExecContext(ctx, `
+DELETE FROM events
+WHERE rowid IN (
+	SELECT rowid FROM events
+	WHERE state <> 'running'
+	  AND COALESCE(NULLIF(updated_at, ''), started_at) < ?
+	LIMIT ?
+)`, cutoff, clearBatchSize)
+			if err != nil {
+				_ = tx.Rollback()
+				return total, err
+			}
+			deleted, err := result.RowsAffected()
+			if err != nil {
+				_ = tx.Rollback()
+				return total, err
+			}
+			if err := tx.Commit(); err != nil {
+				return total, err
+			}
+			total += deleted
+			if deleted < int64(clearBatchSize) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return total, ctx.Err()
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	if maxRows > 0 {
+		for {
+			tx, err := s.db.BeginTx(ctx, nil)
+			if err != nil {
+				return total, err
+			}
+			result, err := tx.ExecContext(ctx, `
+DELETE FROM events
+WHERE rowid IN (
+	SELECT rowid FROM events
+	WHERE state <> 'running'
+	ORDER BY updated_at DESC, id DESC
+	LIMIT ? OFFSET ?
+)`, clearBatchSize, maxRows)
+			if err != nil {
+				_ = tx.Rollback()
+				return total, err
+			}
+			deleted, err := result.RowsAffected()
+			if err != nil {
+				_ = tx.Rollback()
+				return total, err
+			}
+			if err := tx.Commit(); err != nil {
+				return total, err
+			}
+			total += deleted
+			if deleted < int64(clearBatchSize) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return total, ctx.Err()
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	return total, nil
 }

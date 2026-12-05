@@ -6,7 +6,7 @@
 
 每条稳定编号由**前置、动作、结果、失败、不变量、验证**组成。结果或不变量不满足即为回归。禁止因重排复用编号；失效条目应标注废弃并保留编号。
 
-Run 与 Event 不得合并，desired/observed 也不得并入其中。Run 是可领取的工作，存在 AppDB `event_runs` + `event_run_steps`。部署 Run 是 `type='application_deploy'` 的行；通用任务是其余类型。Event 是诊断索引：AppDB `events` 进程行（state 在行上，含 module/level）加 JSONL 正文（仅 level+eventId）。desired/observed 是 `application_instances` + `application_revisions`：Run 只记录为收敛它们而领取的工作，不得推断、回滚或覆盖期望态与观测态。LogDB `runtime_events` 仍是可丢弃的简明系统日志，与 Run、Event、desired/observed 都隔离。任何一类不得推断、回滚或覆盖另一类。
+Run 与 Event 不得合并，desired/observed 也不得并入其中。Run 是可领取的工作，存在 AppDB `event_runs` + `event_run_steps`。部署 Run 是 `type='application_deploy'` 的行；通用任务是其余类型。Event 是诊断索引：LogDB `events` 进程行（state 在行上，含 module/level，默认不随系统备份打包）加 JSONL 正文（仅 level+eventId）。desired/observed 是 `application_instances` + `application_revisions`：Run 只记录为收敛它们而领取的工作，不得推断、回滚或覆盖期望态与观测态。LogDB `runtime_events` 仍是可丢弃的简明系统日志，与 Run、Event、desired/observed 都隔离。任何一类不得推断、回滚或覆盖另一类。
 
 Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/api/v1/logs`（`UI-EVT-004` 不变）。`application_deploy` 为 Hidden，不出现在公开执行列表。存储与 claim/Execute 路径均已统一（`GAP-030` 已关）。条款见下文 `ENG-RUN-001..005` 与 `ENG-RET-001`。
 
@@ -27,7 +27,7 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 - **前置**：同一次执行既留下可领取 Run，也留下诊断索引与 JSONL。
 - **动作**：写入，或经 API/页面读取任一侧。
-- **结果**：Run 只表示可 claim 的工作（`event_runs`，部署行为 `type='application_deploy'`）。Event 只是诊断索引：AppDB `events` 加 JSONL。`/api/v1/executions*` 服务 Run，其中包括按 execution 读取 JSONL 行（`TASK-LOG-001`）。`/api/v1/events*` 与 `/api/v1/logs` 只服务诊断。页面 `/events` 与 `/logs` 保持 `UI-EVT-004` 与 `UI-LOG-001`，不展示 executor 步骤树。
+- **结果**：Run 只表示可 claim 的工作（`event_runs`，部署行为 `type='application_deploy'`）。Event 只是诊断索引：LogDB `events` 加 JSONL。`/api/v1/executions*` 服务 Run，其中包括按 execution 读取 JSONL 行（`TASK-LOG-001`）。`/api/v1/events*` 与 `/api/v1/logs` 只服务诊断。页面 `/events` 与 `/logs` 保持 `UI-EVT-004` 与 `UI-LOG-001`，不展示 executor 步骤树。
 - **失败**：不得把 `events` 行当作队列领取；不得用 Event 的 state 推进、回滚或完成 Run；不得用 Run 的 status 改写诊断索引，使之变成另一套控制面。
 - **不变量**：desired/observed（Instance + revision）独立于 Run 与 Event。Run 日志 API 可以指向 JSONL，这不构成两类事实合并。
 - **验证**：执行 API 与 events/logs API 的读者分离；`UI-EVT-004` 仍拒绝在进程事件页展示步骤树。
@@ -35,7 +35,7 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 ### ENG-RUN-003 日志写者隔离
 
 - **前置**：Run 已有 lease（owner/token/expiry）、执行状态，以及 fence `execution_id`（部署行在 `event_runs.execution_id`）。同时日志路径在 upsert 诊断行。
-- **动作**：logging upsert：追加 JSONL，和/或对 AppDB `events` 做冲突更新。
+- **动作**：logging upsert：追加 JSONL，和/或对 LogDB `events` 做冲突更新。
 - **结果**：该写者只改诊断字段（级别、摘要、诊断 state、日志文件指针、诊断行上的关联 id 与时间）。它不得 UPDATE `event_runs` 的 lease、执行 status、attempts/retry_count，也不得改写 Run 上的 fence `execution_id`。
 - **失败**：日志携带的 `execution_id` 即使非空，也不得替换 Run 上已绑定的 fence；不得用诊断 upsert 把 running 改成终态或清空 `lease_token`。诊断行 `events.execution_id` 可以按关联规则更新，该列不是 Run fence。
 - **不变量**：lease、执行状态与 fence 只由 claim、heartbeat、succeed/fail/requeue、uncertainty/hold 与显式取消等执行写者修改，并且必须带原 fence 谓词（部署侧见 `ORCH-LEASE-*`）。日志写失败不得改变 Run 结果（与 `TASK-LOG-002` 一致）。
@@ -61,17 +61,18 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 - **不变量**：手动 retry 另起新 Run（`TASK-MAN-002`），不增加旧行的自动 attempts/retry。
 - **验证**：Job max-attempts 测试与任务 retry-state 测试仍按各自语义通过；换算只在统一存储之后生效。
 
-### ENG-RET-001 三类保留
+### ENG-RET-001 分类保留与有界 GC
 
-- **前置**：诊断 Event、终态通用 Run、部署 Run 同时存在。
-- **动作**：按年龄清理、保留或删除其中任一类。
-- **结果**：三类各有保留策略，禁止用一条 TTL 或一条 DELETE 同时覆盖：
-  1. **诊断事件**：AppDB `events` + JSONL。不是可领取 Run。清理本类不得删除 `event_runs` 或 desired/observed。
-  2. **终态通用 Run**：仅终态且 `type<>'application_deploy'` 的 `event_runs`/`event_run_steps`。时限只由 `TASK-CLEAN-001` 约束（`finishedAt` 超过 24 小时）。活跃或未到期 Run 不属于本类。
-  3. **部署 Run**：`event_runs` 中 `type='application_deploy'` 的行及其租约与 `last_steps_json`。不套用通用 Run 的 24 小时删除；移除只走既有协调删除、服务器删除或显式数据清理。
-- **失败**：不得为了统一保留，把诊断索引、终态通用 Run 和部署 Run 合成一次过期扫描。LogDB `runtime_events` 仍单独遵守 `EVENT-CLEAN-001`，不并入这三类。
+- **前置**：诊断 Event、终态通用 Run、部署 Run 与应用修订同时存在；Panel 启动 `tasks.CleanupWorker`（每小时执行一次，支持 Debug 清库前暂停与恢复）。
+- **动作**：按各自类别执行独立的有界分批 GC（默认每批 1000 行），禁止用一条 TTL 或一条 DELETE 同时覆盖：
+- **结果**：
+  1. **诊断事件**：LogDB `events` + JSONL。不是可领取 Run。`events.Store.PruneRetained` 仅删除非 `running` 且超过 30 天或超出最新 50000 行的历史进程行；清理本类不得删除 `event_runs` 或 desired/observed。旧版 AppDB 中的 `events` 表由迁移末尾裁剪直接丢弃，不搬迁历史日志。
+  2. **终态通用 Run**：仅终态且 `type<>'application_deploy'` 的 `event_runs`/`event_run_steps`。由 `CleanupRetained` 按 1000 行分批删除 `finishedAt` 超过 24 小时的行（`TASK-CLEAN-001`）。活跃或未到期 Run 不属于本类。
+  3. **部署 Run**：`event_runs` 中 `type='application_deploy'` 的行及其租约与 `last_steps_json`。不套用通用 Run 的 24 小时删除；由 `CleanupDeployHistory` 独立治理：对终态部署行将不再使用的 `desired_spec_json` 压缩为 `'{}'`；按 1000 行分批清理已删除应用的孤儿终态行，以及每个存活 `(application_id, server_id)` 超出最新 20 条或超过 7 天的终态历史行，同时**永远保留**所有非终态行、被 `application_instances.last_reconcile_job_id` 引用的行，以及每个存活 `(application_id, server_id)` 的最新 1 条终态部署行（供实例诊断与镜像守卫读取）。
+  4. **应用修订（`application_revisions`）**：新写入不再把 `rendered_runtime_spec` 重复复制到未使用的 `job_json`（固定写 `'{}'`）；`CleanupApplicationRevisions` 按 1000 行分批将存量 `job_json` 压缩为 `'{}'`，并清理已删除应用的孤儿修订与存活应用超出最新 5 条的未引用旧修订，同时**永远保留**匹配 `applications.(id, generation)`、被 `application_instances.desired_revision_id` 或活跃 `event_runs.desired_revision_id` 引用的修订。
+- **失败**：不得为了统一保留，把诊断索引、终态通用 Run 和部署 Run 合成一次过期扫描；不得删除任何活跃 Run、被实例或活跃部署引用的 revision，或存活实例的最新一条终态部署诊断。LogDB `runtime_events` 仍单独遵守 `EVENT-CLEAN-001`，不并入本条。
 - **不变量**：删掉一类的过期行不得变成另一类的状态转换。不新增共享保留设置项。
-- **验证**：`TestCleanupRetainedDeletesOldGenericButKeepsDeploy`：终态通用 Run 超 24h 删除，同龄 `application_deploy` 与未到期通用 Run 保留；诊断 `events` 不由该 cleaner 删除。
+- **验证**：`TestCleanupRetainedDeletesOldGenericButKeepsDeploy`、`TestCleanupDeployHistoryCompactsAndPrunesSafely`、`TestCleanupApplicationRevisionsCompactsAndPreservesReferences`、`TestCleanupWorkerRunsAllGCStagesAndTracksRunningState`、`TestPruneRetainedBoundsAgeAndRowCountWhileKeepingRunning`。
 
 ## 2. Desired / Observed 控制面
 
@@ -409,7 +410,7 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 - **前置**：同一 Job 可能保留任意数量的历史 linked intent，或数据库中已安装旧版本 Activity control trigger。
 - **动作**：Job claim、retry、uncertainty 等中间状态转换，写入相同 reconcile observation，或新版本启动并安装 control trigger。
-- **结果**：产品/过程事实经统一日志（JSONL + AppDB `events` 进程行）记录，不得再 INSERT `activity_events`；`InstallControlTriggers` 仅 DROP 既有 `activity_*` 控制触发器且不得失败；中间 Job 转换不得因历史 linked intent 数量产生线性扇出。
+- **结果**：产品/过程事实经统一日志（JSONL + LogDB `events` 进程行）记录，不得再 INSERT `activity_events`；`InstallControlTriggers` 仅 DROP 既有 `activity_*` 控制触发器且不得失败；中间 Job 转换不得因历史 linked intent 数量产生线性扇出。
 - **失败**：trigger 清理失败必须整体回滚；不得重新安装会写入 `activity_events` 的控制触发器。
 - **不变量**：既有 Activity 事实不可修改或删除；真实 observed state/generation/spec/container/image/error 变化仍各追加一条 observation；终态共享结果仍可追溯到原 linked intent。
 - **验证**：legacy trigger replacement、high-cardinality linked-intent intermediate transition O(1)、identical/changed reconcile observation tests。
@@ -793,7 +794,7 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 已知缺口：
 
-- Run 存储与 claim/Execute 已统一到 `event_runs` + Manager（`ENG-RUN-001`；`GAP-030` 已关）。诊断 Event（AppDB `events` + JSONL）不参与合并。
+- Run 存储与 claim/Execute 已统一到 `event_runs` + Manager（`ENG-RUN-001`；`GAP-030` 已关）。诊断 Event（LogDB `events` + JSONL）不参与合并。
 - 多进程共享 SQLite 下通用任务 `FirstActiveByConcurrencyKey` 缓存不提供一致性；当前合同只承认单进程优化，若引入多实例部署必须增加数据库级任务 claim/fencing 设计。
 - runtime events 的满缓冲丢弃计数/可观测告警、批量失败重试策略当前未形成稳定对外合同；不得把日志必达作为验收前提。
 - `/events` 与 `/logs` 没有后台自动轮询；其响应竞态、窄屏和无障碍行为仍缺少完整端到端覆盖。

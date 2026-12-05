@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +22,17 @@ import (
 	"panel/internal/platform/events"
 	"panel/internal/platform/logging"
 )
+
+var testServiceLogDBs sync.Map
+
+func testLogDB(t *testing.T, svc *Service) *sql.DB {
+	t.Helper()
+	if v, ok := testServiceLogDBs.Load(svc); ok {
+		return v.(*sql.DB)
+	}
+	t.Fatalf("no log DB registered for test service")
+	return nil
+}
 
 func newTestService(t *testing.T) *Service {
 	t.Helper()
@@ -39,9 +52,11 @@ func newTestService(t *testing.T) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(logging.CloseFileSinkForTest)
-	logging.SetContextStore(events.NewStore(store.AppDB()))
+	logging.SetContextStore(events.NewStore(store.LogDB()))
 	t.Cleanup(func() { logging.SetContextStore(nil) })
 	svc := NewService(store.AppDB())
+	testServiceLogDBs.Store(svc, store.LogDB())
+	t.Cleanup(func() { testServiceLogDBs.Delete(svc) })
 	for _, def := range []Definition{
 		{Type: "test", ConcurrencyPolicy: ConcurrencyParallelAllowed},
 		{Type: "sample_task", AllowRetry: true, ConcurrencyPolicy: ConcurrencyParallelAllowed},
@@ -1192,12 +1207,12 @@ func TestAppendLogPreservesAllAcceptedLines(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var count int
-	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM activity_events WHERE event_type='output.chunk' AND json_extract(data_json,'$.taskId')=?`, task.ID).Scan(&count); err != nil {
+	var legacyTable int
+	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='activity_events'`).Scan(&legacyTable); err != nil {
 		t.Fatal(err)
 	}
-	if count != 0 {
-		t.Fatalf("AppendLog must not write activity_events, got %d", count)
+	if legacyTable != 0 {
+		t.Fatalf("retired activity_events table must not exist")
 	}
 }
 
@@ -1493,7 +1508,7 @@ func TestResolveUncertainWithContextStoreNoDeadlock(t *testing.T) {
 	if resolved.Status != StatusCompleted || resolved.Stage != "verified" {
 		t.Fatalf("unexpected resolved task: %#v", resolved)
 	}
-	ev, err := events.NewStore(svc.db).Get(ctx, task.ID)
+	ev, err := events.NewStore(testLogDB(t, svc)).Get(ctx, task.ID)
 	if err != nil {
 		t.Fatalf("expected execution.verified event row: %v", err)
 	}

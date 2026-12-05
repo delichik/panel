@@ -3,9 +3,11 @@ package events_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"panel/internal/platform/config"
 	"panel/internal/platform/database"
@@ -34,7 +36,7 @@ func TestLoggingUpsertDoesNotMutateJobsOrEventRuns(t *testing.T) {
 	dbStore := openAppStore(t)
 	db := dbStore.AppDB()
 	ctx := context.Background()
-	store := events.NewStore(db)
+	store := events.NewStore(dbStore.LogDB())
 
 	const sharedID = "evt-shared-id"
 	ts := "2026-01-01T00:00:00Z"
@@ -77,7 +79,7 @@ func TestLoggingUpsertDoesNotMutateJobsOrEventRuns(t *testing.T) {
 
 func TestFinishedDiagnosticStateNotReopenedByLogUpsert(t *testing.T) {
 	dbStore := openAppStore(t)
-	store := events.NewStore(dbStore.AppDB())
+	store := events.NewStore(dbStore.LogDB())
 	ctx := context.Background()
 	if err := store.Upsert(ctx, logging.ContextRecord{EventID: "fin-1", Module: "test", Summary: "start"}); err != nil {
 		t.Fatal(err)
@@ -102,7 +104,7 @@ func TestFinishedDiagnosticStateNotReopenedByLogUpsert(t *testing.T) {
 
 func TestContextStoreUpsertAndTouch(t *testing.T) {
 	dbStore := openAppStore(t)
-	store := events.NewStore(dbStore.AppDB())
+	store := events.NewStore(dbStore.LogDB())
 	ctx := context.Background()
 
 	err := store.Upsert(ctx, logging.ContextRecord{
@@ -157,6 +159,60 @@ func TestContextStoreUpsertAndTouch(t *testing.T) {
 	}
 	if rec.FinishedAt == "" || rec.State != "done" {
 		t.Fatalf("finished %#v", rec)
+	}
+}
+
+func TestPruneRetainedBoundsAgeAndRowCountWhileKeepingRunning(t *testing.T) {
+	dbStore := openAppStore(t)
+	db := dbStore.LogDB()
+	store := events.NewStore(db)
+	ctx := context.Background()
+
+	now := time.Now().UTC()
+	insert := func(id, state string, ts time.Time) {
+		t.Helper()
+		s := ts.Format(time.RFC3339Nano)
+		fin := s
+		if state == "running" {
+			fin = ""
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO events(id, module, level, origin, state, started_at, updated_at, finished_at) VALUES(?,?,?,?,?,?,?,?)`,
+			id, "http", "info", "user", state, s, s, fin); err != nil {
+			t.Fatalf("insert %s: %v", id, err)
+		}
+	}
+
+	// 1. Old running row must NEVER be deleted by age or row cap.
+	insert("evt-old-running", "running", now.Add(-60*24*time.Hour))
+	// 2. Old terminal row must be pruned by maxAge.
+	insert("evt-old-done", "succeeded", now.Add(-40*24*time.Hour))
+	// 3. Recent terminal rows: keep only the newest maxRows.
+	for i := 1; i <= 5; i++ {
+		insert(fmt.Sprintf("evt-recent-%d", i), "succeeded", now.Add(-time.Duration(6-i)*time.Hour))
+	}
+
+	deleted, err := store.PruneRetained(ctx, 30*24*time.Hour, 3)
+	if err != nil {
+		t.Fatalf("PruneRetained: %v", err)
+	}
+	if deleted != 3 {
+		t.Fatalf("deleted = %d, want 3 (1 expired + 2 excess)", deleted)
+	}
+	if _, err := store.Get(ctx, "evt-old-running"); err != nil {
+		t.Fatalf("running event was pruned: %v", err)
+	}
+	if _, err := store.Get(ctx, "evt-old-done"); err == nil {
+		t.Fatal("expired terminal event survived pruning")
+	}
+	for _, gone := range []string{"evt-recent-1", "evt-recent-2"} {
+		if _, err := store.Get(ctx, gone); err == nil {
+			t.Fatalf("excess older event %s survived maxRows cap", gone)
+		}
+	}
+	for _, kept := range []string{"evt-recent-3", "evt-recent-4", "evt-recent-5"} {
+		if _, err := store.Get(ctx, kept); err != nil {
+			t.Fatalf("recent event %s should be retained: %v", kept, err)
+		}
 	}
 }
 

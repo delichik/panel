@@ -113,7 +113,7 @@
 ## 12. Debug 运行数据清理
 
 - `DIAG-CLR-001`：只有认证用户可在 `/debug` 经危险确认调用 `POST /api/v1/debug/clear-runtime-data`；确认值不精确匹配时必须 422 且不删除任何数据。接受后必须立即返回 202，含本次 `runId`，并由 `GET /api/v1/debug/clear-runtime-data` 查询后台任务状态；同一清理尚在运行时重复 POST 返回同一 runId，不重复启动，客户端断开不得取消清理。
-- `DIAG-CLR-002`：清理必须暂停协调与 event executor worker，删除 activity/system logs、metrics、`event_runs`/`event_run_steps`、AppDB `events` 进程行与关联 JSONL、Jobs、reconcile backoff 及全部协调库记录，并清除资源上的悬空 Job 投影与 `applications.planning_error_json`；规划诊断历史随进程事件清除，资源配置及 version/generation 不因清理改变。
+- `DIAG-CLR-002`：清理必须暂停协调、event executor、`tasks.CleanupWorker` 与 `metrics.CleanupWorker` 等后台写入器，删除 LogDB `events`/`runtime_events`/`runtime_event_details` 与关联 JSONL、metrics、AppDB `event_runs`/`event_run_steps`/`application_reconcile_states` 及全部协调库记录，并清除资源上的悬空 Job 投影与 `applications.planning_error_json`；规划诊断历史随进程事件清除，资源配置、不可变修订及 version/generation 不因清理改变。
 - `DIAG-CLR-003`：清理不得删除应用、服务器、凭据、证书、密钥资产、应用修订或期望/观测状态；完成后 worker 必须重启并从当前状态重新收敛。
 - `DIAG-CLR-004`：清理期间必须暂停业务 writer，并以最多 1000 行的短事务分批删除；每批独立提交，任一批失败不得回滚此前已完成批次，也不得用覆盖整个清理过程的长写事务阻塞数据库。完成后应 checkpoint WAL，再以不影响逻辑清理结果的方式尝试 VACUUM 回收文件空间；状态响应只返回阶段和结果，不暴露路径或被删除内容。
 - `DIAG-CLR-005`：POST/GET 共用状态结构 `runId/cleared/running/status/stage/failedStage/startedAt/finishedAt/errorCode`；stage 区分暂停后台、清理协调、日志、指标、空间回收、恢复后台、完成。失败保留实际失败阶段和安全错误码；`cleared=true,status=failed` 表示逻辑清理完成但恢复后台失败，不能显示为全部成功；`cleared=false` 的失败可能已删除部分批次。

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"panel/internal/modules/observability/diagnostics"
-	"panel/internal/platform/activitylog"
 	platformevents "panel/internal/platform/events"
 	"panel/internal/platform/logging"
 )
@@ -27,7 +26,7 @@ func (a *App) clearRuntimeData(ctx context.Context) (result diagnostics.ClearRun
 		stage = next
 		diagnostics.ReportClearRuntimeDataProgress(ctx, next, result.Cleared)
 	}
-	var reportsPaused, tasksPaused, appsPaused, metricsPaused, eventsPaused bool
+	var reportsPaused, tasksPaused, taskCleanupPaused, appsPaused, metricsPaused, eventsPaused bool
 	// Always release admission, even after a panic or a partially committed
 	// deletion. A failed worker restart is part of the result, never discarded.
 	defer func() {
@@ -43,6 +42,9 @@ func (a *App) clearRuntimeData(ctx context.Context) (result diagnostics.ClearRun
 		}
 		if metricsPaused {
 			a.metricsCleanup.Start(context.Background())
+		}
+		if taskCleanupPaused {
+			a.taskCleanup.Start(context.Background())
 		}
 		if appsPaused {
 			if err := a.applicationSvc.ResumeRuntimeWriters(context.Background()); err != nil {
@@ -96,6 +98,10 @@ func (a *App) clearRuntimeData(ctx context.Context) (result diagnostics.ClearRun
 			return result, err
 		}
 	}
+	if a.taskCleanup != nil {
+		taskCleanupPaused = a.taskCleanup.Running()
+		a.taskCleanup.Stop()
+	}
 	if a.applicationSvc != nil {
 		appsPaused = true
 		if err := pauseStage(a.applicationSvc.PauseRuntimeWriters); err != nil {
@@ -116,26 +122,18 @@ func (a *App) clearRuntimeData(ctx context.Context) (result diagnostics.ClearRun
 	if err := clearAppCoordination(ctx, a.store.AppDB()); err != nil {
 		return result, err
 	}
-	// Clear the user-visible projections immediately after their source ledger.
-	// The retired coordination database may contain very large legacy tables
-	// and must not delay removal of the activity history.
 	report("clearing_logs")
 	if err := clearNamedTablesBatched(ctx, a.store.LogDB(), []string{
-		"task_logs", "event_run_steps", "event_runs",
 		"runtime_event_details", "runtime_events",
-		"activity_operation_versions", "activity_projection_events", "activity_search",
 	}, runtimeClearBatchSize); err != nil {
 		return result, err
 	}
-	if _, err := a.store.LogDB().ExecContext(ctx, `UPDATE activity_projection_checkpoint SET seq=0`); err != nil {
-		return result, err
-	}
-	// Product diagnostics: AppDB process index + JSONL sink (DIAG-CLR-002).
+	// Product diagnostics: LogDB process index + JSONL sink (DIAG-CLR-002).
 	if a.asyncEvents != nil {
 		_ = a.asyncEvents.Flush(ctx)
 		a.asyncEvents.ResetKnownIDs()
 	}
-	if err := platformevents.NewStore(a.store.AppDB()).ClearBatched(ctx); err != nil {
+	if err := platformevents.NewStore(a.store.LogDB()).ClearBatched(ctx); err != nil {
 		return result, err
 	}
 	if err := logging.ClearJSONLFiles(); err != nil {
@@ -165,9 +163,7 @@ func (a *App) clearRuntimeData(ctx context.Context) (result diagnostics.ClearRun
 }
 
 func clearAppCoordination(ctx context.Context, db *sql.DB) error {
-	// jobs stays in the list so a database that still has the legacy table is
-	// cleared. Deploy rows now live in event_runs and are removed with it.
-	if err := clearNamedTablesBatched(ctx, db, []string{"task_logs", "event_run_steps", "event_runs", "jobs", "application_reconcile_states"}, runtimeClearBatchSize); err != nil {
+	if err := clearNamedTablesBatched(ctx, db, []string{"event_run_steps", "event_runs", "application_reconcile_states"}, runtimeClearBatchSize); err != nil {
 		return err
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -181,10 +177,7 @@ func clearAppCoordination(ctx context.Context, db *sql.DB) error {
 	if _, err = tx.ExecContext(ctx, `UPDATE applications SET job_id='',last_deployment_id='',last_error='',planning_error_json=''`); err != nil {
 		return err
 	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	return activitylog.ClearBatched(ctx, db, runtimeClearBatchSize)
+	return tx.Commit()
 }
 
 func clearNamedTablesBatched(ctx context.Context, db *sql.DB, tables []string, batchSize int) error {

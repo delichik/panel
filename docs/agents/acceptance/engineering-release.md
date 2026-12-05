@@ -39,7 +39,7 @@
   4. **游标与基线**：`after==0` 或 `after>latestSeq` 立即返回空 items + 当前 cursor（基线，不回放历史）；存在 `Seq>after` 立即返回这些条并把 cursor 置为最后一条 `Seq`；否则最多挂起 `wait` 秒并尊重请求 context；超时返回空 items + 原 `after`。服务端不得设置会截断长轮询的 `WriteTimeout`，也不得无限挂起。
   5. **路由基线**：主 Panel `method/path` 计数 202 → 203，`TestAPIRouteManifest` 的 `wantCount`/`wantHash` 与 [API 路由逐项清单](api-route-inventory.md)、[覆盖基线](coverage-matrix.md) 同步更新。
   验证：`internal/platform/notifications/hub_test.go` 覆盖基线、增量唤醒、超时、去重、`module=http` 与 `level=debug` 忽略、缓冲上限；logging 测试覆盖首次发布开始/终态只发一次/无 store 也发布；events handler 测试覆盖基线、超时、发布后立即返回、三类参数错误；`routes_manifest_test` 期望 203。
-- `LOG-CTX-001`：**已废弃**，由 `ENG-EVT-001` 替代（AppDB 进程索引表为 `events`，非 `log_contexts`）。
+- `LOG-CTX-001`：**已废弃**，由 `ENG-EVT-001` 替代（LogDB 进程索引表为 `events`，非 `log_contexts`）。
 - `LOG-CTX-002`：**已废弃**，由 `ENG-EVT-001` 与 `TASK-LOG-001` 替代：event executor 输出 `AppendLog` 写入统一 JSONL（带 `eventId`）；`GET /api/v1/executions/{id}/logs` 读 JSONL 行，不得再查 `activity_events`。
 
 ## 2. 生成代码与 Agent 合同

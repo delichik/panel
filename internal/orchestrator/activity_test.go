@@ -54,13 +54,6 @@ func TestAutomaticScanPreservesForcedJob(t *testing.T) {
 			if forced.Job.ForceNonce != 43 || forced.Job.IntentID != "new-force" {
 				t.Fatalf("new force request was swallowed: %#v", forced.Job)
 			}
-			var events int
-			if err := db.QueryRow(`SELECT count(*) FROM activity_events`).Scan(&events); err != nil {
-				t.Fatal(err)
-			}
-			if events != 0 {
-				t.Fatalf("planner must not write activity_events, got %d", events)
-			}
 		})
 	}
 }
@@ -88,13 +81,6 @@ func TestPlannerSupersessionKeepsOriginalRequestSnapshot(t *testing.T) {
 	}
 	if second.Job.IntentID != "intent-2" {
 		t.Fatalf("merged job intent = %s, want intent-2", second.Job.IntentID)
-	}
-	var events int
-	if err := db.QueryRow(`SELECT count(*) FROM activity_events`).Scan(&events); err != nil {
-		t.Fatal(err)
-	}
-	if events != 0 {
-		t.Fatalf("planner must not write activity_events, got %d", events)
 	}
 }
 
@@ -151,19 +137,13 @@ func TestAutomaticEquivalentPlanPreservesRetryBackoffAndDoesNotAppendIntent(t *t
 	if !merged.Merged || merged.Job.ID != first.Job.ID {
 		t.Fatalf("equivalent reconcile did not reuse job: %#v", merged)
 	}
-	var attempts, duplicateEvents int
+	var attempts int
 	var state, gotNextRun, errorCode string
 	if err := db.QueryRow(`SELECT `+jobStateSQL+`,attempts,next_run_at,error_code FROM event_runs WHERE type='application_deploy' AND id=?`, first.Job.ID).Scan(&state, &attempts, &gotNextRun, &errorCode); err != nil {
 		t.Fatal(err)
 	}
 	if state != JobFailedRetryable || attempts != 9 || gotNextRun != nextRun || errorCode != "start_failed" {
 		t.Fatalf("equivalent reconcile reset retry state: state=%s attempts=%d next=%s error=%s", state, attempts, gotNextRun, errorCode)
-	}
-	if err := db.QueryRow(`SELECT count(*) FROM activity_events WHERE operation_id='duplicate'`).Scan(&duplicateEvents); err != nil {
-		t.Fatal(err)
-	}
-	if duplicateEvents != 0 {
-		t.Fatalf("equivalent automatic reconcile appended %d duplicate events", duplicateEvents)
 	}
 }
 

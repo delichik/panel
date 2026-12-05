@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"panel/internal/platform/config"
+	"panel/internal/platform/database/orm"
 )
 
 func TestMigrateReverseProxyConfigurationUpdatesApplicationOrigins(t *testing.T) {
@@ -393,14 +394,24 @@ func TestFreshSchemaUsesApplicationTables(t *testing.T) {
 	}
 	defer store.Close()
 
-	for _, table := range []string{"applications", "application_files", "auth_state", "overview_card_configurations", "image_updates", "image_refreshes", "application_reconcile_states", "application_revisions", "event_runs", "event_run_steps", "activity_events", "activity_evidence_chunks"} {
+	for _, table := range []string{"applications", "application_files", "auth_state", "overview_card_configurations", "image_updates", "image_refreshes", "application_reconcile_states", "application_revisions", "event_runs", "event_run_steps"} {
 		if !tableExists(t, store.AppDB(), table) {
 			t.Fatalf("expected table %q to exist", table)
 		}
 	}
-	for _, table := range []string{"application_revisions", "key_asset_exports"} {
+	for _, table := range []string{"activity_events", "activity_evidence_chunks", "events"} {
+		if tableExists(t, store.AppDB(), table) {
+			t.Fatalf("retired app table %q must not exist", table)
+		}
+	}
+	for _, table := range []string{"events", "runtime_events", "runtime_event_details", "key_asset_exports"} {
 		if !tableExists(t, store.LogDB(), table) {
 			t.Fatalf("expected log table %q to exist", table)
+		}
+	}
+	for _, table := range []string{"application_revisions", "activity_operation_versions", "activity_projection_events", "activity_search"} {
+		if tableExists(t, store.LogDB(), table) {
+			t.Fatalf("retired log table %q must not exist", table)
 		}
 	}
 	for _, table := range []string{"application_lifecycle_operations", "application_lifecycle_targets", "application_target_stages"} {
@@ -1411,3 +1422,106 @@ func TestMergeJobsIntoEventRunsMapsStatusAndIsIdempotent(t *testing.T) {
 		t.Fatalf("jobs rows = %d, want table kept", jobsLeft)
 	}
 }
+
+func TestStoreMigratePrunesUnknownTablesAtEndAndPreservesTempPrefix(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataRoot = filepath.Join(dir, "data")
+	cfg.AppDatabase = filepath.Join(dir, "app.db")
+	cfg.LogDatabase = filepath.Join(dir, "log.db")
+	cfg.CoordinationDatabase = filepath.Join(dir, "coordination.db")
+	cfg.MetricsDatabase = filepath.Join(dir, "metrics.db")
+	cfg.SecurityDatabase = filepath.Join(dir, "security.db")
+
+	// Seed legacy tables into app.db and log.db before opening Store.
+	seedDB := func(path string, ddls ...string) {
+		db, err := sql.Open("sqlite", sqliteDSN(path))
+		if err != nil {
+			t.Fatalf("open %s: %v", path, err)
+		}
+		defer db.Close()
+		for _, q := range ddls {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatalf("seed %s (%q): %v", path, q, err)
+			}
+		}
+	}
+	seedDB(cfg.AppDatabase,
+		`CREATE TABLE application_lifecycle_operations (id TEXT PRIMARY KEY)`,
+		`CREATE TABLE application_lifecycle_targets (id TEXT PRIMARY KEY)`,
+		`CREATE TABLE activity_events (seq INTEGER PRIMARY KEY, event_id TEXT)`,
+		`CREATE TABLE activity_evidence_chunks (evidence_id TEXT PRIMARY KEY)`,
+		`CREATE TABLE events (id TEXT PRIMARY KEY, module TEXT NOT NULL DEFAULT '')`,
+		`INSERT INTO events(id, module) VALUES('legacy-app-evt', 'http')`,
+		`CREATE TABLE `+orm.TempTablePrefix+`app_work (id TEXT PRIMARY KEY)`,
+	)
+	seedDB(cfg.LogDatabase,
+		`CREATE TABLE application_revisions (
+			id TEXT PRIMARY KEY,
+			application_id TEXT NOT NULL,
+			generation INTEGER NOT NULL,
+			spec_hash TEXT NOT NULL,
+			rendered_runtime_spec TEXT NOT NULL DEFAULT '{}',
+			managed_file_manifest TEXT NOT NULL DEFAULT '[]',
+			image_reference TEXT NOT NULL DEFAULT '',
+			resolved_image_digest TEXT NOT NULL DEFAULT '',
+			spec_yaml TEXT NOT NULL DEFAULT '',
+			job_json TEXT NOT NULL DEFAULT '{}',
+			created_at TEXT NOT NULL
+		)`,
+		`INSERT INTO application_revisions(id,application_id,generation,spec_hash,rendered_runtime_spec,managed_file_manifest,image_reference,resolved_image_digest,spec_yaml,job_json,created_at)
+		 VALUES('arev-legacy','app-1',1,'hash-1','{"image":"nginx"}','[]','nginx','','name: app','{}','2026-01-01T00:00:00Z')`,
+		`CREATE TABLE activity_operation_versions (operation_id TEXT, applied_seq INTEGER, body_json TEXT, state_json TEXT)`,
+		`CREATE TABLE activity_projection_events (seq INTEGER PRIMARY KEY, body_json TEXT)`,
+		`CREATE TABLE activity_projection_checkpoint (id INTEGER PRIMARY KEY, seq INTEGER, version INTEGER)`,
+		`CREATE VIRTUAL TABLE activity_search USING fts5(text, tokenize='trigram')`,
+		`INSERT INTO activity_search(text) VALUES('legacy search text')`,
+		`CREATE TABLE `+orm.TempTablePrefix+`log_work (id TEXT PRIMARY KEY)`,
+	)
+
+	store, err := Open(cfg)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	// 1. Legacy LogDB application_revisions row must have been copied to AppDB
+	//    BEFORE unknown-table pruning ran at the very end of Store.Migrate.
+	var migratedHash string
+	if err := store.AppDB().QueryRow(`SELECT spec_hash FROM application_revisions WHERE id='arev-legacy'`).Scan(&migratedHash); err != nil {
+		t.Fatalf("legacy revision not migrated to AppDB before pruning: %v", err)
+	}
+	if migratedHash != "hash-1" {
+		t.Fatalf("migrated spec_hash = %q, want hash-1", migratedHash)
+	}
+
+	// 2. All legacy/unknown tables in AppDB and LogDB (including legacy AppDB
+	//    events and FTS5 virtual + shadow tables) must have been dropped.
+	for _, gone := range []string{"application_lifecycle_operations", "application_lifecycle_targets", "activity_events", "activity_evidence_chunks", "events"} {
+		if tableExists(t, store.AppDB(), gone) {
+			t.Fatalf("AppDB unknown/legacy table %q must be dropped", gone)
+		}
+	}
+	for _, gone := range []string{"application_revisions", "activity_operation_versions", "activity_projection_events", "activity_projection_checkpoint", "activity_search", "activity_search_data", "activity_search_content", "activity_search_docsize"} {
+		if tableExists(t, store.LogDB(), gone) {
+			t.Fatalf("LogDB unknown/legacy table %q must be dropped", gone)
+		}
+	}
+	// Legacy AppDB events rows are ephemeral logs and intentionally not migrated.
+	var logEventsCount int
+	if err := store.LogDB().QueryRow(`SELECT COUNT(*) FROM events`).Scan(&logEventsCount); err != nil {
+		t.Fatalf("query LogDB events: %v", err)
+	}
+	if logEventsCount != 0 {
+		t.Fatalf("LogDB events count = %d, want 0 (legacy AppDB events discarded)", logEventsCount)
+	}
+
+	// 3. Temporary tables with the unified prefix must survive pruning.
+	if !tableExists(t, store.AppDB(), orm.TempTablePrefix+"app_work") {
+		t.Fatal("AppDB TempTablePrefix table must survive pruning")
+	}
+	if !tableExists(t, store.LogDB(), orm.TempTablePrefix+"log_work") {
+		t.Fatal("LogDB TempTablePrefix table must survive pruning")
+	}
+}
+

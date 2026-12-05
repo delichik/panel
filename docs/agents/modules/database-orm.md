@@ -71,60 +71,60 @@
 - `orm.AutoMigrate(ctx, db, opts...)`：委托 `AutoMigrateModels`，模型清单为全局 `Register` 过的全部模型。
 - 两者都管理元数据表 `orm_meta`（table_name、schema 快照、synced_at），共同语义如下：
 
-- 首次接管：表已存在只记录快照、不删任何内容（防模型遗漏误删）；表不存在则按模型建表并记录。
+- 首次接管：表已存在只记录快照、不删任何列/索引（防模型遗漏误删）；表不存在则按模型建表并记录。
 - 增量同步（幂等）：建缺失表；补缺失列（`ALTER TABLE ADD COLUMN`；NOT NULL 仅在有 default 时保留，否则按可空添加并记入 Pending）；索引同步（缺则建、快照中但模型不再声明则删）；外键仅在建表/重建时生效，存量表与模型不一致记入 Pending。
-- 删列：快照中有而模型不再声明的列 → `DROP COLUMN`；被索引约束时先删关联索引，仍受 PK/UNIQUE/FK/CHECK 约束则自动“表重建”（建新表→拷数据→换名→重建索引；期间 `PRAGMA foreign_keys=OFF` 在事务外切换，完成后恢复 ON）。
-- 删表：快照中有而模型不再注册的表 → 按 `PRAGMA foreign_key_list` 拓扑先删子表；存在 FK 循环或被未接管/模型表引用时记入 Pending，不删除。
-- 删除安全门：只删“ORM 曾接管并记录过快照”的列/表/索引；外部（未接管）列/索引永不进入快照、永不自动删；破坏性操作受 `WithDestructive` 控制，非破坏模式只出 `DriftReport.SkippedDestructive`。
+- 删列：快照中有而模型不再声明的列 → `DROP COLUMN`；被索引约束时先删关联索引，仍受 PK/UNIQUE/FK/CHECK 约束则自动“表重建”（建 `__tmp_orm_rebuild_<table>`→拷数据→换名→重建索引；期间 `PRAGMA foreign_keys=OFF` 在事务外切换，完成后恢复 ON）。
+- 删表（只保留已知表）：不在当前库模型清单中、且不属于 ORM 元数据表（`orm_meta`/`orm_migrations`）、SQLite 内置表（`sqlite_*`）和统一临时表前缀（`orm.TempTablePrefix` = `__tmp_`）的所有未知表均纳入清理；先删虚表（如 FTS5，由 SQLite 自动级联清理其影子表），再按 `PRAGMA foreign_key_list` 拓扑先删子表；存在 FK 循环或被保留表（已声明模型表 / `__tmp_*` 临时表）引用时记入 Pending，不删除。
+- 删除安全门：表级采用“只保留已知表”并跳过 `__tmp_*` 临时表（可通过 `WithSkipDropTables(true)` 延后到 `orm.PruneUnknownTables` 在迁移最后统一执行）；列与索引级仍只删“ORM 曾接管并记录过快照”的对象，外部列/索引永不自动删；所有破坏性操作均受 `WithDestructive` 控制，非破坏模式只出 `DriftReport.SkippedDestructive`。
 - `DriftReport` 字段：`Added/DroppedTables`、`Added/DroppedColumns`、`Added/DroppedIndexes`、`RebuiltTables`、`Pending`（无法自动处理的差异）、`SkippedDestructive`。
-- 选项：`WithDestructive(bool)`（默认 false）、`WithLogger(fn)`。
+- 选项：`WithDestructive(bool)`（默认 false）、`WithSkipDropTables(bool)`（默认 false）、`WithLogger(fn)`。
 - 迁移在单个专用连接上执行，保证 `PRAGMA foreign_keys` 在整次迁移内生效，结束后恢复原值。
 
 ### 迁移边界与删除语义
 
 - 模型必须覆盖存量表的全部在管列；要退役的列先写显式 Step（备份/搬移）再移除模型字段。
-- 从未接管的表/列永不自动删；接管后新增的外部列会保持“未管理”状态并进入 Pending。
+- 接管后新增的外部列会保持“未管理”状态并进入 Pending；未知表在迁移末尾由 `PruneUnknownTables` 自动清理，手写迁移/重建临时表必须使用 `orm.TempTablePrefix`（`__tmp_`）前缀以避免被清理。
 - 非破坏模式（默认）只报告不删除；确认 drift 归零后可用 `WithDestructive(true)` 开启删除。
 - 删除不可逆，建议在启动日志中保留每次 DriftReport。
 
 ## 版本化迁移步骤
 
-- `orm.RunSteps(ctx, db, steps []Step)`：在指定库上按序执行给定 steps，`orm_migrations(id, applied_at)` 记录已执行，失败整体回滚；按库隔离时只传入该库的 steps。
 - `orm.RunSteps(ctx, db, steps []Step)`：在指定库上按序执行给定 steps，`orm_migrations(id, applied_at)` 记录已执行，失败整体回滚；按库隔离时只传入该库的 steps。步骤在 `internal/platform/database/migrations.go` 中按库分组注册（`preAppMigrationSteps` 在 destructive schema sync 之前运行，用于搬移即将被删列的数据）。
 - 存量 `migrations.go` 中的一次性数据迁移已包装为 Step（保留原守卫条件，旧库首次升级执行一次且为 no-op），由 `Store.Migrate` 按库执行；DDL 由模型 + AutoMigrate 取代。
 
 ## 与 Store.Migrate 的分工
 
-- 现状：`Store.Migrate` 已切换为 ORM 驱动：对 app/log/metrics 三库分别 `AutoMigrateModels(WithDestructive(true))` → 幂等创建 `ExtraIndexDDL` 复合/部分/复合 UNIQUE 索引 → `RunSteps` 执行一次性数据迁移。migrations.go 不再维护任何 CREATE/ALTER TABLE 类 DDL。
-- 特殊直连迁移：证书 scope 约束重建（`migrateCertificateScopeConstraint`）需要在事务外切换 `PRAGMA foreign_keys=OFF`，无法放入 Step 事务，由 `Store.Migrate` 直接调用；其守卫保证已应用后为 no-op。
-- 旧库升级路径：存量表不在 `orm_meta` 快照中时本次只记录快照、不删除（模型与存量 schema 已验证零差异）；带 CHECK/索引的表由 `TableConstraints()`/`ExtraIndexDDL()` 覆盖；历史遗留表（如旧 tasks/certificates）由对应 Step 显式清理，不依赖自动删除。
+- 现状：`Store.Migrate` 由 ORM 驱动：pre-steps → 五库 `AutoMigrateModels(WithDestructive(true), WithSkipDropTables(true))` → 空时间归一化与跨库数据迁移（含 `log.db.application_revisions` 拷入 `app.db`）→ `RunSteps` → `migrateCertificateScopeConstraint` → `ExtraIndexDDL` → 非破坏性 `AutoMigrateModels(WithSkipDropTables(true))` 刷新快照 → 清理遗留 `activity_*` 触发器 → **最后统一执行五库 `orm.PruneUnknownTables(WithDestructive(true))`**，删除全部未知/遗留表。
+- 特殊直连迁移：证书 scope 约束重建（`migrateCertificateScopeConstraint`）与 DNS 凭据迁移（`dns/migration.go`）需要在事务外切换 `PRAGMA foreign_keys=OFF`，建临时表统一使用 `orm.TempTablePrefix`（`__tmp_certificates`、`__tmp_dns_domains`、`__tmp_facility_app_configs`）。
+- 旧库升级路径：全部数据迁移完成前不删表，保证旧表数据可安全读取搬移；迁移最后统一执行 `PruneUnknownTables`，自动清理所有遗留未知表（如 `activity_*`、`application_lifecycle_*`、旧 `log.db.application_revisions` 等）。
 
 ## 存量表模型（internal/platform/database/models）
 
-- 包位置：`internal/platform/database/models`，为 `migrations.go` 中全部存量表（44 张）提供 ORM 模型。
-- 与 orm 包的关系：models 只含纯 tag 结构体，仅 import `time` / `database/sql`（`sql.Null*`），不 import orm（tag 只是字符串）；由使用方在初始化时 `orm.Register(models.AllModels()...)` 注册后参与 `AutoMigrate`；按库分组注册用 `models.AppModels()` / `LogModels()` / `MetricsModels()`。
-- 三库划分（按库分文件，结构体内按模块分组）：
-  - `app_models.go`：app 库模型覆盖 credentials、servers、packages/image/container、applications 及编辑会话/文件、facility、dns/certificates/key_assets、settings/auth 等。
-  - `log_models.go`：log 库 7 张（tasks、task_steps、task_logs、application_revisions、runtime_events、runtime_event_details、key_asset_exports）。
-  - `metrics_models.go`：metrics 库 1 张（metrics_snapshots）。
+- 包位置：`internal/platform/database/models`，为五库全部在管表提供 ORM 模型。
+- 与 orm 包的关系：models 只含纯 tag 结构体，仅 import `time` / `database/sql`（`sql.Null*`），不 import orm（tag 只是字符串）；由使用方按库分组注册 `models.AppModels()` / `LogModels()` / `CoordinationModels()` / `MetricsModels()` / `SecurityModels()`。
+- 五库划分（按库分文件，结构体内按模块分组）：
+  - `app_models.go`：app 库 46 张，覆盖 credentials、servers、packages/image/container、applications 及编辑会话/文件、facility、dns/certificates/key_assets、settings/auth、backups、`event_runs`/`event_run_steps` 等。
+  - `log_models.go` + `events.go`：log 库 4 张（`events`、`runtime_events`、`runtime_event_details`、`key_asset_exports`；旧 `application_revisions` 已迁入 AppDB，旧 AppDB 中的 `events`/`log_contexts` 与退役表由末尾清理自动删除）。
+  - `metrics_models.go`：metrics 库 1 张（`metrics_snapshots`）。
+  - `security_models.go`：security 库 2 张（`ssh_access_sessions`、`ssh_access_attempts`）。
 - 命名约定：结构体名 = 表名 PascalCase，实现 `TableName() string` 返回真实表名；列名 = 存量 snake_case 列名，字段名 snake_case 与存量列名不一致时用 `column:xxx` 显式指定（如 `os_id`、`load_1`、`deployment_server_ids_json`）；类型/默认值/not_null/unique/index/primary_key/references 与 migrations.go DDL 逐一对应；时间列一律 `time.Time`（TEXT RFC3339Nano，不写 `time_format`），可空列用 `*T`，布尔用 `bool`（INTEGER 0/1），JSON 列用 `orm:"json"` + map/slice/struct。
-- 模型扩展接口补齐无法用 orm tag 表达的元素：`TableConstraints()` 声明原始表级约束子句（12 处 CHECK，如 `CHECK(type IN ('password','private_key'))`），建表时拼入并在重建时保留；`ExtraIndexDDL()` 按表名声明 30 个索引（17 复合索引 + 2 部分索引 + 9 复合 UNIQUE + 2 单列普通索引），由 `Store.Migrate` 以 `CREATE [UNIQUE] INDEX IF NOT EXISTS` 幂等创建。
-- 接管验证：`models_test.go` 用临时目录构造全新库跑完 `Store.Migrate` 后，以 `orm.Register(全部模型) + orm.AutoMigrate(WithDestructive(false))` 做非破坏接管，断言对存量表零 drift（CHECK/复合/部分/复合 UNIQUE 已被 `TableConstraints()`/`ExtraIndexDDL()` 覆盖，Pending 为空、无增删列/索引）；并额外校验模型建出的表与存量 schema 逐列一致（类型/默认值/非空/主键），以及 `ExtraIndexDDL` 注册表按“表 + 列 + 唯一 + 部分”形状完整覆盖所有无法表达的存量索引。
-- 注意：`AutoMigrateModels` 提供严格按库隔离——只处理传入清单的表，不会跨库为其他库模型建表（`Store.Migrate` 的三库迁移即走该入口）；`AutoMigrate`（全局注册表路径）仍会处理全部已注册模型。
+- 模型扩展接口补齐无法用 orm tag 表达的元素：`TableConstraints()` 声明原始表级约束子句，建表时拼入并在重建时保留；`ExtraIndexDDL()` 按表名声明复合/部分/复合 UNIQUE 索引，由 `Store.Migrate` 以 `CREATE [UNIQUE] INDEX IF NOT EXISTS` 幂等创建。
+- 接管验证：`models_test.go` 校验五库物理表精确等于对应模型清单（无任何未注册残留表），并以 `orm.AutoMigrate(WithDestructive(false))` 断言零 drift。
+- 注意：`AutoMigrateModels` 与 `PruneUnknownTables` 提供严格按库隔离——只以传入清单作为该库已知表集合；`AutoMigrate`（全局注册表路径）仍会处理全部已注册模型。
 
 ## 验证
 
-- 单元测试覆盖元数据解析、builder、CRUD、批量、事务、AutoMigrate/AutoMigrateModels（幂等/补列/索引/删列/删表/重建/drift/非破坏）、RunSteps，以及内部表（orm_meta/orm_migrations）永不进入 DriftReport 与删除逻辑。
+- 单元测试覆盖元数据解析、builder、CRUD、批量、事务、AutoMigrate/AutoMigrateModels/PruneUnknownTables（幂等/补列/索引/删列/只保留已知表/FTS5 虚表清理/跳过 `__tmp_*` 临时表/重建/drift/非破坏）、RunSteps，以及内部表（`orm_meta`/`orm_migrations`）与 `__tmp_*` 前缀表名校验。
 - 模型扩展测试覆盖 `TableConstraints()` 建表拼入与重建保留、`ExtraIndexDDL()` 解析与存量 `sqlite_autoindex_*` 按列形状匹配、按库隔离不跨库建表。
 - 快速迭代：`go test ./internal/platform/database/orm/...`；回归基线：`task test:backend`。
 
 ## 迁移与重建约定
 
-- 表重建事务：`orm/migrate.go` 的 `rebuildTable` 现在包在显式事务（`*sql.Conn.BeginTx`）中执行，崩溃窗口不再出现“原表已删、只剩临时表”的中间态；重建前先 `DROP TABLE IF EXISTS __orm_rebuild_<table>` 清理上次崩溃遗留的临时表，索引也在同一事务内创建。
-- 证书表约束迁移：`migrations.go` 的 `migrateCertificateScopeConstraint` 使用 `db.Conn` 在单一连接上完成 `PRAGMA foreign_keys = OFF`、事务与恢复 `ON`，避免共享连接池上 FK 约束失效或残留关闭。
+- 表重建事务：`orm/migrate.go` 的 `rebuildTable` 包在显式事务（`*sql.Conn.BeginTx`）中执行，崩溃窗口不再出现“原表已删、只剩临时表”的中间态；重建前先 `DROP TABLE IF EXISTS __tmp_orm_rebuild_<table>` 清理上次崩溃遗留的临时表，索引也在同一事务内创建。
+- 证书表约束迁移：`migrations.go` 的 `migrateCertificateScopeConstraint` 使用 `db.Conn` 在单一连接上完成 `PRAGMA foreign_keys = OFF`、事务（临时表 `__tmp_certificates`）与恢复 `ON`，避免共享连接池上 FK 约束失效或残留关闭。
 - `store.Open` 目录计算：对 `file:` 形式的 DSN 先去掉 `file:` 前缀与查询串（如 `?cache=shared`）再取目录 `MkdirAll`；内存库 DSN（`:memory:`）跳过目录创建。
 - tasks.db → log.db 边界：`migrateLegacyLogDatabasePath` 发现 `log.db-wal` / `log.db-shm` 已存在时不再静默跳过，而是记录 warn，避免覆盖活跃 WAL。
 
-## 统一日志事实表
+## 遗留活动日志表
 
-activity_events/activity_evidence_chunks 由 internal/platform/activitylog 专门管理，不注册到破坏性 AutoMigrate，不参与空时间字段清洗或表重建。UPDATE/DELETE/覆盖INSERT受触发器保护。tasks/task_steps现在位于AppDB，用于执行控制；LogDB不再拥有task_logs。
+已退役的 `activity_events`/`activity_evidence_chunks`（AppDB）与 `activity_operation_versions`/`activity_projection_events`/`activity_projection_checkpoint`/`activity_search*`（LogDB）不再在启动时创建，升级旧库时由迁移末尾的 `orm.PruneUnknownTables` 自动清理；`activitylog.InstallControlTriggers` 仅负责在清理前 `DROP TRIGGER IF EXISTS` 遗留控制面触发器。

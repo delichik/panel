@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"testing"
 
-	"panel/internal/platform/activitylog"
-
 	_ "modernc.org/sqlite"
 )
 
@@ -59,7 +57,7 @@ func TestClearTableBatchedCommitsEachBatch(t *testing.T) {
 }
 
 // DIAG-CLR-002/003: clear derived failures and stale references together with
-// their activity history, preserving configuration, revisions and observations.
+// event runs, preserving configuration, revisions and observations.
 func TestClearAppCoordinationRemovesPlanningFailurePreservesConfiguration(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -74,23 +72,19 @@ func TestClearAppCoordinationRemovesPlanningFailurePreservesConfiguration(t *tes
 		`INSERT INTO application_instances VALUES('instance','running','stopped','job','error','runtime','failure','detail','legacy error','2026-09-14T00:00:00Z')`,
 		`CREATE TABLE application_revisions(id TEXT PRIMARY KEY)`,
 		`INSERT INTO application_revisions VALUES('revision')`,
-		`CREATE TABLE jobs(id TEXT PRIMARY KEY)`,
-		`INSERT INTO jobs VALUES('job')`,
+		`CREATE TABLE event_runs(id TEXT PRIMARY KEY)`,
+		`INSERT INTO event_runs VALUES('job')`,
+		`CREATE TABLE event_run_steps(id TEXT PRIMARY KEY)`,
+		`INSERT INTO event_run_steps VALUES('step-1')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := activitylog.Migrate(context.Background(), db); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := activitylog.Append(context.Background(), db, []activitylog.EventInput{{EventType: "operation.failed", OperationID: "old-operation", Text: "failure"}}); err != nil {
-		t.Fatal(err)
-	}
 	if err := clearAppCoordination(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	var version, generation, revisions, jobs, events int
+	var version, generation, revisions, runs, steps int
 	var name, spec, updated, planning, jobID string
 	if err := db.QueryRow(`SELECT name,version,generation,spec_yaml,updated_at,planning_error_json,job_id FROM applications WHERE id='app'`).Scan(&name, &version, &generation, &spec, &updated, &planning, &jobID); err != nil {
 		t.Fatal(err)
@@ -112,12 +106,12 @@ func TestClearAppCoordinationRemovesPlanningFailurePreservesConfiguration(t *tes
 	for _, item := range []struct {
 		q   string
 		out *int
-	}{{`SELECT COUNT(*) FROM application_revisions`, &revisions}, {`SELECT COUNT(*) FROM jobs`, &jobs}, {`SELECT COUNT(*) FROM activity_events`, &events}} {
+	}{{`SELECT COUNT(*) FROM application_revisions`, &revisions}, {`SELECT COUNT(*) FROM event_runs`, &runs}, {`SELECT COUNT(*) FROM event_run_steps`, &steps}} {
 		if err := db.QueryRow(item.q).Scan(item.out); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if revisions != 1 || jobs != 0 || events != 0 {
-		t.Fatalf("unexpected retained data: revisions=%d jobs=%d events=%d", revisions, jobs, events)
+	if revisions != 1 || runs != 0 || steps != 0 {
+		t.Fatalf("unexpected retained data: revisions=%d runs=%d steps=%d", revisions, runs, steps)
 	}
 }

@@ -78,7 +78,7 @@ func NewHarness(t *testing.T) *Harness {
 		Region:         "global",
 		Datacenter:     "dc1",
 		SaveSessionDir: filepath.Join(dir, "sessions"),
-	}, applications.WithServerProvider(prov), applications.WithApplicationReconcileTrigger(trigger))
+	}, applications.WithEventsDB(store.LogDB()), applications.WithServerProvider(prov), applications.WithApplicationReconcileTrigger(trigger))
 	trigger.appSvc = appSvc
 	appSvc.RegisterTasks(taskSvc)
 	// Production RunEngine wiring: unified worker owns deploy due/wake and

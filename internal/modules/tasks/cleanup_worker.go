@@ -5,35 +5,72 @@ import (
 	"sync"
 	"time"
 
+	platformevents "panel/internal/platform/events"
 	"panel/internal/platform/logging"
 
 	"go.uber.org/zap"
 )
 
-// defaultTaskRetention is how long terminal task history (tasks, task_steps,
-// task_logs) is kept before retention cleanup removes it. Terminal tasks are
-// not exposed in the product UI, so a short 24h retention keeps the tables
-// small and prevents invisible ghosts from slowing every queue scan and
-// orphan check. The tables otherwise grow without bound.
-const defaultTaskRetention = 24 * time.Hour
+const (
+	// defaultTaskRetention is how long terminal generic event_runs (and their
+	// cascaded event_run_steps) are kept before retention cleanup removes them.
+	defaultTaskRetention = 24 * time.Hour
+	// defaultEventsRetention and defaultEventsMaxRows bound the diagnostic
+	// process index in LogDB events.
+	defaultEventsRetention = 30 * 24 * time.Hour
+	defaultEventsMaxRows   = 50000
+)
 
-type CleanupWorker struct {
-	service *Service
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+// CleanupOption customizes CleanupWorker behavior.
+type CleanupOption func(*CleanupWorker)
+
+// WithEventsStore enables periodic retention GC for the LogDB events index.
+func WithEventsStore(store *platformevents.Store) CleanupOption {
+	return func(w *CleanupWorker) {
+		w.eventsStore = store
+	}
 }
 
-func NewCleanupWorker(service *Service) *CleanupWorker {
-	return &CleanupWorker{service: service}
+type CleanupWorker struct {
+	service     *Service
+	eventsStore *platformevents.Store
+	mu          sync.Mutex
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+}
+
+func NewCleanupWorker(service *Service, opts ...CleanupOption) *CleanupWorker {
+	w := &CleanupWorker{service: service}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(w)
+		}
+	}
+	return w
+}
+
+func (w *CleanupWorker) Running() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cancel != nil
 }
 
 func (w *CleanupWorker) Start(parent context.Context) {
-	if w == nil || w.service == nil || w.cancel != nil {
+	if w == nil || w.service == nil {
+		return
+	}
+	w.mu.Lock()
+	if w.cancel != nil {
+		w.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithCancel(parent)
 	w.cancel = cancel
 	w.wg.Add(1)
+	w.mu.Unlock()
 	go w.loop(ctx)
 }
 
@@ -41,9 +78,12 @@ func (w *CleanupWorker) Stop() {
 	if w == nil {
 		return
 	}
-	if w.cancel != nil {
-		w.cancel()
-		w.cancel = nil
+	w.mu.Lock()
+	cancel := w.cancel
+	w.cancel = nil
+	w.mu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 	w.wg.Wait()
 }
@@ -65,12 +105,38 @@ func (w *CleanupWorker) loop(ctx context.Context) {
 
 func (w *CleanupWorker) run(ctx context.Context) {
 	ctx = logging.With(ctx, logging.Context{StreamID: logging.NewStreamID(), Module: "tasks"})
-	deleted, err := w.service.CleanupRetained(ctx, defaultTaskRetention)
-	if err != nil {
-		logging.From(ctx).Warn("task retention cleanup failed", zap.Error(err))
-		return
+	logger := logging.From(ctx)
+
+	if deleted, err := w.service.CleanupRetained(ctx, defaultTaskRetention); err != nil {
+		logger.Warn("task retention cleanup failed", zap.Error(err))
+	} else if deleted > 0 {
+		logger.Info("task retention cleanup deleted old generic runs", zap.Int64("deleted", deleted))
 	}
-	if deleted > 0 {
-		logging.From(ctx).Info("task retention cleanup deleted old tasks", zap.Int64("deleted", deleted))
+
+	if res, err := w.service.CleanupDeployHistory(ctx, DeployCleanupOptions{
+		Retention:       defaultDeployHistoryRetention,
+		KeepPerInstance: defaultDeployHistoryKeepPerInstance,
+		BatchSize:       defaultGCBatchSize,
+	}); err != nil {
+		logger.Warn("deploy run retention cleanup failed", zap.Error(err))
+	} else if res.Compacted > 0 || res.Deleted > 0 {
+		logger.Info("deploy run retention cleanup finished", zap.Int64("compacted", res.Compacted), zap.Int64("deleted", res.Deleted))
+	}
+
+	if res, err := w.service.CleanupApplicationRevisions(ctx, RevisionCleanupOptions{
+		KeepPerApplication: defaultRevisionsKeepPerApp,
+		BatchSize:          defaultGCBatchSize,
+	}); err != nil {
+		logger.Warn("application revision cleanup failed", zap.Error(err))
+	} else if res.Compacted > 0 || res.Deleted > 0 {
+		logger.Info("application revision cleanup finished", zap.Int64("compacted", res.Compacted), zap.Int64("deleted", res.Deleted))
+	}
+
+	if w.eventsStore != nil {
+		if deleted, err := w.eventsStore.PruneRetained(ctx, defaultEventsRetention, defaultEventsMaxRows); err != nil {
+			logger.Warn("events retention cleanup failed", zap.Error(err))
+		} else if deleted > 0 {
+			logger.Info("events retention cleanup deleted old process events", zap.Int64("deleted", deleted))
+		}
 	}
 }

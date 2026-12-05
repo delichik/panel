@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"panel/internal/platform/database/orm"
 	"panel/internal/platform/secrets"
 )
 
@@ -82,7 +83,11 @@ func MigrateProviderCredentials(ctx context.Context, db *sql.DB, secrets *secret
 		_ = tx.Rollback()
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE dns_domains_new (
+	tmpTable := orm.TempTablePrefix + "dns_domains"
+	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+tmpTable); err != nil {
+		return rollback(err)
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE `+tmpTable+` (
 		id TEXT PRIMARY KEY,
 		name TEXT NOT NULL UNIQUE,
 		provider TEXT NOT NULL CHECK(provider IN ('cloudflare')),
@@ -94,7 +99,7 @@ func MigrateProviderCredentials(ctx context.Context, db *sql.DB, secrets *secret
 		return rollback(err)
 	}
 	for _, domain := range domains {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO dns_domains_new(id,name,provider,provider_config_json,provider_secret_ciphertext,created_at,updated_at)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO `+tmpTable+`(id,name,provider,provider_config_json,provider_secret_ciphertext,created_at,updated_at)
 			SELECT id,name,provider,?,?,created_at,updated_at FROM dns_domains WHERE id=?`,
 			domain.configJSON, domain.ciphertext, domain.id); err != nil {
 			return rollback(err)
@@ -103,7 +108,7 @@ func MigrateProviderCredentials(ctx context.Context, db *sql.DB, secrets *secret
 	if _, err := tx.ExecContext(ctx, `DROP TABLE dns_domains`); err != nil {
 		return rollback(err)
 	}
-	if _, err := tx.ExecContext(ctx, `ALTER TABLE dns_domains_new RENAME TO dns_domains`); err != nil {
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE `+tmpTable+` RENAME TO dns_domains`); err != nil {
 		return rollback(err)
 	}
 	return tx.Commit()
