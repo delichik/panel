@@ -68,8 +68,8 @@ func TestUpdateEventsPartitionPersistenceAndHotReload(t *testing.T) {
 	minWarn := "warn"
 	overrides := map[string]string{
 		"server_agent_check":  "info",  // default is debug -> kept
-		"server_info_collect": "debug", // default is info -> kept
-		"server_restart":      "info",  // matches default info -> omitted
+		"server_agent_deploy": "debug", // default is info -> kept
+		"server_restart":      "warn",  // matches default warn -> omitted
 	}
 	updated, err := svc.UpdateEvents(ctx, RuntimeEventsUpdate{
 		NotifyMinLevel: &minWarn,
@@ -83,7 +83,7 @@ func TestUpdateEventsPartitionPersistenceAndHotReload(t *testing.T) {
 	}
 	if len(updated.Events.LevelOverrides) != 2 ||
 		updated.Events.LevelOverrides["server_agent_check"] != "info" ||
-		updated.Events.LevelOverrides["server_info_collect"] != "debug" {
+		updated.Events.LevelOverrides["server_agent_deploy"] != "debug" {
 		t.Fatalf("levelOverrides = %#v, want 2 cleaned entries", updated.Events.LevelOverrides)
 	}
 

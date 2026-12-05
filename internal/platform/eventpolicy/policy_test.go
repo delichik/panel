@@ -86,11 +86,29 @@ func TestResolveLevelOverrides(t *testing.T) {
 	if got := ResolveLevel("server_agent_check", LevelError, true); got != LevelError {
 		t.Fatalf("default server_agent_check failed = %q, want error", got)
 	}
+	// Variant task types resolve through their canonical catalog entry.
+	if got := ResolveLevel("package_upgrade_security", LevelInfo, false); got != LevelWarn {
+		t.Fatalf("default package_upgrade_security healthy = %q, want warn", got)
+	}
+	if got := ResolveLevel("application_image_upgrade_all", LevelInfo, false); got != LevelWarn {
+		t.Fatalf("default application_image_upgrade_all healthy = %q, want warn", got)
+	}
+	if got := ResolveLevel("certificate_renew", LevelInfo, false); got != LevelInfo {
+		t.Fatalf("default certificate_renew healthy = %q, want info", got)
+	}
+	// Default error for critical alerts.
+	if got := ResolveLevel("application_disabled", LevelWarn, false); got != LevelError {
+		t.Fatalf("default application_disabled = %q, want error", got)
+	}
+	if got := ResolveLevel("orchestrator_observation_rejected", LevelWarn, true); got != LevelError {
+		t.Fatalf("default orchestrator_observation_rejected = %q, want error", got)
+	}
 
-	// Customizing server_agent_check to warn and server_info_collect to debug.
+	// Customizing canonical keys and migrating legacy alias overrides.
 	Configure(LevelInfo, map[string]string{
 		"server_agent_check":                "warn",
-		"server_info_collect":               "debug",
+		"server_restart":                    "debug",
+		"package_upgrade_all":               "info", // alias -> package_upgrade
 		"orchestrator_observation_rejected": "info",
 		"unknown_event_key":                 "error", // ignored by sanitize
 	})
@@ -98,12 +116,16 @@ func TestResolveLevelOverrides(t *testing.T) {
 	if got := ResolveLevel("server_agent_check", LevelDebug, false); got != LevelWarn {
 		t.Fatalf("overridden server_agent_check healthy = %q, want warn", got)
 	}
-	if got := ResolveLevel("server_info_collect", LevelInfo, false); got != LevelDebug {
-		t.Fatalf("overridden server_info_collect healthy = %q, want debug", got)
+	if got := ResolveLevel("server_restart", LevelInfo, false); got != LevelDebug {
+		t.Fatalf("overridden server_restart healthy = %q, want debug", got)
+	}
+	// Alias override applies to all variants of package_upgrade.
+	if got := ResolveLevel("package_upgrade_selected", LevelInfo, false); got != LevelInfo {
+		t.Fatalf("overridden package_upgrade_selected = %q, want info", got)
 	}
 	// Failures on normal lifecycle tasks stay at error even when base level is debug.
-	if got := ResolveLevel("server_info_collect", LevelError, true); got != LevelError {
-		t.Fatalf("overridden server_info_collect failed = %q, want error", got)
+	if got := ResolveLevel("server_restart", LevelError, true); got != LevelError {
+		t.Fatalf("overridden server_restart failed = %q, want error", got)
 	}
 	// Single-shot alert event honors user override directly.
 	if got := ResolveLevel("orchestrator_observation_rejected", LevelWarn, true); got != LevelInfo {

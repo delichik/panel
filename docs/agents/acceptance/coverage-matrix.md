@@ -11,7 +11,7 @@
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
 - 自定义事件等级与通知最低等级阈值（2026-12-03，跨后端/前端）：
-  - **后端**：新增纯标准库平台包 `internal/platform/eventpolicy`，定义 41 项权威过程事件目录（7 个分组，含各自默认等级）、等级序与进程内线程安全策略；`logging.ProcessSpec` 新增 `EventKey` 并统一解析有效等级，覆盖全部任务、应用、协调器与服务器删除清理事件；`notifications.Hub` 改为按 `eventpolicy.ShouldNotify` 过滤（支持 `debug|info|warn|error|off`，默认 `info`）；`settings` 新增 `PUT /api/v1/settings/runtime/events`（权限 `settings.manage`，主 Panel `method/path` **221 → 222**，复用 AppDB `runtime_settings` KV 表，无新表/无迁移），启动与写入后热更新生效。
+  - **后端**：新增纯标准库平台包 `internal/platform/eventpolicy`，定义 33 项去重后的权威过程事件目录（7 个分组，含各自默认等级；参数变体与已退役旧任务键经 `keyAliases` 映射到规范键，旧覆盖自动迁移）、等级序与进程内线程安全策略；`logging.ProcessSpec` 新增 `EventKey` 并统一解析有效等级，覆盖全部任务、应用、协调器与服务器删除清理事件；`notifications.Hub` 改为按 `eventpolicy.ShouldNotify` 过滤（支持 `debug|info|warn|error|off`，默认 `info`）；`settings` 新增 `PUT /api/v1/settings/runtime/events`（权限 `settings.manage`，主 Panel `method/path` **221 → 222**，复用 AppDB `runtime_settings` KV 表，无新表/无迁移），启动与写入后热更新生效。
   - **前端**：设置页新增第 11 个分区 `/settings/events`（`EventsSection.vue`），支持配置通知最低等级、按分组/关键词/已自定义筛选与自定义每项事件等级（含实时通知状态徽标、单项与全部恢复默认、500ms 防抖自动保存）；`/events` 页头新增快捷入口；`EventNotificationBridge.vue` 移除硬编码 `debug` 过滤，统一由后端按用户配置阈值控制。
   - **不变**：ORM 表数 52、前端路由声明 36、后台任务类型均不变。验收项：`SET-RUN-026`、`ENG-EVT-011`、`UI-SET-017`。
 

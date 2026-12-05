@@ -38,63 +38,75 @@ type Definition struct {
 }
 
 var catalog = []Definition{
-	// Servers
+	// Servers (6)
 	{Key: "server_agent_check", Group: "servers", DefaultLevel: LevelDebug},
-	{Key: "server_info_collect", Group: "servers", DefaultLevel: LevelInfo},
-	{Key: "server_restart", Group: "servers", DefaultLevel: LevelInfo},
+	{Key: "server_info_collect", Group: "servers", DefaultLevel: LevelDebug},
+	{Key: "server_restart", Group: "servers", DefaultLevel: LevelWarn},
 	{Key: "server_agent_deploy", Group: "servers", DefaultLevel: LevelInfo},
-	{Key: "agent_certificate_reset", Group: "servers", DefaultLevel: LevelInfo},
-	{Key: "server_cleanup_delete", Group: "servers", DefaultLevel: LevelInfo},
+	{Key: "agent_certificate_reset", Group: "servers", DefaultLevel: LevelDebug},
+	{Key: "server_cleanup_delete", Group: "servers", DefaultLevel: LevelWarn},
 
-	// Containers & images
+	// Containers & images (5)
 	{Key: "image_refresh", Group: "containers", DefaultLevel: LevelDebug},
 	{Key: "image_unused_cleanup", Group: "containers", DefaultLevel: LevelDebug},
-	{Key: "volume_refresh", Group: "containers", DefaultLevel: LevelInfo},
-	{Key: "network_refresh", Group: "containers", DefaultLevel: LevelInfo},
-	{Key: "application_image_upgrade_selected", Group: "containers", DefaultLevel: LevelInfo},
-	{Key: "application_image_upgrade_all", Group: "containers", DefaultLevel: LevelInfo},
+	{Key: "volume_refresh", Group: "containers", DefaultLevel: LevelDebug},
+	{Key: "network_refresh", Group: "containers", DefaultLevel: LevelDebug},
+	{Key: "application_image_upgrade", Group: "containers", DefaultLevel: LevelWarn},
 
-	// Packages
+	// Packages (2)
 	{Key: "package_refresh", Group: "packages", DefaultLevel: LevelDebug},
-	{Key: "package_upgrade_selected", Group: "packages", DefaultLevel: LevelInfo},
-	{Key: "package_upgrade_all", Group: "packages", DefaultLevel: LevelInfo},
-	{Key: "package_upgrade_security", Group: "packages", DefaultLevel: LevelInfo},
+	{Key: "package_upgrade", Group: "packages", DefaultLevel: LevelWarn},
 
-	// Applications & orchestration
+	// Applications & orchestration (7)
 	{Key: "application_deploy", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "application_stop", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "application_restart", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "application_refresh", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "application_image_check", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "application_image_update", Group: "applications", DefaultLevel: LevelInfo},
+	{Key: "application_image_check", Group: "applications", DefaultLevel: LevelDebug},
 	{Key: "application_planning", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "application_disabled", Group: "applications", DefaultLevel: LevelWarn, RespectOverrideOnError: true},
-	{Key: "application_execution_evidence", Group: "applications", DefaultLevel: LevelInfo, RespectOverrideOnError: true},
-	{Key: "application_manual_verification", Group: "applications", DefaultLevel: LevelInfo},
-	{Key: "orchestrator_observation_rejected", Group: "applications", DefaultLevel: LevelWarn, RespectOverrideOnError: true},
+	{Key: "application_disabled", Group: "applications", DefaultLevel: LevelError, RespectOverrideOnError: true},
+	{Key: "application_execution_evidence", Group: "applications", DefaultLevel: LevelDebug, RespectOverrideOnError: true},
+	{Key: "application_manual_verification", Group: "applications", DefaultLevel: LevelDebug},
+	{Key: "orchestrator_observation_rejected", Group: "applications", DefaultLevel: LevelError, RespectOverrideOnError: true},
 
-	// Facilities
+	// Facilities (4)
 	{Key: "dns_proxy_records_sync", Group: "facilities", DefaultLevel: LevelInfo},
 	{Key: "storage_share_reconcile", Group: "facilities", DefaultLevel: LevelDebug},
-	{Key: "facility_reverse_proxy_image_check", Group: "facilities", DefaultLevel: LevelInfo},
+	{Key: "facility_reverse_proxy_image_check", Group: "facilities", DefaultLevel: LevelDebug},
 	{Key: "facility_reverse_proxy_image_update", Group: "facilities", DefaultLevel: LevelInfo},
 
-	// Certificates & key assets
+	// Certificates & key assets (7)
 	{Key: "certificate_issue", Group: "certificates", DefaultLevel: LevelInfo},
-	{Key: "certificate_reissue", Group: "certificates", DefaultLevel: LevelInfo},
-	{Key: "certificate_renew", Group: "certificates", DefaultLevel: LevelInfo},
-	{Key: "dns_records_refresh", Group: "certificates", DefaultLevel: LevelInfo},
+	{Key: "dns_records_refresh", Group: "certificates", DefaultLevel: LevelDebug},
 	{Key: "panel_tls_reconcile", Group: "certificates", DefaultLevel: LevelDebug},
 	{Key: "key_asset_tls_reissue", Group: "certificates", DefaultLevel: LevelInfo},
 	{Key: "key_asset_ssh_regenerate", Group: "certificates", DefaultLevel: LevelInfo},
-	{Key: "key_asset_export", Group: "certificates", DefaultLevel: LevelInfo},
-	{Key: "key_asset_import", Group: "certificates", DefaultLevel: LevelInfo},
+	{Key: "key_asset_export", Group: "certificates", DefaultLevel: LevelWarn},
+	{Key: "key_asset_import", Group: "certificates", DefaultLevel: LevelWarn},
 
-	// System
-	{Key: "auto_update_run", Group: "system", DefaultLevel: LevelInfo},
-	{Key: "backup_system_run", Group: "system", DefaultLevel: LevelInfo},
-	{Key: "backup_apps_run", Group: "system", DefaultLevel: LevelInfo},
-	{Key: "backup_scheduled_run", Group: "system", DefaultLevel: LevelInfo},
+	// System (2)
+	{Key: "auto_update_run", Group: "system", DefaultLevel: LevelDebug},
+	{Key: "backup_run", Group: "system", DefaultLevel: LevelWarn},
+}
+
+// keyAliases maps variant task types (same event with different scope or
+// parameters) and retired legacy task types onto their canonical catalog key
+// so runtime resolution and old persisted overrides keep working seamlessly.
+var keyAliases = map[string]string{
+	// Same event, different scope/parameters
+	"application_image_upgrade_selected": "application_image_upgrade",
+	"application_image_upgrade_all":      "application_image_upgrade",
+	"package_upgrade_selected":           "package_upgrade",
+	"package_upgrade_all":                "package_upgrade",
+	"package_upgrade_security":           "package_upgrade",
+	"certificate_reissue":                "certificate_issue",
+	"certificate_renew":                  "certificate_issue",
+	"backup_system_run":                  "backup_run",
+	"backup_apps_run":                    "backup_run",
+	"backup_scheduled_run":               "backup_run",
+
+	// Retired legacy application task types (now handled by application_deploy)
+	"application_stop":         "application_deploy",
+	"application_restart":      "application_deploy",
+	"application_refresh":      "application_deploy",
+	"application_image_update": "application_deploy",
 }
 
 var catalogIndex = func() map[string]Definition {
@@ -118,9 +130,18 @@ func Catalog() []Definition {
 	return out
 }
 
-// Lookup returns the catalog definition for key.
+// CanonicalKey resolves an event key or variant alias to its canonical catalog key.
+func CanonicalKey(key string) string {
+	trimmed := strings.TrimSpace(key)
+	if canonical, ok := keyAliases[trimmed]; ok {
+		return canonical
+	}
+	return trimmed
+}
+
+// Lookup returns the catalog definition for key (including variant aliases).
 func Lookup(key string) (Definition, bool) {
-	def, ok := catalogIndex[strings.TrimSpace(key)]
+	def, ok := catalogIndex[CanonicalKey(key)]
 	return def, ok
 }
 
