@@ -423,6 +423,7 @@ func New(cfg config.Config) (*App, error) {
 		EnsureRoot: func() { _ = os.MkdirAll(backups.BackupsRootDir(cfg.DataRoot), 0o700) },
 		Enabled:    func() bool { return settingsSvc.WebDAVMountEnabled(settings.WebDAVMountBackups) },
 	})
+	webdavH.SetStyleProvider(&webdavPageStyleBridge{appearance: appearanceSvc, settings: settingsSvc})
 	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), webdavH, sshaccess.NewHandler(sshAccessSvc))
 	logging.From(initCtx).Info("application initialized")
 	keepAsyncEvents = true

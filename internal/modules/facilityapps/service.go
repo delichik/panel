@@ -974,7 +974,8 @@ events {
 http {
     log_format main '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" '
-                    '"$http_user_agent" "$http_x_forwarded_for"';
+                    '"$http_user_agent" "$http_x_forwarded_for" '
+                    'req_id=$request_id';
 
 `)
 	writeNginxDirectives(&b, "    ", directives)
@@ -1174,7 +1175,7 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 	}
 	redirectToHTTPS := !https && effectiveHTTPS && httpPortMode == HTTPPortModeRedirect
 	if !redirectToHTTPS {
-		directives = append(directives, nginxDirective{Name: "error_page", Args: "502 504 @panel_upstream_unavailable"})
+		directives = append(directives, nginxDirective{Name: "error_page", Args: "502 503 504 @panel_upstream_unavailable"})
 	}
 	directives = mergeNginxDirectives(directives, host.CustomDirectives)
 
@@ -1224,7 +1225,9 @@ func writeProxyErrorLocation(b *strings.Builder) {
 	b.WriteString("        root " + proxyErrorPageContainerRoot + ";\n")
 	b.WriteString("        default_type text/html;\n")
 	b.WriteString("        charset utf-8;\n")
+	b.WriteString("        ssi on;\n")
 	b.WriteString("        add_header Cache-Control \"no-store\" always;\n")
+	b.WriteString("        add_header X-Request-Id $request_id always;\n")
 	b.WriteString("        try_files /upstream-unavailable.html =404;\n")
 	b.WriteString("    }\n")
 }

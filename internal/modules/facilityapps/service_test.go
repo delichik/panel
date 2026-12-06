@@ -490,6 +490,9 @@ func TestContainerProxyTargetDefersUpstreamResolution(t *testing.T) {
 	if !strings.Contains(mainConfig, "resolver 127.0.0.11 valid=10s ipv6=off;") {
 		t.Fatalf("nginx main config missing Docker DNS resolver:\n%s", mainConfig)
 	}
+	if !strings.Contains(mainConfig, "req_id=$request_id") {
+		t.Fatalf("nginx main config access log format missing req_id=$request_id:\n%s", mainConfig)
+	}
 	if strings.Contains(mainConfig, "panel_error_language") {
 		t.Fatalf("nginx main config must not map error page language after merging pages:\n%s", mainConfig)
 	}
@@ -497,9 +500,11 @@ func TestContainerProxyTargetDefersUpstreamResolution(t *testing.T) {
 	for _, want := range []string{
 		"set $panel_proxy_upstream panel-cpa-private;",
 		"proxy_pass http://$panel_proxy_upstream:8080;",
-		"error_page 502 504 @panel_upstream_unavailable;",
+		"error_page 502 503 504 @panel_upstream_unavailable;",
 		"location @panel_upstream_unavailable {",
 		"root /etc/panel-nginx/errors;",
+		"ssi on;",
+		"add_header X-Request-Id $request_id always;",
 		"try_files /upstream-unavailable.html =404;",
 	} {
 		if !strings.Contains(text, want) {
@@ -521,13 +526,22 @@ func TestContainerProxyTargetDefersUpstreamResolution(t *testing.T) {
 	if page != string(proxyUpstreamUnavailablePageContent()) {
 		t.Fatalf("upstream unavailable page missing expected copy:\n%s", page)
 	}
-	if !strings.Contains(page, "Service temporarily unavailable") || !strings.Contains(page, "\u8bf7\u7a0d\u540e\u91cd\u8bd5") {
-		t.Fatalf("upstream unavailable page must contain both languages:\n%s", page)
+	for _, want := range []string{
+		`data-status="<!--# echo var="status" default="502" -->"`,
+		`data-request-id="<!--# echo var="request_id" default="" -->"`,
+		"Service temporarily unavailable",
+		"Bad Gateway",
+		"Gateway Timeout",
+		"\u8bf7\u7a0d\u540e\u91cd\u8bd5",
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("upstream unavailable page missing %q:\n%s", want, page)
+		}
 	}
 	for _, want := range []string{
 		"Seamark",
 		`<symbol id="seamark-icon"`,
-		`class="brand-bottom"`,
+		`class="brand-footer"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("upstream unavailable page missing %q:\n%s", want, page)
@@ -539,8 +553,8 @@ func TestContainerProxyTargetDefersUpstreamResolution(t *testing.T) {
 	if strings.Contains(page, "brand-tagline") || strings.Contains(page, "Always online") || strings.Contains(page, "\u59cb\u7ec8\u5728\u822a") {
 		t.Fatalf("upstream unavailable page must not show a slogan:\n%s", page)
 	}
-	if strings.Contains(page, "502") || strings.Contains(page, "nginx") {
-		t.Fatalf("upstream unavailable page must not expose technical details:\n%s", page)
+	if strings.Contains(strings.ToLower(page), "nginx") || strings.Contains(page, "panel-cpa-private") {
+		t.Fatalf("upstream unavailable page must not expose nginx or internal upstream details:\n%s", page)
 	}
 }
 

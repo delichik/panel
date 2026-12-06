@@ -168,7 +168,7 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
       <SettingsCard :title="t('settingsPage.webdav.endpoint')" :description="t('settingsPage.webdav.endpointHint')">
         <template #control>
           <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-            <code class="max-w-full truncate rounded-control border border-divider bg-surface-subtle px-2.5 py-1.5 text-caption text-foreground">{{ webdavRootUrl }}</code>
+            <code class="max-w-full truncate rounded-control border border-divider bg-muted px-2.5 py-1.5 text-caption text-foreground">{{ webdavRootUrl }}</code>
             <Button variant="secondary" @click="copyText(webdavRootUrl, t('settingsPage.webdav.urlCopied'))">
               <ClipboardList />{{ t('common.copy') }}
             </Button>
@@ -229,7 +229,7 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
         <template #control>
           <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <Badge tone="neutral">{{ t('settingsPage.webdav.readOnly') }}</Badge>
-            <code class="max-w-full truncate rounded-control border border-divider bg-surface-subtle px-2.5 py-1.5 text-caption text-foreground">{{ fullUrl(mount.path) }}</code>
+            <code class="max-w-full truncate rounded-control border border-divider bg-muted px-2.5 py-1.5 text-caption text-foreground">{{ fullUrl(mount.path) }}</code>
             <Button size="sm" variant="secondary" @click="copyText(fullUrl(mount.path), t('settingsPage.webdav.urlCopied'))">
               <ClipboardList />{{ t('common.copy') }}
             </Button>

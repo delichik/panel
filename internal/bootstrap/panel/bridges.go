@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 
+	"panel/internal/modules/appearance"
 	"panel/internal/modules/applications"
 	"panel/internal/modules/containers"
 	"panel/internal/modules/facilityapps"
+	"panel/internal/modules/settings"
+	modwebdav "panel/internal/modules/webdav"
 )
 
 type applicationCertificateBridge struct {
@@ -81,3 +84,51 @@ func (b *applicationContainerBridge) PlanApplicationDeployment(ctx context.Conte
 	}
 	return b.apps.PlanApplicationDeployment(ctx, req)
 }
+
+type webdavPageStyleBridge struct {
+	appearance *appearance.Service
+	settings   *settings.Service
+}
+
+func (b *webdavPageStyleBridge) WebDAVAppearance(ctx context.Context) modwebdav.AppearanceConfig {
+	if b == nil || b.appearance == nil {
+		return modwebdav.AppearanceConfig{
+			ThemeMode:  appearance.ThemeModeSystem,
+			Mica:       true,
+			Accent:     appearance.AccentBlue,
+			Background: appearance.BackgroundKindPreset,
+			PresetID:   appearance.PresetMist,
+		}
+	}
+	pub, err := b.appearance.PublicAppearance(ctx)
+	if err != nil {
+		return modwebdav.AppearanceConfig{
+			ThemeMode:  appearance.ThemeModeSystem,
+			Mica:       true,
+			Accent:     appearance.AccentBlue,
+			Background: appearance.BackgroundKindPreset,
+			PresetID:   appearance.PresetMist,
+		}
+	}
+	cfg := modwebdav.AppearanceConfig{
+		ThemeMode:  pub.ThemeMode,
+		Mica:       pub.Mica,
+		Accent:     pub.Accent,
+		Background: pub.Background.Kind,
+	}
+	if pub.Background.PresetID != nil {
+		cfg.PresetID = *pub.Background.PresetID
+	}
+	if pub.ThumbDataURL != nil {
+		cfg.ThumbDataURL = *pub.ThumbDataURL
+	}
+	return cfg
+}
+
+func (b *webdavPageStyleBridge) WebDAVLanguage(_ context.Context) string {
+	if b == nil || b.settings == nil {
+		return ""
+	}
+	return b.settings.Runtime().Language
+}
+

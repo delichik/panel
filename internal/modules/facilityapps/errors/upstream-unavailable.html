@@ -3,148 +3,408 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>服务暂时不可用</title>
+<title>服务暂时不可用 — Seamark</title>
 <style>
 :root {
   color-scheme: light;
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --muted: rgba(0, 0, 0, 0.035);
-  --border: #ededed;
-  --text: rgba(0, 0, 0, 0.9);
-  --text-secondary: rgba(0, 0, 0, 0.66);
-  --text-muted: rgba(0, 0, 0, 0.48);
-  --danger: #b91c1c;
-  --shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", Consolas, "Courier New", monospace;
+  --radius-control: 4px;
+  --radius-overlay: 8px;
+  --radius-pill: 999px;
+  --panel-bg: #f3f3f3;
+  --panel-card: rgba(255, 255, 255, 0.78);
+  --panel-control-fill: rgba(255, 255, 255, 0.7);
+  --panel-muted: rgba(0, 0, 0, 0.037);
+  --panel-hover: rgba(0, 0, 0, 0.045);
+  --panel-pressed: rgba(0, 0, 0, 0.07);
+  --panel-text: rgba(0, 0, 0, 0.895);
+  --panel-text-secondary: rgba(0, 0, 0, 0.606);
+  --panel-text-muted: rgba(0, 0, 0, 0.56);
+  --panel-card-stroke: rgba(0, 0, 0, 0.058);
+  --panel-divider: rgba(0, 0, 0, 0.08);
+  --panel-input-border: rgba(0, 0, 0, 0.12);
+  --panel-ring: rgba(0, 0, 0, 0.895);
+  --accent-fill: #0078d4;
+  --accent-hover: #006cbe;
+  --accent-pressed: #005fa8;
+  --accent-fg: #ffffff;
+  --success: #0f7b0f;
+  --success-bg: #dff6dd;
+  --success-border: #b7e0b3;
+  --warning: #9d5d00;
+  --warning-bg: #fff4ce;
+  --warning-border: #f2d98c;
+  --danger: #c42b1c;
+  --danger-bg: #fde7e9;
+  --danger-border: #f4b8b8;
+  --mica-tint: rgba(243, 243, 243, 0.74);
+  --mica-image: radial-gradient(at 24% 20%, #8aa3b5 0%, transparent 56%), radial-gradient(at 80% 78%, #6f8fa8 0%, transparent 56%);
+  --motion-fast: 167ms;
+  --motion-fade: 83ms;
+  --ease-move: cubic-bezier(0.55, 0.55, 0, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #000000;
-    --surface: #070707;
-    --muted: rgba(255, 255, 255, 0.055);
-    --border: rgba(255, 255, 255, 0.08);
-    --text: rgba(255, 255, 255, 0.92);
-    --text-secondary: rgba(255, 255, 255, 0.68);
-    --text-muted: rgba(255, 255, 255, 0.48);
-    --danger: #f87171;
-    --shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+    --panel-bg: #202020;
+    --panel-card: rgba(255, 255, 255, 0.05);
+    --panel-control-fill: rgba(255, 255, 255, 0.06);
+    --panel-muted: rgba(255, 255, 255, 0.06);
+    --panel-hover: rgba(255, 255, 255, 0.08);
+    --panel-pressed: rgba(255, 255, 255, 0.11);
+    --panel-text: #ffffff;
+    --panel-text-secondary: rgba(255, 255, 255, 0.786);
+    --panel-text-muted: rgba(255, 255, 255, 0.544);
+    --panel-card-stroke: rgba(255, 255, 255, 0.07);
+    --panel-divider: rgba(255, 255, 255, 0.08);
+    --panel-input-border: rgba(255, 255, 255, 0.1);
+    --panel-ring: #ffffff;
+    --accent-fill: #60cdff;
+    --accent-hover: #74d3ff;
+    --accent-pressed: #4ec3fa;
+    --accent-fg: #1a1a1a;
+    --success: #6ccb5f;
+    --success-bg: rgba(108, 203, 95, 0.16);
+    --success-border: rgba(108, 203, 95, 0.34);
+    --warning: #fce100;
+    --warning-bg: rgba(252, 225, 0, 0.16);
+    --warning-border: rgba(252, 225, 0, 0.34);
+    --danger: #ff99a4;
+    --danger-bg: rgba(255, 153, 164, 0.16);
+    --danger-border: rgba(255, 153, 164, 0.34);
+    --mica-tint: rgba(32, 32, 32, 0.84);
+    --mica-image: radial-gradient(at 24% 20%, #3a4f63 0%, transparent 56%), radial-gradient(at 80% 78%, #2e3e4d 0%, transparent 56%);
   }
 }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+html, body { min-height: 100%; margin: 0; }
 body {
-  margin: 0;
   min-width: 320px;
-  display: grid;
-  place-items: center;
-  padding: 24px 24px 96px;
-  background: var(--bg);
-  color: var(--text);
-  font-family: Inter, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px 16px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
-.panel {
-  position: relative;
-  z-index: 1;
-  width: min(420px, 100%);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  padding: 28px;
-  text-align: center;
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--mica-tint);
+  background-image: linear-gradient(var(--mica-tint), var(--mica-tint)), var(--mica-image);
+  background-size: cover, cover;
+}
+
+.card {
+  width: min(560px, 100%);
+  border-radius: var(--radius-overlay);
+  border: 1px solid var(--panel-card-stroke);
+  background: var(--panel-card);
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+
+.header {
+  display: grid;
+  gap: 8px;
+}
+.status-pill {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.status-pill.is-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.status-pill svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 h1 {
   margin: 0;
   font-size: 20px;
-  line-height: 1.3;
-  font-weight: 650;
-  letter-spacing: 0;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--panel-text);
 }
-p {
-  margin: 4px 0 0;
+.lead {
+  margin: 0;
   font-size: 14px;
-  line-height: 1.7;
-  color: var(--text-muted);
+  line-height: 20px;
+  color: var(--panel-text-secondary);
 }
-.status-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 29px;
-  text-align: left;
-}
-.status-icon {
-  flex: 0 0 auto;
-  width: 56px;
-  height: 56px;
+
+/* WinUI inset well (no card-in-card) for the 3-node connection diagram. */
+.chain {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--panel-divider);
+  background: var(--panel-muted);
+  padding: 16px;
   display: grid;
-  place-items: center;
-  color: var(--danger);
+  grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr) 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
 }
-.status-icon svg {
-  display: block;
-  width: 24px;
-  height: 24px;
-}
-.status-copy {
+.chain-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
   min-width: 0;
 }
-.brand-bottom {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  z-index: 1;
+.node-glyph {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-overlay);
+  border: 1px solid var(--panel-divider);
+  background: var(--panel-control-fill);
   display: grid;
-  justify-items: center;
-  gap: 4px;
-  transform: translateX(-50%);
+  place-items: center;
+  color: var(--panel-text-secondary);
 }
-.brand-row {
+.node-glyph svg { width: 18px; height: 18px; }
+.chain-node.is-fault .node-glyph {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.chain-node.is-warn .node-glyph {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.node-name {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--panel-text);
+}
+.node-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.node-state svg { width: 14px; height: 14px; flex-shrink: 0; }
+.node-state.is-ok { color: var(--success); }
+.node-state.is-fault { color: var(--danger); }
+.node-state.is-warn { color: var(--warning); }
+
+.chain-link {
+  height: 2px;
+  align-self: start;
+  margin-top: 17px;
+  border-radius: 999px;
+  background: var(--success-border);
+}
+.chain-link.is-broken {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--danger) 0 4px,
+    transparent 4px 8px
+  );
+  opacity: 0.75;
+}
+.chain-link.is-warn {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--warning) 0 4px,
+    transparent 4px 8px
+  );
+  opacity: 0.85;
+}
+
+/* Diagnostic key-value list */
+.details {
+  margin: 0;
+  border-top: 1px solid var(--panel-divider);
+}
+.detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--panel-divider);
+  font-size: 12px;
+  line-height: 16px;
+}
+.detail-row dt {
+  color: var(--panel-text-muted);
+  flex-shrink: 0;
+}
+.detail-row dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: var(--panel-text-secondary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+.mono {
+  font-family: var(--font-mono);
+  color: var(--panel-text);
+}
+
+/* Actions */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--motion-fast) var(--ease-move), border-color var(--motion-fast) var(--ease-move);
+}
+.btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.btn:focus-visible {
+  outline: 2px solid var(--panel-ring);
+  outline-offset: 2px;
+}
+.btn-primary {
+  border: 1px solid transparent;
+  background: var(--accent-fill);
+  color: var(--accent-fg);
+}
+@media (hover: hover) {
+  .btn-primary:hover { background: var(--accent-hover); }
+}
+.btn-primary:active {
+  background: var(--accent-pressed);
+  transition-duration: var(--motion-fade);
+}
+.btn-secondary {
+  border: 1px solid var(--panel-input-border);
+  background: var(--panel-control-fill);
+  color: var(--panel-text);
+}
+@media (hover: hover) {
+  .btn-secondary:hover { background: var(--panel-hover); }
+}
+.btn-secondary:active {
+  background: var(--panel-pressed);
+  transition-duration: var(--motion-fade);
+}
+
+.brand-footer {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  color: var(--panel-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
 }
 .brand-icon {
   display: block;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
 }
-.brand-name {
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0;
+
+@media (max-width: 520px) {
+  .card { padding: 20px 16px; }
+  .chain {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .chain-node {
+    flex-direction: row;
+    text-align: left;
+    gap: 12px;
+  }
+  .chain-node .node-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+  .chain-link {
+    width: 2px;
+    height: 14px;
+    margin: 0 0 0 17px;
+  }
+  .chain-link.is-broken {
+    background: repeating-linear-gradient(180deg, var(--danger) 0 3px, transparent 3px 6px);
+  }
+  .chain-link.is-warn {
+    background: repeating-linear-gradient(180deg, var(--warning) 0 3px, transparent 3px 6px);
+  }
+  .actions { flex-direction: column; align-items: stretch; }
+  .btn { width: 100%; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body::before { display: none; }
+  :root { --panel-card: #ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --panel-card: #2b2b2b; }
+  }
+}
+@media (forced-colors: active) {
+  .btn:focus-visible { outline: 2px solid CanvasText; }
 }
 </style>
 </head>
-<body>
+<body
+  data-status="<!--# echo var="status" default="502" -->"
+  data-request-id="<!--# echo var="request_id" default="" -->"
+  data-time="<!--# echo var="time_iso8601" default="" -->"
+>
 <svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
   <symbol id="seamark-icon" viewBox="0 0 512 512">
     <defs>
-      <linearGradient id="sm-bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#16202B"/>
-        <stop offset="100%" stop-color="#0E151C"/>
-      </linearGradient>
-      <linearGradient id="sm-tower" x1="0" x2="1">
-        <stop offset="0%" stop-color="#EEF3F7"/>
-        <stop offset="100%" stop-color="#D8E2EA"/>
-      </linearGradient>
-      <linearGradient id="sm-sea" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#2F6E99"/>
-        <stop offset="100%" stop-color="#173449"/>
-      </linearGradient>
-      <radialGradient id="sm-light">
-        <stop offset="0%" stop-color="#54F0A3" stop-opacity=".85"/>
-        <stop offset="100%" stop-color="#54F0A3" stop-opacity="0"/>
-      </radialGradient>
-      <clipPath id="sm-clip">
-        <rect x="12" y="12" width="488" height="488" rx="110"/>
-      </clipPath>
+      <linearGradient id="sm-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#16202B"/><stop offset="100%" stop-color="#0E151C"/></linearGradient>
+      <linearGradient id="sm-tower" x1="0" x2="1"><stop offset="0%" stop-color="#EEF3F7"/><stop offset="100%" stop-color="#D8E2EA"/></linearGradient>
+      <linearGradient id="sm-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2F6E99"/><stop offset="100%" stop-color="#173449"/></linearGradient>
+      <radialGradient id="sm-light"><stop offset="0%" stop-color="#54F0A3" stop-opacity=".85"/><stop offset="100%" stop-color="#54F0A3" stop-opacity="0"/></radialGradient>
+      <clipPath id="sm-clip"><rect x="12" y="12" width="488" height="488" rx="110"/></clipPath>
     </defs>
     <rect x="12" y="12" width="488" height="488" rx="110" fill="url(#sm-bg)" stroke="#273541" stroke-width="3"/>
     <circle cx="256" cy="72" r="54" fill="url(#sm-light)"/>
@@ -166,47 +426,286 @@ p {
       <path d="M120 320 Q170 308 220 320 T320 320 T420 320" fill="none" stroke="#5A9DCC" stroke-width="2" opacity=".45" stroke-linecap="round"/>
     </g>
   </symbol>
+  <symbol id="ic-globe" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m2.94 14.5H9.06c.65 2.41 1.79 4 2.94 4s2.29-1.59 2.94-4m-7.43 0H4.79a8.5 8.5 0 0 0 4.09 3.41q-.79-1.25-1.27-3.02zm11.7 0H16.5c-.32 1.33-.79 2.5-1.37 3.41a8.5 8.5 0 0 0 3.9-3.13zM7.1 10H3.74v.02a8.5 8.5 0 0 0 .3 4.98h3.18a20 20 0 0 1-.13-5m8.3 0H8.6a19 19 0 0 0 .14 5h6.52a19 19 0 0 0 .14-5m4.87 0h-3.35a21 21 0 0 1-.13 5h3.18a8.5 8.5 0 0 0 .3-5M8.88 4.09h-.02a8.5 8.5 0 0 0-4.61 4.4l3.05.01c.31-1.75.86-3.28 1.58-4.41m3.12-.6-.12.01c-1.26.12-2.48 2.12-3.05 5h6.34c-.56-2.87-1.78-4.87-3.04-5zm3.12.6.1.17A13 13 0 0 1 16.7 8.5h3.05a8.5 8.5 0 0 0-4.34-4.29z"/></symbol>
+  <symbol id="ic-router" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5A7.5 7.5 0 0 0 4.5 11v.25a.75.75 0 0 1-1.5 0V11a9 9 0 0 1 18 0v.25a.75.75 0 0 1-1.5 0V11A7.5 7.5 0 0 0 12 3.5m0 3A4.5 4.5 0 0 0 7.5 11v.25a.75.75 0 0 1-1.5 0V11a6 6 0 1 1 12 0v.25a.75.75 0 0 1-1.5 0V11A4.5 4.5 0 0 0 12 6.5M12 8a3 3 0 0 0-.75 5.9V16H6a3 3 0 1 0 0 6h12a3 3 0 1 0 0-6h-5.25v-2.1A3 3 0 0 0 12 8m-1.5 3a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0M6 17.5h12a1.5 1.5 0 0 1 0 3H6a1.5 1.5 0 0 1 0-3"/></symbol>
+  <symbol id="ic-server" viewBox="0 0 24 24"><path fill="currentColor" d="M9.25 6a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5zM8.5 17.75c0-.41.34-.75.75-.75h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1-.75-.75M9.25 14a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5zM6 5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zm3-1.5c-.83 0-1.5.67-1.5 1.5v14c0 .83.67 1.5 1.5 1.5h6c.83 0 1.5-.67 1.5-1.5V5c0-.83-.67-1.5-1.5-1.5z"/></symbol>
+  <symbol id="ic-ok" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17m-1.25 9.94 4.47-4.47a.75.75 0 0 1 1.13.98l-.07.08-5 5a.75.75 0 0 1-.98.07l-.08-.07-2.5-2.5a.75.75 0 0 1 .98-1.13l.08.07zl4.47-4.47z"/></symbol>
+  <symbol id="ic-err" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17m3.45 4.9.08.07c.27.27.3.68.07.98l-.07.08L13.06 12l2.47 2.47c.27.27.3.68.07.98l-.07.08a.75.75 0 0 1-.98.07l-.08-.07L12 13.06l-2.47 2.47a.75.75 0 0 1-.98.07l-.08-.07a.75.75 0 0 1-.07-.98l.07-.08L10.94 12 8.47 9.53a.75.75 0 0 1-.07-.98l.07-.08a.75.75 0 0 1 .98-.07l.08.07L12 10.94l2.47-2.47a.75.75 0 0 1 .98-.07"/></symbol>
+  <symbol id="ic-warn" viewBox="0 0 24 24"><path fill="currentColor" d="M9.14 3.7a3.25 3.25 0 0 1 5.72 0l6.74 12.5a3.25 3.25 0 0 1-2.86 4.8H5.25a3.25 3.25 0 0 1-2.86-4.8zm4.4.72a1.75 1.75 0 0 0-3.08 0L3.7 16.92a1.75 1.75 0 0 0 1.54 2.58h13.5a1.75 1.75 0 0 0 1.53-2.58zM12 15a1 1 0 1 1 0 2 1 1 0 0 1 0-2m0-7.5c.41 0 .75.34.75.75v4.5a.75.75 0 0 1-1.5 0v-4.5c0-.41.34-.75.75-.75"/></symbol>
+  <symbol id="ic-refresh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 4.5a7.5 7.5 0 1 1-7.42 6.4c.07-.46-.26-.9-.72-.9-.37 0-.7.26-.76.62Q3 11.3 3 12a9 9 0 1 0 3-6.7V4.24a.75.75 0 0 0-1.5 0v3c0 .41.34.75.75.75h3a.75.75 0 0 0 0-1.5H6.9a7.5 7.5 0 0 1 5.1-2"/></symbol>
+  <symbol id="ic-copy" viewBox="0 0 24 24"><path fill="currentColor" d="M17.03 11.03a.75.75 0 1 0-1.06-1.06L11 14.94l-1.97-1.97a.75.75 0 0 0-1.06 1.06l2.5 2.5c.3.3.77.3 1.06 0zm-1.04-6.95A2.25 2.25 0 0 0 13.75 2h-3.5c-1.16 0-2.11.87-2.24 2H6.25C5.01 4 4 5 4 6.25v13.5C4 20.99 5 22 6.25 22h11.5c1.24 0 2.25-1 2.25-2.25V6.25C20 5.01 19 4 17.75 4h-1.76zm0 .02.01.15zm-5.74 2.4h3.5c.78 0 1.47-.4 1.87-1h2.13c.41 0 .75.34.75.75v13.5c0 .41-.34.75-.75.75H6.25a.75.75 0 0 1-.75-.75V6.25c0-.41.34-.75.75-.75h2.13c.4.6 1.09 1 1.87 1m0-3h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1 0-1.5"/></symbol>
+  <symbol id="ic-check" viewBox="0 0 24 24"><path fill="currentColor" d="M4.53 12.97a.75.75 0 0 0-1.06 1.06l4.5 4.5c.3.3.77.3 1.06 0l11-11a.75.75 0 0 0-1.06-1.06L8.5 16.94z"/></symbol>
 </svg>
-<main class="panel">
-  <div class="status-row">
-    <div class="status-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m19 5 3-3"/>
-        <path d="m2 22 3-3"/>
-        <path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/>
-        <path d="M7.5 13.5 10 11"/>
-        <path d="M10.5 16.5 13 14"/>
-        <path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>
-      </svg>
+
+<main class="card" role="main">
+  <header class="header">
+    <div id="status-pill" class="status-pill">
+      <svg aria-hidden="true"><use id="pill-icon" href="#ic-err"/></svg>
+      <span id="pill-text">HTTP 502 · Bad Gateway</span>
     </div>
-    <div class="status-copy">
-      <div data-lang="zh">
-        <h1>服务暂时不可用</h1>
-        <p>服务暂时无法连接，请稍后重试。</p>
-      </div>
-      <div data-lang="en" hidden>
-        <h1>Service temporarily unavailable</h1>
-        <p>The service cannot be reached right now. Please try again later.</p>
+    <h1 id="headline">服务暂时不可用</h1>
+    <p id="description" class="lead">入口网关已收到您的请求，但源站服务暂时无法响应，请稍后重试。</p>
+  </header>
+
+  <section class="chain" aria-label="Connection path">
+    <div class="chain-node">
+      <div class="node-glyph" aria-hidden="true"><svg><use href="#ic-globe"/></svg></div>
+      <div class="node-meta">
+        <div id="node-browser-label" class="node-name">浏览器</div>
+        <div class="node-state is-ok">
+          <svg aria-hidden="true"><use href="#ic-ok"/></svg>
+          <span id="node-browser-state">正常</span>
+        </div>
       </div>
     </div>
+    <div class="chain-link" aria-hidden="true"></div>
+    <div class="chain-node">
+      <div class="node-glyph" aria-hidden="true"><svg><use href="#ic-router"/></svg></div>
+      <div class="node-meta">
+        <div id="node-gateway-label" class="node-name">入口网关</div>
+        <div class="node-state is-ok">
+          <svg aria-hidden="true"><use href="#ic-ok"/></svg>
+          <span id="node-gateway-state">正常</span>
+        </div>
+      </div>
+    </div>
+    <div id="origin-link" class="chain-link is-broken" aria-hidden="true"></div>
+    <div id="origin-node" class="chain-node is-fault">
+      <div class="node-glyph" aria-hidden="true"><svg><use href="#ic-server"/></svg></div>
+      <div class="node-meta">
+        <div id="node-origin-label" class="node-name">源站服务</div>
+        <div id="origin-state-wrap" class="node-state is-fault">
+          <svg aria-hidden="true"><use id="origin-state-icon" href="#ic-err"/></svg>
+          <span id="node-origin-state">无法连接</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <dl class="details">
+    <div class="detail-row">
+      <dt id="label-status">状态码</dt>
+      <dd id="val-status" class="mono">502 Bad Gateway</dd>
+    </div>
+    <div id="row-request-id" class="detail-row" hidden>
+      <dt id="label-request-id">请求 ID</dt>
+      <dd id="val-request-id" class="mono"></dd>
+    </div>
+    <div class="detail-row">
+      <dt id="label-time">发生时间</dt>
+      <dd id="val-time">—</dd>
+    </div>
+  </dl>
+
+  <div class="actions">
+    <button id="btn-retry" type="button" class="btn btn-primary">
+      <svg aria-hidden="true"><use href="#ic-refresh"/></svg>
+      <span id="btn-retry-text">重试</span>
+    </button>
+    <button id="btn-copy" type="button" class="btn btn-secondary">
+      <svg aria-hidden="true"><use id="btn-copy-icon" href="#ic-copy"/></svg>
+      <span id="btn-copy-text">复制诊断信息</span>
+    </button>
   </div>
 </main>
-<footer class="brand-bottom">
-  <div class="brand-row">
-    <svg class="brand-icon" viewBox="0 0 512 512" aria-hidden="true"><use href="#seamark-icon"></use></svg>
-    <span class="brand-name">Seamark</span>
-  </div>
+
+<footer class="brand-footer">
+  <svg class="brand-icon" viewBox="0 0 512 512" aria-hidden="true"><use href="#seamark-icon"/></svg>
+  <span>Seamark</span>
 </footer>
+
 <script>
 (function () {
+  var body = document.body;
+  var rawStatus = (body.getAttribute('data-status') || '').trim();
+  var status = (rawStatus === '502' || rawStatus === '503' || rawStatus === '504') ? rawStatus : '502';
+
+  var rawReqId = (body.getAttribute('data-request-id') || '').trim();
+  var requestId = (rawReqId && rawReqId.indexOf('<!--') === -1 && rawReqId !== '(none)') ? rawReqId : '';
+
+  var rawTime = (body.getAttribute('data-time') || '').trim();
+  var parsedDate = (rawTime && rawTime.indexOf('<!--') === -1) ? new Date(rawTime) : new Date();
+  if (isNaN(parsedDate.getTime())) parsedDate = new Date();
+
   var zh = (navigator.language || '').toLowerCase().indexOf('zh') === 0;
-  var target = zh ? 'zh' : 'en';
   document.documentElement.lang = zh ? 'zh-CN' : 'en';
-  document.title = zh ? '服务暂时不可用' : 'Service temporarily unavailable';
-  var items = document.querySelectorAll('[data-lang]');
-  for (var i = 0; i < items.length; i++) {
-    items[i].hidden = items[i].getAttribute('data-lang') !== target;
+
+  var CATALOG = {
+    '502': {
+      reason: 'Bad Gateway',
+      tone: 'danger',
+      zh: {
+        title: '源站服务无法连接',
+        desc: '入口网关已收到您的请求，但源站服务未正常响应或尚未启动，请稍后重试。',
+        originState: '无法连接'
+      },
+      en: {
+        title: 'Origin service unreachable',
+        desc: 'The entrance gateway received your request, but the origin service did not respond or is starting up. Please try again later.',
+        originState: 'Unreachable'
+      }
+    },
+    '503': {
+      reason: 'Service Unavailable',
+      tone: 'warning',
+      zh: {
+        title: '服务暂时不可用',
+        desc: '入口网关当前没有可用的源站实例处理此请求，服务可能正在重启或过载，请稍后重试。',
+        originState: '暂时不可用'
+      },
+      en: {
+        title: 'Service temporarily unavailable',
+        desc: 'No healthy origin instance is currently available to handle this request. The service may be restarting or overloaded. Please try again later.',
+        originState: 'Unavailable'
+      }
+    },
+    '504': {
+      reason: 'Gateway Timeout',
+      tone: 'warning',
+      zh: {
+        title: '源站响应超时',
+        desc: '入口网关已连接到源站服务，但在等待时间内未收到完整响应，请稍后重试。',
+        originState: '响应超时'
+      },
+      en: {
+        title: 'Origin response timed out',
+        desc: 'The entrance gateway reached the origin service, but did not receive a timely response. Please try again later.',
+        originState: 'Timed out'
+      }
+    }
+  };
+
+  var UI = zh ? {
+    browser: '浏览器',
+    gateway: '入口网关',
+    origin: '源站服务',
+    ok: '正常',
+    statusLabel: '状态码',
+    requestIdLabel: '请求 ID',
+    timeLabel: '发生时间',
+    retry: '重试',
+    copy: '复制诊断信息',
+    copied: '已复制'
+  } : {
+    browser: 'Browser',
+    gateway: 'Entrance Gateway',
+    origin: 'Origin Service',
+    ok: 'Working',
+    statusLabel: 'Status',
+    requestIdLabel: 'Request ID',
+    timeLabel: 'Time',
+    retry: 'Retry',
+    copy: 'Copy diagnostics',
+    copied: 'Copied'
+  };
+
+  var item = CATALOG[status];
+  var copy = zh ? item.zh : item.en;
+  var isWarn = item.tone === 'warning';
+
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+  function formatLocal(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
   }
+  function formatUTC(d) {
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' +
+      pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) + ' UTC';
+  }
+
+  document.title = status + ' ' + copy.title + ' — Seamark';
+
+  var pill = document.getElementById('status-pill');
+  var pillIcon = document.getElementById('pill-icon');
+  if (isWarn) {
+    pill.classList.add('is-warning');
+    pillIcon.setAttribute('href', '#ic-warn');
+  }
+  document.getElementById('pill-text').textContent = 'HTTP ' + status + ' · ' + item.reason;
+  document.getElementById('headline').textContent = copy.title;
+  document.getElementById('description').textContent = copy.desc;
+
+  document.getElementById('node-browser-label').textContent = UI.browser;
+  document.getElementById('node-browser-state').textContent = UI.ok;
+  document.getElementById('node-gateway-label').textContent = UI.gateway;
+  document.getElementById('node-gateway-state').textContent = UI.ok;
+  document.getElementById('node-origin-label').textContent = UI.origin;
+  document.getElementById('node-origin-state').textContent = copy.originState;
+
+  if (isWarn) {
+    var originNode = document.getElementById('origin-node');
+    var originLink = document.getElementById('origin-link');
+    var originStateWrap = document.getElementById('origin-state-wrap');
+    var originStateIcon = document.getElementById('origin-state-icon');
+    originNode.classList.remove('is-fault');
+    originNode.classList.add('is-warn');
+    originLink.classList.remove('is-broken');
+    originLink.classList.add('is-warn');
+    originStateWrap.classList.remove('is-fault');
+    originStateWrap.classList.add('is-warn');
+    originStateIcon.setAttribute('href', '#ic-warn');
+  }
+
+  document.getElementById('label-status').textContent = UI.statusLabel;
+  document.getElementById('val-status').textContent = status + ' ' + item.reason;
+  document.getElementById('label-request-id').textContent = UI.requestIdLabel;
+  if (requestId) {
+    document.getElementById('val-request-id').textContent = requestId;
+    document.getElementById('row-request-id').hidden = false;
+  }
+
+  var localStr = formatLocal(parsedDate);
+  var utcStr = formatUTC(parsedDate);
+  document.getElementById('label-time').textContent = UI.timeLabel;
+  document.getElementById('val-time').textContent = localStr + ' (' + utcStr + ')';
+
+  document.getElementById('btn-retry-text').textContent = UI.retry;
+  document.getElementById('btn-copy-text').textContent = UI.copy;
+
+  document.getElementById('btn-retry').addEventListener('click', function () {
+    window.location.reload();
+  });
+
+  var copyTimer = null;
+  document.getElementById('btn-copy').addEventListener('click', function () {
+    var lines = [
+      'Status: ' + status + ' ' + item.reason,
+      'Host: ' + (window.location.host || '—')
+    ];
+    if (requestId) lines.push('Request ID: ' + requestId);
+    lines.push('Time: ' + utcStr);
+    var summary = lines.join('\n');
+
+    function markCopied() {
+      var textEl = document.getElementById('btn-copy-text');
+      var iconEl = document.getElementById('btn-copy-icon');
+      textEl.textContent = UI.copied;
+      iconEl.setAttribute('href', '#ic-check');
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () {
+        textEl.textContent = UI.copy;
+        iconEl.setAttribute('href', '#ic-copy');
+      }, 2000);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(summary).then(markCopied, fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+
+    function fallbackCopy() {
+      var ta = document.createElement('textarea');
+      ta.value = summary;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); markCopied(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  });
 })();
 </script>
 </body>

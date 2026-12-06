@@ -1,6 +1,7 @@
 package webdav
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -228,3 +229,82 @@ func TestWebDAVPerIPAuthLockout(t *testing.T) {
 		t.Fatalf("other IP status = %d, want 200", otherRec.Code)
 	}
 }
+
+type fakeStyleProvider struct {
+	appearance AppearanceConfig
+	lang       string
+}
+
+func (f *fakeStyleProvider) WebDAVAppearance(_ context.Context) AppearanceConfig { return f.appearance }
+func (f *fakeStyleProvider) WebDAVLanguage(_ context.Context) string             { return f.lang }
+
+func TestWebDAVHTMLStyleSyncAndSecurity(t *testing.T) {
+	extraDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(extraDir, "archive.panel-backup"), []byte("payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	verifier := &fakeVerifier{enabled: true, user: "davuser", pass: "strong-dav-pass"}
+	h := NewHandler(verifier, Mount{
+		Name:       "shared",
+		FileSystem: xwebdav.Dir(extraDir),
+	})
+	h.SetStyleProvider(&fakeStyleProvider{
+		appearance: AppearanceConfig{
+			ThemeMode:  "dark",
+			Mica:       true,
+			Accent:     "teal",
+			Background: "preset",
+			PresetID:   "aurora",
+		},
+		lang: "zh-CN",
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/webdav/shared/", nil)
+	req.SetBasicAuth("davuser", "strong-dav-pass")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /webdav/shared/ status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`lang="zh-CN"`,
+		`data-theme="dark"`,
+		`data-mica="on"`,
+		`data-accent="teal"`,
+		`data-background="preset"`,
+		`data-preset="aurora"`,
+		`返回面板`,
+		`只读`,
+		`<time datetime="`,
+		`#ic-archive`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("WebDAV HTML missing %q", want)
+		}
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'nonce-") || strings.Contains(csp, "unsafe-eval") {
+		t.Fatalf("unexpected CSP header: %q", csp)
+	}
+
+	// Invalid thumbDataURL must be rejected and downgraded to none (no CSS injection).
+	h.SetStyleProvider(&fakeStyleProvider{
+		appearance: AppearanceConfig{
+			ThemeMode:    "invalid",
+			Mica:         false,
+			Accent:       "evil",
+			Background:   "image",
+			ThumbDataURL: `javascript:alert(1)');body{background:red}`,
+		},
+		lang: "en",
+	})
+	rec2 := httptest.NewRecorder()
+	h.ServeHTTP(rec2, req)
+	body2 := rec2.Body.String()
+	if strings.Contains(body2, "javascript:") || !strings.Contains(body2, `data-theme="system"`) || !strings.Contains(body2, `data-accent="blue"`) || !strings.Contains(body2, `data-background="none"`) {
+		t.Fatalf("expected invalid appearance values to be sanitized: %s", body2)
+	}
+}
+
