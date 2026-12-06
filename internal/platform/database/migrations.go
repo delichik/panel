@@ -15,6 +15,13 @@ import (
 )
 
 func (s *Store) Migrate(ctx context.Context) error {
+	// 0. Compact every database before schema/data migrations touch it. Best
+	//    effort: VACUUM failure (busy/locked/timeout) must not block startup.
+	for _, db := range []*sql.DB{s.appDB, s.logDB, s.coordDB, s.metricsDB, s.securityDB} {
+		vacuumCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		_, _ = db.ExecContext(vacuumCtx, `VACUUM`)
+		cancel()
+	}
 	// 1. Drop legacy task tables before the ORM takes over the log DB: their
 	//    schema predates the task state machine and cannot be upgraded in
 	//    place.

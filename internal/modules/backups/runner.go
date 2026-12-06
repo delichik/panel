@@ -819,6 +819,13 @@ func snapshotSQLiteDatabase(ctx context.Context, srcPath, dstPath string) error 
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+	// Compact the live database in place before snapshotting. Best effort: a
+	// busy writer or timeout must not fail the backup, VACUUM INTO below still
+	// yields a consistent snapshot.
+	vacuumCtx, cancelVacuum := context.WithTimeout(ctx, 30*time.Second)
+	_, _ = db.ExecContext(vacuumCtx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+	_, _ = db.ExecContext(vacuumCtx, `VACUUM`)
+	cancelVacuum()
 	escaped := strings.ReplaceAll(dstPath, "'", "''")
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil {
 		return err

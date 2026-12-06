@@ -72,7 +72,7 @@
 外观设置新增一张 app 库表 `appearance_settings`（`internal/platform/database/models/app_models.go`，注册于 `AppModels()`）：单行全局配置（`id` 固定 `appearance`，带 `CHECK(id = 'appearance')`；`theme_mode` 默认 `system`、`mica` 默认 1、`accent` 默认 `blue`、`background_kind` 默认 `none`、`background_preset`、`background_asset_id`、`background_mime`、`background_width`、`background_height`、`background_bytes`、`background_revision`、`initialized` 默认 0、`updated_at`）。图片字节**不入库**：归一化 master 与 160×90 缩略图位于 `<dataRoot>/appearance/<assetId>/`（`master.jpg|master.png`、`thumb.jpg`，目录 0700/文件 0644，`assetId` 为内容 SHA-256 前缀），DB 只保存 MIME/尺寸/字节数/revision 等元数据；写入顺序固定为“写新资产目录 → 提交 DB → 删除旧资产目录”，启动与每 6 小时清理 24 小时以上未被引用的孤儿目录，DB 记录指向缺失文件时降级为无背景并告警（`SET-APP-008/010`）。表由既有 destructive AutoMigrate 创建，旧 alpha 库升级即为空表，首次启动幂等 seed 默认行（`initialized=false`），无需一次性数据迁移（`DATA-MIG-008/009`）；只有 DELETE 背景才删除资产目录，PUT 省略背景或切到 `none`/`preset` 均保留资产供重新启用（`SET-APP-002/009`）。备份/恢复继续覆盖整个 `dataRoot` 与四库文件，外观目录自动纳入、恢复为整目录替换，无需新增 manifest 条目（`BKP-API-005`）。
 
 - `DATA-MIG-001`：全部在管表必须在 `internal/platform/database/models` 有模型并按 app/log/coordination/metrics/security 明确分组；新增表必须同时进入正确清单。
-- `DATA-MIG-002`：启动迁移按库隔离执行，不得因全局注册表把模型建入错误数据库；父表排序、外键、CHECK、复合/部分/唯一索引必须可重复创建且与模型合同一致。
+- `DATA-MIG-002`：启动迁移按库隔离执行，不得因全局注册表把模型建入错误数据库；父表排序、外键、CHECK、复合/部分/唯一索引必须可重复创建且与模型合同一致。`Store.Migrate` 在执行任何迁移步骤前，必须对 app/log/coordination/metrics/security 五库依次尽力（best-effort，每库 60 秒超时，失败不致命）执行 `VACUUM`。
 - `DATA-MIG-003`：迁移必须幂等。同一版本数据库连续启动不得产生 schema drift、重复数据或重复索引。
 - `DATA-MIG-004`：一次性数据迁移用有稳定 ID 的 Step 记录，按事务执行；已成功的 Step 不重复执行，失败 Step 不记录为完成。
 - `DATA-MIG-005`：删除列/表、收紧约束、重建表前必须有旧数据搬移/备份方案；表重建的建临时表、复制、换名、重建索引必须位于原子事务，崩溃后不得丢原表；所有迁移与表重建临时表必须使用统一前缀 `orm.TempTablePrefix`（`__tmp_`）。

@@ -350,7 +350,7 @@ func TestAppsBackupTaskEventErrorVisibility(t *testing.T) {
 	ctx := context.Background()
 	cfg, store := openTestBackupStore(t)
 
-	evStore := platformevents.NewStore(store.AppDB())
+	evStore := platformevents.NewStore(store.LogDB())
 	logging.SetContextStore(evStore)
 	defer logging.SetContextStore(nil)
 
