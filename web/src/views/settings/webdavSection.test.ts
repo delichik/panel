@@ -9,11 +9,14 @@ import { useI18n } from '@/i18n';
 import type { RuntimeSettings, RuntimeWebDAVSettings } from '@/types/settings';
 import WebDAVSettingsSection from './components/WebDAVSettingsSection.vue';
 
+const toastPush = vi.fn();
+const errorDialogPush = vi.fn();
+
 const mountOptions = {
   global: {
     provide: {
-      [toastKey as symbol]: { push: vi.fn(), remove: vi.fn() },
-      [errorDialogKey as symbol]: { push: vi.fn(), dismiss: vi.fn() },
+      [toastKey as symbol]: { push: toastPush, remove: vi.fn() },
+      [errorDialogKey as symbol]: { push: errorDialogPush, dismiss: vi.fn() },
     },
   },
 };
@@ -23,6 +26,15 @@ vi.mock('@/api/settings', () => ({
     updateWebDAV: vi.fn(),
   },
 }));
+
+function enableAutoSaveTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+}
+
+async function advanceAutoSave(ms = 500) {
+  await vi.advanceTimersByTimeAsync(ms);
+  await flushPromises();
+}
 
 function makeRuntime(webdav: RuntimeWebDAVSettings): RuntimeSettings {
   return {
@@ -53,6 +65,7 @@ describe('WebDAVSettingsSection', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -71,6 +84,8 @@ describe('WebDAVSettingsSection', () => {
       },
     });
 
+    // InfoBar renders body text via default slot (not ignored :message attribute).
+    expect(view.text()).toContain('HTTP Basic Auth');
     expect(view.find('[data-testid="webdav-open-root"]').attributes('disabled')).toBeDefined();
     expect(view.find('[data-testid="webdav-open-mount-backups"]').attributes('disabled')).toBeDefined();
 
@@ -95,15 +110,25 @@ describe('WebDAVSettingsSection', () => {
     expect(openSpy).toHaveBeenNthCalledWith(2, `${window.location.origin}/webdav/backups/`, '_blank', 'noopener,noreferrer');
   });
 
-  it('submits credentials to PUT /settings/runtime/webdav and toggles mounts independently', async () => {
-    const updated = makeRuntime({
+  it('auto-saves service config and mount toggles after 500ms without a section Save button, and saves password explicitly', async () => {
+    enableAutoSaveTimers();
+    const updatedPassword = makeRuntime({
+      enabled: true,
+      endpoint: '/webdav/',
+      username: 'nas-user',
+      passwordConfigured: true,
+      mounts: [{ id: 'backups', path: '/webdav/backups/', readOnly: true, enabled: true }],
+    });
+    const updatedMount = makeRuntime({
       enabled: true,
       endpoint: '/webdav/',
       username: 'nas-user',
       passwordConfigured: true,
       mounts: [{ id: 'backups', path: '/webdav/backups/', readOnly: true, enabled: false }],
     });
-    vi.mocked(settingsApi.updateWebDAV).mockResolvedValue(updated);
+    vi.mocked(settingsApi.updateWebDAV)
+      .mockResolvedValueOnce(updatedPassword)
+      .mockResolvedValueOnce(updatedMount);
 
     const view = mount(WebDAVSettingsSection, {
       ...mountOptions,
@@ -118,31 +143,43 @@ describe('WebDAVSettingsSection', () => {
       },
     });
 
+    // No generic section Save button; password row keeps explicit Save password action.
+    expect(view.findAll('button').some((btn) => btn.text() === 'Save')).toBe(false);
+
+    // Toggling enabled before password is configured blocks auto-save locally as invalid.
     const switches = view.findAll('[role="switch"]');
     await switches[0]!.trigger('click');
+    await advanceAutoSave();
+    expect(settingsApi.updateWebDAV).not.toHaveBeenCalled();
+    expect(view.find('[data-autosave-status]').attributes('data-autosave-state')).toBe('invalid');
 
     const inputs = view.findAll('input');
     await inputs[0]!.setValue('nas-user');
     await inputs[1]!.setValue('super-strong-pass');
 
-    const saveButton = view.findAll('button').find((btn) => btn.text() === 'Save')!;
-    await saveButton.trigger('click');
+    const savePasswordBtn = view.findAll('button').find((btn) => btn.text() === useI18n().t('settingsPage.savePassword'))!;
+    await savePasswordBtn.trigger('click');
     await flushPromises();
 
     expect(settingsApi.updateWebDAV).toHaveBeenCalledWith({
+      password: 'super-strong-pass',
       enabled: true,
       username: 'nas-user',
-      password: 'super-strong-pass',
     });
-    expect(view.emitted('updated')?.[0]).toEqual([updated]);
+    expect(view.emitted('updated')?.[0]).toEqual([updatedPassword]);
 
-    // Toggling the backups mount calls updateWebDAV with mounts payload only.
+    // Sync props to reflect persisted passwordConfigured=true, then toggle backups mount.
+    await view.setProps({ webdavSettings: updatedPassword.webdav });
     vi.mocked(settingsApi.updateWebDAV).mockClear();
+    toastPush.mockClear();
+
     await switches[1]!.trigger('click');
-    await flushPromises();
+    expect(settingsApi.updateWebDAV).not.toHaveBeenCalled();
+    await advanceAutoSave();
 
     expect(settingsApi.updateWebDAV).toHaveBeenCalledWith({
       mounts: [{ id: 'backups', enabled: false }],
     });
+    expect(toastPush).not.toHaveBeenCalled();
   });
 });

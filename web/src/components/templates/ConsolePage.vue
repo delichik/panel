@@ -37,8 +37,7 @@ const widthClass = computed(() => (props.width === 'narrow' ? 'max-w-content-nar
 
 <template>
   <div
-    class="mx-auto grid h-full min-h-0 w-full min-w-0 grid-rows-page gap-3 p-4 max-lg:block max-lg:p-3 max-lg:min-h-[calc(100dvh-var(--panel-shell-header))]"
-    :class="widthClass"
+    class="grid h-full min-h-0 w-full min-w-0 grid-rows-page gap-3 max-lg:block max-lg:min-h-[calc(100dvh-var(--panel-shell-header))]"
     :data-width="width"
   >
     <!--
@@ -46,31 +45,39 @@ const widthClass = computed(() => (props.width === 'narrow' ? 'max-w-content-nar
       stays transparent so the shell content layer (and Mica underneath) shows
       through; the body never draws its own opaque page background.
 
-      ConsolePage is the single page-padding owner (p-4, narrow max-lg:p-3):
+      ConsolePage is the single page-padding owner (desktop 16px, narrow 12px):
       PageHeader is a structural header without padding, and templates composed
       inside the body (ListPage/EditorPage/WorkspacePage) must not add another
-      page p-* layer. Padding lives on the root so the header and body always
-      share one column and one left edge.
+      page p-* layer.
 
-      Breadcrumbs are passed through to PageHeader; pages that need a custom
-      trail can still use the #breadcrumb slot as an override.
+      The scroll container itself spans full content width while the header and
+      body share the centered content column (`mx-auto max-w-content`) inside,
+      so scrolling in the blank margins outside the column works natively and
+      the scrollbar sits at the right edge of the viewport.
     -->
-    <PageHeader
-      :title="title"
-      :description="description"
-      :back-label="backLabel"
-      :breadcrumbs="breadcrumbs"
-      :breadcrumb-label="breadcrumbLabel"
-      @back="emit('back')"
-    >
-      <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-      <template v-if="$slots.breadcrumb" #breadcrumb><slot name="breadcrumb" /></template>
-    </PageHeader>
+    <div class="min-w-0 px-4 pt-4 max-lg:px-3 max-lg:pt-3">
+      <div class="mx-auto w-full min-w-0" :class="widthClass" data-console-column>
+        <PageHeader
+          :title="title"
+          :description="description"
+          :back-label="backLabel"
+          :breadcrumbs="breadcrumbs"
+          :breadcrumb-label="breadcrumbLabel"
+          @back="emit('back')"
+        >
+          <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+          <template v-if="$slots.breadcrumb" #breadcrumb><slot name="breadcrumb" /></template>
+        </PageHeader>
+      </div>
+    </div>
     <div
-      class="min-h-0 min-w-0 max-lg:mt-3 max-lg:overflow-visible"
+      data-console-body
+      class="min-h-0 min-w-0 px-4 pb-4 max-lg:mt-3 max-lg:overflow-visible max-lg:px-3 max-lg:pb-3"
       :class="bodyScroll ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'"
     >
-      <slot />
+      <div class="mx-auto h-full min-h-0 w-full min-w-0" :class="widthClass" data-console-column>
+        <slot />
+      </div>
     </div>
   </div>
 </template>

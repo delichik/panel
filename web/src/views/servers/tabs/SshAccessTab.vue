@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { AlertTriangle, RefreshCcw } from '@/icons';
+import { RefreshCcw } from '@/icons';
 import { serversApi } from '@/api/servers';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
@@ -9,6 +9,7 @@ import Input from '@/components/ui/Input.vue';
 import PaginationBar from '@/components/ui/PaginationBar.vue';
 import Select from '@/components/ui/Select.vue';
 import Table from '@/components/ui/Table.vue';
+import InfoBar from '@/components/patterns/InfoBar.vue';
 import { useI18n } from '@/i18n';
 import type { ServerDto } from '@/types/servers';
 import type { SshAccessAttempt, SshAccessCoverage, SshAccessSession } from '@/types/sshAccess';
@@ -211,14 +212,16 @@ onBeforeUnmount(() => {
       <Badge class="ml-auto" :tone="coverageTone()">{{ coverageText() }}</Badge>
     </div>
 
-    <div v-if="error" class="flex shrink-0 items-center gap-2 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-caption text-danger">
-      <AlertTriangle class="size-4 shrink-0" />
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button variant="secondary" size="sm" @click="load">{{ t('common.retry') }}</Button>
-    </div>
+    <InfoBar v-if="error" tone="danger" class="shrink-0">
+      <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <span class="min-w-0 flex-1">{{ error }}</span>
+        <Button variant="secondary" size="sm" @click="load">{{ t('common.retry') }}</Button>
+      </div>
+    </InfoBar>
 
-    <div class="min-h-0 flex-1">
+    <div class="min-h-0 flex-1 overflow-hidden">
       <Table
+        class="h-full max-lg:max-h-list"
         :columns="columns"
         :rows="rows"
         row-key="id"
@@ -248,8 +251,10 @@ onBeforeUnmount(() => {
         </template>
         <template #attemptAt="{ row }">{{ formatDateTime(row.attemptAt) }}</template>
         <template #pid="{ row }">{{ row.pid }}</template>
+        <template #empty>
+          <EmptyState variant="inset" :title="t('serversPage.sshAccess.empty')" :description="t('serversPage.sshAccess.emptyHint')" />
+        </template>
       </Table>
-      <EmptyState v-if="!loading && !rows.length && !error" class="py-10" :title="t('serversPage.sshAccess.empty')" :description="t('serversPage.sshAccess.emptyHint')" />
     </div>
 
     <PaginationBar

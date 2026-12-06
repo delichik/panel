@@ -28,8 +28,9 @@ const deprecatedPatterns: Array<{ pattern: RegExp; message: string }> = [
   { pattern: /backdrop-blur-\[(?!.*var\()/, message: 'use backdrop-blur-flyout / backdrop-blur-subtle' },
   { pattern: /transition-\[/, message: 'use transition-fill / transition-field / transition-state / transition-width' },
   { pattern: /bg-\[var\(/, message: 'use the Tailwind color bridge (bg-accent-strong, bg-control, ...)' },
-  { pattern: /rounded-2xl|rounded-xl\b/, message: 'WinUI radii are rounded-control (4px) and rounded-overlay (8px)' },
+  { pattern: /rounded-2xl|rounded-xl\b|rounded-lg\b|rounded-md\b/, message: 'WinUI radii are rounded-control (4px) and rounded-overlay (8px)' },
   { pattern: /bg-background\b/, message: 'page roots stay transparent over Mica; use bg-layer / bg-card' },
+  { pattern: /\bbg-(?:surface(?:-subtle)?|canvas|(?:danger|success|warning|info)-soft)\b/, message: 'use defined semantic surface/status tokens (surface-card, bg-card, bg-muted, InfoBar / bg-*-bg)' },
   { pattern: /hover:-translate|active:scale/, message: 'WinUI controls never lift or scale on hover/press' },
   { pattern: /@lucide\/vue/, message: 'icons come from the local Fluent layer @/icons' },
 ];

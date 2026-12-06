@@ -48,42 +48,58 @@ describe('ConsolePage', () => {
     expect(body.className).toContain('max-lg:overflow-visible');
   });
 
-  it('defaults to the WinUI data/list content column', () => {
+  it('defaults to the WinUI data/list content column centered inside a full-width scroll region', () => {
     const wrapper = mount(ConsolePage, { props: { title: 'Servers' } });
 
-    expect(wrapper.classes()).toContain('max-w-content');
-    expect(wrapper.classes()).not.toContain('max-w-content-narrow');
+    expect(wrapper.classes()).toContain('w-full');
+    expect(wrapper.classes()).not.toContain('max-w-content');
     expect(wrapper.attributes('data-width')).toBe('content');
+    const columns = wrapper.findAll('[data-console-column]');
+    expect(columns).toHaveLength(2);
+    for (const column of columns) {
+      expect(column.classes()).toContain('max-w-content');
+      expect(column.classes()).toContain('mx-auto');
+      expect(column.classes()).not.toContain('max-w-content-narrow');
+    }
   });
 
-  it('switches to the narrow content column for settings/form pages', () => {
+  it('switches to the narrow content column when width is narrow', () => {
     const wrapper = mount(ConsolePage, { props: { title: 'Settings', width: 'narrow' } });
 
-    expect(wrapper.classes()).toContain('max-w-content-narrow');
-    expect(wrapper.classes()).not.toContain('max-w-content');
     expect(wrapper.attributes('data-width')).toBe('narrow');
-    // Header and body live in the same (root) content column.
+    const columns = wrapper.findAll('[data-console-column]');
+    expect(columns).toHaveLength(2);
+    for (const column of columns) {
+      expect(column.classes()).toContain('max-w-content-narrow');
+      expect(column.classes()).not.toContain('max-w-content');
+    }
     const header = wrapper.get('header');
     const body = wrapper.element.children[1] as HTMLElement;
     expect(wrapper.element.contains(header.element)).toBe(true);
     expect(wrapper.element.contains(body)).toBe(true);
   });
 
-  it('owns the single page padding; header and body stay padding-free', () => {
+  it('owns the single page padding; PageHeader stays padding-free', () => {
     const wrapper = mount(ConsolePage, {
       props: { title: 'Servers' },
       slots: { default: '<div data-body>body</div>' },
     });
 
-    // Desktop 16px, narrow (<1024) 12px — both owned by ConsolePage.
-    expect(wrapper.classes()).toContain('p-4');
-    expect(wrapper.classes()).toContain('max-lg:p-3');
-    // PageHeader is a structural block and the body adds no second p-* layer.
+    // Desktop 16px, narrow (<1024) 12px — owned by ConsolePage header/body rows.
+    const headerRow = wrapper.element.children[0] as HTMLElement;
+    const bodyRow = wrapper.element.children[1] as HTMLElement;
+    expect(headerRow.className).toContain('px-4');
+    expect(headerRow.className).toContain('pt-4');
+    expect(headerRow.className).toContain('max-lg:px-3');
+    expect(headerRow.className).toContain('max-lg:pt-3');
+    expect(bodyRow.className).toContain('px-4');
+    expect(bodyRow.className).toContain('pb-4');
+    expect(bodyRow.className).toContain('max-lg:px-3');
+    expect(bodyRow.className).toContain('max-lg:pb-3');
+    // PageHeader is a structural block and never owns page padding.
     expect(wrapper.get('header').classes()).not.toContain('px-4');
     expect(wrapper.get('header').classes()).not.toContain('pt-4');
     expect(wrapper.get('header').classes()).not.toContain('pb-3');
-    const body = wrapper.element.children[1] as HTMLElement;
-    expect(body.className).not.toContain('p-4');
   });
 
   it('keeps the back action behavior and emits back', async () => {

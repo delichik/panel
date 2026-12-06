@@ -45,11 +45,11 @@ describe('RoutePageFallback mobile geometry', () => {
     expect(wrapper.attributes('aria-label')).toBe('Loading…');
   });
 
-  it('uses the narrow column when the lazy target is a settings page', async () => {
+  it('uses the unified content column when the lazy target is a settings page', async () => {
     const wrapper = await mountFallback('/settings/general');
 
-    expect(wrapper.classes()).toContain('max-w-content-narrow');
-    expect(wrapper.classes()).not.toContain('max-w-content');
+    expect(wrapper.classes()).toContain('max-w-content');
+    expect(wrapper.classes()).not.toContain('max-w-content-narrow');
   });
 
   it('lets the skeleton lines shrink on phones instead of overflowing', async () => {

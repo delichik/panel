@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Plus, Trash2 } from '@/icons';
+import { Plus, RefreshCcw, Trash2 } from '@/icons';
 import {
   permissionsApi,
   rolesApi,
@@ -10,6 +10,7 @@ import {
   type AccessUser,
   type PermissionCatalog,
 } from '@/api/access';
+import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
 import Checkbox from '@/components/ui/Checkbox.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
@@ -17,15 +18,17 @@ import Dialog from '@/components/ui/Dialog.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import IconButton from '@/components/ui/IconButton.vue';
 import Input from '@/components/ui/Input.vue';
+import SearchInput from '@/components/ui/SearchInput.vue';
 import Select from '@/components/ui/Select.vue';
 import Table from '@/components/ui/Table.vue';
 import Tabs from '@/components/ui/Tabs.vue';
 import { useErrorDialog } from '@/components/ui/errorDialog';
 import { useSuccessToast } from '@/components/ui/toast';
 import ConsolePage from '@/components/templates/ConsolePage.vue';
+import ListPage from '@/components/templates/ListPage.vue';
 import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
-import SettingsCard from '@/components/patterns/SettingsCard.vue';
+import ListCommandBar from '@/components/patterns/ListCommandBar.vue';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import { formatDateTime } from '@/utils/datetime';
@@ -47,6 +50,7 @@ const catalog = ref<PermissionCatalog>({ groups: [], permissions: [] });
 const users = ref<AccessUser[]>([]);
 const roles = ref<AccessRole[]>([]);
 const loading = ref(false);
+const loadError = ref('');
 
 const userDialogOpen = ref(false);
 const editingUser = ref<AccessUser | null>(null);
@@ -78,25 +82,28 @@ const deleteRoleTarget = ref<AccessRole | null>(null);
 
 const userColumns = computed(() => [
   { key: 'username', label: t('access.users.username') },
-  { key: 'roles', label: t('access.users.roles') },
-  { key: 'status', label: t('common.status') },
-  { key: 'lastLoginAt', label: t('access.users.lastLogin') },
-  { key: 'actions', label: '', align: 'right' as const },
+  { key: 'roles', label: t('access.users.roles'), hideBelow: 'sm' as const },
+  { key: 'status', label: t('common.status'), nowrap: true },
+  { key: 'lastLoginAt', label: t('access.users.lastLogin'), nowrap: true, hideBelow: 'md' as const },
+  { key: 'actions', label: t('common.actions'), align: 'right' as const, nowrap: true },
 ]);
 const roleColumns = computed(() => [
   { key: 'name', label: t('access.roles.name') },
-  { key: 'permissions', label: t('access.roles.permissions') },
-  { key: 'users', label: t('access.roles.users') },
-  { key: 'actions', label: '', align: 'right' as const },
+  { key: 'permissions', label: t('access.roles.permissions'), nowrap: true, hideBelow: 'sm' as const },
+  { key: 'users', label: t('access.roles.users'), nowrap: true },
+  { key: 'actions', label: t('common.actions'), align: 'right' as const, nowrap: true },
 ]);
-const groupLabel = (key: string) => {
-  const group = catalog.value.groups.find((item) => item.key === key);
-  return group ? t(group.labelKey) : key;
-};
 const groupedPermissions = computed(() => catalog.value.groups.map((group) => ({
   group,
   items: catalog.value.permissions.filter((permission) => permission.group === group.key && permission.grantable),
 })).filter((entry) => entry.items.length > 0));
+
+const listState = computed<'ready' | 'loading' | 'error' | 'empty'>(() => {
+  const hasRows = section.value === 'users' ? users.value.length > 0 : roles.value.length > 0;
+  if (loadError.value && !hasRows) return 'error';
+  if (loading.value && !hasRows) return 'loading';
+  return 'ready';
+});
 
 async function loadUsers() {
   const userPage = await usersApi.list({
@@ -109,6 +116,7 @@ async function loadUsers() {
 
 async function load() {
   loading.value = true;
+  loadError.value = '';
   try {
     const [, roleResult, catalogResult] = await Promise.all([
       loadUsers(),
@@ -118,7 +126,8 @@ async function load() {
     roles.value = roleResult.items;
     catalog.value = catalogResult;
   } catch (err) {
-    notifyError(err instanceof Error ? err.message : t('access.loadFailed'), err);
+    // 列表加载失败走就地错误态 + 重试，不弹全局错误 Dialog（UI-SHELL-031/065）。
+    loadError.value = err instanceof Error ? err.message : t('access.loadFailed');
   } finally {
     loading.value = false;
   }
@@ -319,47 +328,93 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null;
 watch([userSearch, userStatusFilter], () => {
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
+    loadError.value = '';
     void loadUsers().catch((err) => {
-      notifyError(err instanceof Error ? err.message : t('access.loadFailed'), err);
+      loadError.value = err instanceof Error ? err.message : t('access.loadFailed');
     });
   }, 200);
 });
 
 onMounted(load);
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+});
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.access.title')" :description="t('access.description')">
-    <div class="grid min-h-0 gap-3 overflow-auto">
-      <Tabs :tabs="tabs" :model-value="section" @update:model-value="switchSection" />
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div v-if="section === 'users'" class="flex flex-wrap items-center gap-2">
-          <Input
-            v-model="userSearch"
-            class="w-60"
-            :placeholder="t('access.users.searchPlaceholder')"
-          />
-          <Select
-            v-model="userStatusFilter"
-            class="w-36"
-            :options="statusOptions"
-          />
-        </div>
-        <div v-else />
-        <Button v-if="section === 'users'" variant="primary" @click="openCreateUser"><Plus />{{ t('access.users.create') }}</Button>
-        <Button v-else variant="primary" @click="openCreateRole"><Plus />{{ t('access.roles.create') }}</Button>
-      </div>
+  <ConsolePage :body-scroll="false" :title="t('routes.access.title')" :description="t('access.description')">
+    <template #actions>
+      <Button size="sm" :loading="loading" @click="load"><RefreshCcw />{{ t('common.refresh') }}</Button>
+      <Button v-if="section === 'users'" size="sm" variant="primary" @click="openCreateUser"><Plus />{{ t('access.users.create') }}</Button>
+      <Button v-else size="sm" variant="primary" @click="openCreateRole"><Plus />{{ t('access.roles.create') }}</Button>
+    </template>
 
-      <template v-if="section === 'users'">
-        <Table v-if="users.length || loading" :columns="userColumns" :rows="users" row-key="id" :loading="loading && !users.length" :loading-label="t('common.loading')">
+    <Tabs class="h-full min-h-0 w-full" :tabs="tabs" :model-value="section" keep-panels @update:model-value="switchSection">
+      <ListPage :state="listState">
+        <template v-if="section === 'users'" #toolbar>
+          <ListCommandBar :label="t('access.users.tab')">
+            <template #search>
+              <SearchInput
+                v-model="userSearch"
+                class="w-full"
+                clearable
+                :label="t('common.search')"
+                :clear-label="t('common.clearSearch')"
+                :placeholder="t('access.users.searchPlaceholder')"
+              />
+            </template>
+            <template #filters>
+              <Select
+                v-model="userStatusFilter"
+                class="w-40 max-sm:w-full"
+                :aria-label="t('common.status')"
+                :options="statusOptions"
+              />
+            </template>
+          </ListCommandBar>
+        </template>
+
+        <template #loading>
+          <Table
+            class="h-full max-lg:max-h-list"
+            :columns="section === 'users' ? userColumns : roleColumns"
+            :rows="[]"
+            :loading="true"
+            :loading-label="t('common.loading')"
+          />
+        </template>
+
+        <template #error>
+          <div class="grid h-full min-h-0 place-items-center">
+            <EmptyState variant="page" :title="t('common.loadFailed')" :description="loadError">
+              <template #actions>
+                <Button size="sm" :loading="loading" @click="load"><RefreshCcw />{{ t('common.retry') }}</Button>
+              </template>
+            </EmptyState>
+          </div>
+        </template>
+
+        <Table
+          v-if="section === 'users'"
+          class="h-full max-lg:max-h-list"
+          :columns="userColumns"
+          :rows="users"
+          row-key="id"
+          :loading="loading && !users.length"
+          :loading-label="t('common.loading')"
+        >
           <template #username="{ row }">
-            <span class="font-medium">{{ row.username }}</span>
-            <span v-if="row.builtin" class="ml-2 text-xs text-muted-foreground">{{ t('access.users.builtin') }}</span>
+            <div class="flex items-center gap-2">
+              <span class="font-medium">{{ row.username }}</span>
+              <Badge v-if="row.builtin" tone="neutral">{{ t('access.users.builtin') }}</Badge>
+            </div>
           </template>
           <template #roles="{ row }">{{ (row.roles ?? []).map((role) => role.name).join(', ') || '—' }}</template>
-          <template #status="{ row }">{{
-            row.status === 'active' ? t('access.users.statusActive') : t('access.users.statusDisabled')
-          }}</template>
+          <template #status="{ row }">
+            <Badge :tone="row.status === 'active' ? 'success' : 'neutral'">
+              {{ row.status === 'active' ? t('access.users.statusActive') : t('access.users.statusDisabled') }}
+            </Badge>
+          </template>
           <template #lastLoginAt="{ row }">{{ row.lastLoginAt ? formatDateTime(row.lastLoginAt) : '—' }}</template>
           <template #actions="{ row }">
             <div class="flex justify-end gap-1">
@@ -374,15 +429,25 @@ onMounted(load);
               <IconButton v-if="!row.builtin && row.id !== session.user?.id" :label="t('common.delete')" @click="deleteUserTarget = row"><Trash2 /></IconButton>
             </div>
           </template>
+          <template #empty>
+            <EmptyState variant="inset" :title="t('access.users.empty')" />
+          </template>
         </Table>
-        <EmptyState v-else-if="!loading" :title="t('access.users.empty')" />
-      </template>
 
-      <template v-else>
-        <Table v-if="roles.length || loading" :columns="roleColumns" :rows="roles" row-key="id" :loading="loading && !roles.length" :loading-label="t('common.loading')">
+        <Table
+          v-else
+          class="h-full max-lg:max-h-list"
+          :columns="roleColumns"
+          :rows="roles"
+          row-key="id"
+          :loading="loading && !roles.length"
+          :loading-label="t('common.loading')"
+        >
           <template #name="{ row }">
-            <span class="font-medium">{{ row.name }}</span>
-            <span v-if="row.builtin" class="ml-2 text-xs text-muted-foreground">{{ t('access.roles.builtin') }}</span>
+            <div class="flex items-center gap-2">
+              <span class="font-medium">{{ row.name }}</span>
+              <Badge v-if="row.builtin" tone="neutral">{{ t('access.roles.builtin') }}</Badge>
+            </div>
           </template>
           <template #permissions="{ row }">{{ row.builtin ? t('access.roles.allPermissions') : (row.permissionKeys ?? []).length }}</template>
           <template #users="{ row }">{{ row.userCount }}</template>
@@ -392,10 +457,12 @@ onMounted(load);
               <IconButton v-if="!row.builtin" :label="t('common.delete')" @click="deleteRoleTarget = row"><Trash2 /></IconButton>
             </div>
           </template>
+          <template #empty>
+            <EmptyState variant="inset" :title="t('access.roles.empty')" />
+          </template>
         </Table>
-        <EmptyState v-else-if="!loading" :title="t('access.roles.empty')" />
-      </template>
-    </div>
+      </ListPage>
+    </Tabs>
 
     <Dialog v-model:open="userDialogOpen" :title="editingUser ? t('access.users.editTitle') : t('access.users.createTitle')" width="wide">
       <div class="grid gap-4">
@@ -488,8 +555,10 @@ onMounted(load);
 
     <ConfirmDialog
       :open="Boolean(forceLogoutTarget)"
+      tone="warning"
       :title="t('access.users.forceLogoutTitle')"
       :description="forceLogoutTarget ? t('access.users.forceLogoutConfirm', { name: forceLogoutTarget.username }) : ''"
+      :impact="forceLogoutTarget ? t('access.users.forceLogoutConfirm', { name: forceLogoutTarget.username }) : ''"
       :confirm-label="t('access.users.forceLogout')"
       :cancel-label="t('common.cancel')"
       checkbox-label=""
@@ -498,8 +567,10 @@ onMounted(load);
     />
     <ConfirmDialog
       :open="Boolean(deleteUserTarget)"
+      tone="danger"
       :title="t('access.users.deleteTitle')"
       :description="deleteUserTarget ? t('access.users.deleteConfirm', { name: deleteUserTarget.username }) : ''"
+      :impact="deleteUserTarget ? t('access.users.deleteConfirm', { name: deleteUserTarget.username }) : ''"
       :confirm-label="t('common.delete')"
       :cancel-label="t('common.cancel')"
       checkbox-label=""
@@ -508,8 +579,10 @@ onMounted(load);
     />
     <ConfirmDialog
       :open="Boolean(deleteRoleTarget)"
+      tone="danger"
       :title="t('access.roles.deleteTitle')"
       :description="deleteRoleTarget ? t('access.roles.deleteConfirm', { name: deleteRoleTarget.name }) : ''"
+      :impact="deleteRoleTarget ? t('access.roles.deleteConfirm', { name: deleteRoleTarget.name }) : ''"
       :confirm-label="t('common.delete')"
       :cancel-label="t('common.cancel')"
       checkbox-label=""

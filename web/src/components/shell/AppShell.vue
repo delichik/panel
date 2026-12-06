@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Languages, Menu, PanelLeftClose, PanelLeftOpen, UserCircle, X } from '@/icons';
+import { useContentWheelForward } from '@/composables/useContentWheelForward';
 import { useOverlayBehavior } from '@/composables/useOverlayBehavior';
 import ProgressRing from '@/components/ui/ProgressRing.vue';
 import Dropdown from '@/components/ui/Dropdown.vue';
@@ -32,6 +33,7 @@ const drawerId = useId();
 const drawerOpen = ref(false);
 const drawer = ref<HTMLElement | null>(null);
 const mainContent = ref<HTMLElement | null>(null);
+useContentWheelForward(mainContent);
 const { onKeydown: onDrawerKeydown } = useOverlayBehavior({
   open: () => drawerOpen.value,
   containerRef: drawer,

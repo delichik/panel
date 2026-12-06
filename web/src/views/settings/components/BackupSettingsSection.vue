@@ -14,20 +14,36 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import FileUploadButton from '@/components/ui/FileUploadButton.vue';
 import Input from '@/components/ui/Input.vue';
+import NumberBox from '@/components/ui/NumberBox.vue';
+import Skeleton from '@/components/ui/Skeleton.vue';
 import Switch from '@/components/ui/Switch.vue';
+import TimeOfDayInput from '@/components/ui/TimeOfDayInput.vue';
+import ToggleButton from '@/components/ui/ToggleButton.vue';
+import AutoSaveStatus from '@/components/patterns/AutoSaveStatus.vue';
+import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
+import { useDebouncedAutoSave, type AutoSaveStatusLabels } from '@/composables/useDebouncedAutoSave';
 import { DatabaseBackup, Download, RefreshCcw, RotateCcw, Trash2, UploadCloud } from '@/icons';
-import type { BackupRecordItem, RestorePreflightResponse, RuntimeBackupSettings, RuntimeSettings } from '@/types/settings';
-import { formatDateTime, localTimeOfDayToUtc, utcTimeOfDayToLocal } from '@/utils/datetime';
+import type {
+  BackupRecordItem,
+  RestorePreflightResponse,
+  RuntimeBackupSettings,
+  RuntimeBackupUpdate,
+  RuntimeSettings,
+} from '@/types/settings';
+import { browserTimeZoneLabel, formatDateTime, localTimeOfDayToUtc, utcTimeOfDayToLocal } from '@/utils/datetime';
 
 function resolveApiErrorMessage(err: unknown, fallback: string) {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
+const scheduleTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 const props = defineProps<{
   backupSettings?: RuntimeBackupSettings;
+  statusLabels?: AutoSaveStatusLabels;
 }>();
 
 const emit = defineEmits<{
@@ -43,6 +59,14 @@ const canManageSettings = computed(() => !session.ready || session.can('settings
 const canExportBackups = computed(() => !session.ready || session.can('backups.export'));
 const canRestoreBackups = computed(() => !session.ready || session.can('backups.restore'));
 
+const resolvedStatusLabels = computed<AutoSaveStatusLabels>(() => props.statusLabels ?? {
+  saving: t('settingsPage.autoSave.saving'),
+  saved: t('settingsPage.autoSave.saved'),
+  failed: t('settingsPage.autoSave.failed'),
+  invalid: t('settingsPage.autoSave.invalid'),
+  retry: t('common.retry'),
+});
+
 const form = reactive({
   systemEnabled: false,
   appsEnabled: false,
@@ -53,7 +77,6 @@ const form = reactive({
   passwordInput: '',
 });
 
-const savingConfig = ref(false);
 const savingPassword = ref(false);
 const runningSystem = ref(false);
 const runningApps = ref(false);
@@ -61,13 +84,13 @@ const runningApps = ref(false);
 const records = ref<BackupRecordItem[]>([]);
 const totalBytes = ref(0);
 const loadingRecords = ref(false);
+const recordsError = ref('');
 const kindFilter = ref<'all' | 'system' | 'application'>('all');
 const busyRecordId = ref<string | null>(null);
 
 const deleteTarget = ref<BackupRecordItem | null>(null);
 const restoreRecordTarget = ref<BackupRecordItem | null>(null);
 const restoreRecordPassword = ref('');
-const restoreRecordConfirm = ref(false);
 const restoringRecord = ref(false);
 
 const uploadFile = ref<File | null>(null);
@@ -85,27 +108,109 @@ const restorePendingManual = ref(false);
 let restoreProbeTimer: number | null = null;
 
 const passwordConfigured = computed(() => Boolean(props.backupSettings?.passwordConfigured));
+const passwordTooShort = computed(() => form.passwordInput.length > 0 && form.passwordInput.length < 6);
+
+const retentionValue = computed<number | null>(() => {
+  const raw = form.retentionCount.trim();
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 365 ? parsed : null;
+});
+const retentionNumber = computed<number | null>({
+  get() {
+    const raw = form.retentionCount.trim();
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  },
+  set(value: number | null) {
+    form.retentionCount = value === null ? '' : String(value);
+  },
+});
+
+const fieldErrors = computed<Record<string, string>>(() => {
+  const errors: Record<string, string> = {};
+  if (!scheduleTimePattern.test(form.scheduleTimeLocal.trim())) {
+    errors.scheduleTimeLocal = 'settingsPage.validationAutoUpdateScheduleTime';
+  }
+  if (retentionValue.value === null) {
+    errors.retentionCount = 'settingsPage.backupRetentionInvalid';
+  }
+  return errors;
+});
 
 const filteredRecords = computed(() => {
   if (kindFilter.value === 'all') return records.value;
   return records.value.filter((item) => item.kind === kindFilter.value);
 });
 
+let hydrating = false;
+function withProgrammatic(apply: () => void) {
+  hydrating = true;
+  try {
+    apply();
+  } finally {
+    hydrating = false;
+  }
+}
+
 function syncFromProps(cfg?: RuntimeBackupSettings) {
   if (!cfg) return;
-  form.systemEnabled = Boolean(cfg.systemEnabled);
-  form.appsEnabled = Boolean(cfg.appsEnabled);
-  form.scheduleTimeLocal = utcTimeOfDayToLocal(cfg.scheduleTime || '03:00');
-  form.retentionCount = String(cfg.retentionCount || 7);
-  form.includeMetrics = Boolean(cfg.includeMetrics);
-  form.includeLogs = Boolean(cfg.includeLogs);
+  withProgrammatic(() => {
+    form.systemEnabled = Boolean(cfg.systemEnabled);
+    form.appsEnabled = Boolean(cfg.appsEnabled);
+    form.scheduleTimeLocal = utcTimeOfDayToLocal(cfg.scheduleTime || '03:00');
+    form.retentionCount = String(cfg.retentionCount || 7);
+    form.includeMetrics = Boolean(cfg.includeMetrics);
+    form.includeLogs = Boolean(cfg.includeLogs);
+  });
 }
+
+function collectPolicyPayload(): RuntimeBackupUpdate | null {
+  if (!canManageSettings.value) return null;
+  const localTime = form.scheduleTimeLocal.trim();
+  const retention = retentionValue.value;
+  if (!scheduleTimePattern.test(localTime) || retention === null) return null;
+  return {
+    systemEnabled: form.systemEnabled,
+    appsEnabled: form.appsEnabled,
+    scheduleTime: localTimeOfDayToUtc(localTime),
+    retentionCount: retention,
+    includeMetrics: form.includeMetrics,
+    includeLogs: form.includeLogs,
+  };
+}
+
+const policyAutoSave = useDebouncedAutoSave<RuntimeBackupUpdate, RuntimeSettings>({
+  save: (payload) => settingsApi.updateBackup(payload),
+  onSaved(updated, _payload, meta) {
+    emit('updated', updated);
+    if (!meta.queued) syncFromProps(updated.backup);
+    void loadBackups();
+  },
+});
 
 watch(
   () => props.backupSettings,
-  (next) => syncFromProps(next),
+  (next) => {
+    if (policyAutoSave.status.value === 'saving' || policyAutoSave.status.value === 'pending') return;
+    syncFromProps(next);
+  },
   { immediate: true, deep: true },
 );
+
+const syncWatch = { flush: 'sync' as const };
+function schedulePolicySave() {
+  if (hydrating || !canManageSettings.value) return;
+  policyAutoSave.schedule(collectPolicyPayload);
+}
+
+watch(() => form.systemEnabled, schedulePolicySave, syncWatch);
+watch(() => form.appsEnabled, schedulePolicySave, syncWatch);
+watch(() => form.scheduleTimeLocal, schedulePolicySave, syncWatch);
+watch(() => form.retentionCount, schedulePolicySave, syncWatch);
+watch(() => form.includeMetrics, schedulePolicySave, syncWatch);
+watch(() => form.includeLogs, schedulePolicySave, syncWatch);
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -122,45 +227,21 @@ function formatBytes(bytes: number): string {
 async function loadBackups() {
   if (!canExportBackups.value) return;
   loadingRecords.value = true;
+  recordsError.value = '';
   try {
     const resp = await settingsApi.listBackups();
     records.value = resp.items ?? [];
     totalBytes.value = resp.totalBytes ?? 0;
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupLoadFailed')));
+    // 区块加载失败走就地错误态 + 重试，不弹全局错误 Dialog（UI-SHELL-031/065）。
+    recordsError.value = resolveApiErrorMessage(err, t('settingsPage.backupLoadFailed'));
   } finally {
     loadingRecords.value = false;
   }
 }
 
-async function savePolicy() {
-  if (!canManageSettings.value) return;
-  const retention = Number.parseInt(form.retentionCount, 10);
-  if (Number.isNaN(retention) || retention < 1 || retention > 365) {
-    notifyError(t('settingsPage.backupRetentionInvalid'));
-    return;
-  }
-  savingConfig.value = true;
-  try {
-    const updated = await settingsApi.updateBackup({
-      systemEnabled: form.systemEnabled,
-      appsEnabled: form.appsEnabled,
-      scheduleTime: localTimeOfDayToUtc(form.scheduleTimeLocal || '03:00'),
-      retentionCount: retention,
-      includeMetrics: form.includeMetrics,
-      includeLogs: form.includeLogs,
-    });
-    emit('updated', updated);
-    notifySuccess(t('settingsPage.backupPolicySaved'));
-  } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupSaveFailed')));
-  } finally {
-    savingConfig.value = false;
-  }
-}
-
 async function savePassword() {
-  if (!canManageSettings.value || !form.passwordInput.trim()) return;
+  if (!canManageSettings.value || !form.passwordInput.trim() || passwordTooShort.value) return;
   savingPassword.value = true;
   try {
     const updated = await settingsApi.updateBackup({
@@ -170,7 +251,7 @@ async function savePassword() {
     emit('updated', updated);
     notifySuccess(t('settingsPage.backupPasswordSaved'));
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupSaveFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupSaveFailed')), err);
   } finally {
     savingPassword.value = false;
   }
@@ -183,7 +264,7 @@ async function runSystemBackupNow() {
     notifySuccess(t('settingsPage.backupTaskStarted'));
     window.setTimeout(() => void loadBackups(), 2500);
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRunFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRunFailed')), err);
   } finally {
     runningSystem.value = false;
   }
@@ -196,7 +277,7 @@ async function runAppsBackupNow() {
     notifySuccess(t('settingsPage.backupAppsTaskStarted'));
     window.setTimeout(() => void loadBackups(), 3000);
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRunFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRunFailed')), err);
   } finally {
     runningApps.value = false;
   }
@@ -208,7 +289,7 @@ async function downloadRecord(item: BackupRecordItem) {
     const result = await settingsApi.downloadBackup(item.id, item.filename);
     saveBlobDownload(result);
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupDownloadFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupDownloadFailed')), err);
   } finally {
     busyRecordId.value = null;
   }
@@ -224,7 +305,7 @@ async function confirmDeleteRecord() {
     notifySuccess(t('settingsPage.backupDeleted'));
     await loadBackups();
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupDeleteFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupDeleteFailed')), err);
   } finally {
     busyRecordId.value = null;
   }
@@ -233,11 +314,10 @@ async function confirmDeleteRecord() {
 function openRestoreRecordDialog(item: BackupRecordItem) {
   restoreRecordTarget.value = item;
   restoreRecordPassword.value = '';
-  restoreRecordConfirm.value = false;
 }
 
 async function executeRestoreRecord() {
-  if (!restoreRecordTarget.value || !restoreRecordConfirm.value) return;
+  if (!restoreRecordTarget.value) return;
   const target = restoreRecordTarget.value;
   restoringRecord.value = true;
   try {
@@ -252,7 +332,7 @@ async function executeRestoreRecord() {
     }
     handleSystemRestoreStarted(Boolean(res.restartSupported));
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRestoreFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRestoreFailed')), err);
   } finally {
     restoringRecord.value = false;
   }
@@ -306,7 +386,7 @@ async function handleUploadRestoreFile(value: File | File[]) {
     if (err instanceof ApiError && (err.code === 'restore_password_required' || err.code === 'restore_password_invalid')) {
       uploadNeedsPassword.value = true;
     }
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupPreflightFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupPreflightFailed')), err);
   } finally {
     uploadPreflighting.value = false;
   }
@@ -326,7 +406,7 @@ async function recheckUploadPreflight() {
     if (err instanceof ApiError && (err.code === 'restore_password_required' || err.code === 'restore_password_invalid')) {
       uploadNeedsPassword.value = true;
     }
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupPreflightFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupPreflightFailed')), err);
   } finally {
     uploadPreflighting.value = false;
   }
@@ -342,17 +422,34 @@ async function confirmUploadRestore() {
     uploadConfirmDialogOpen.value = false;
     handleSystemRestoreStarted(Boolean(resp.restartSupported));
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRestoreFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.backupRestoreFailed')), err);
   } finally {
     uploadConfirming.value = false;
   }
 }
+
+function cancel() {
+  policyAutoSave.cancel();
+}
+
+function dispose() {
+  policyAutoSave.dispose();
+}
+
+function reload(source?: RuntimeBackupSettings) {
+  policyAutoSave.cancel();
+  syncFromProps(source ?? props.backupSettings);
+  void loadBackups();
+}
+
+defineExpose({ cancel, dispose, reload, status: policyAutoSave.status });
 
 onMounted(() => {
   void loadBackups();
 });
 
 onBeforeUnmount(() => {
+  policyAutoSave.dispose();
   if (restoreProbeTimer !== null) {
     window.clearTimeout(restoreProbeTimer);
     restoreProbeTimer = null;
@@ -366,8 +463,9 @@ onBeforeUnmount(() => {
       v-if="!passwordConfigured"
       tone="warning"
       :title="t('settingsPage.backupPasswordMissingTitle')"
-      :message="t('settingsPage.backupPasswordMissingHint')"
-    />
+    >
+      {{ t('settingsPage.backupPasswordMissingHint') }}
+    </InfoBar>
 
     <InfoBar
       v-if="restoreRestarting || restorePendingManual"
@@ -377,7 +475,19 @@ onBeforeUnmount(() => {
 
     <!-- 1. Encryption password & Backup policy -->
     <SettingsSection v-if="canManageSettings" :title="t('settingsPage.backupPolicyTitle')" :description="t('settingsPage.backupPolicyDescription')">
-      <SettingsCard :title="t('settingsPage.backupEncryptionPassword')" :description="t('settingsPage.backupEncryptionPasswordHint')">
+      <template #actions>
+        <AutoSaveStatus
+          :status="policyAutoSave.status.value"
+          :labels="resolvedStatusLabels"
+          @retry="policyAutoSave.flush()"
+        />
+      </template>
+
+      <SettingsCard
+        :title="t('settingsPage.backupEncryptionPassword')"
+        :description="t('settingsPage.backupEncryptionPasswordHint')"
+        :invalid="passwordTooShort"
+      >
         <template #control>
           <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <Badge :tone="passwordConfigured ? 'success' : 'warning'">
@@ -385,15 +495,20 @@ onBeforeUnmount(() => {
             </Badge>
             <Input
               v-model="form.passwordInput"
+              :aria-label="t('settingsPage.backupEncryptionPassword')"
+              :invalid="passwordTooShort"
               class="w-full sm:w-56"
               type="password"
               autocomplete="new-password"
               :placeholder="passwordConfigured ? t('settingsPage.backupPasswordReplacePlaceholder') : t('settingsPage.backupPasswordPlaceholder')"
             />
-            <Button variant="primary" :loading="savingPassword" :disabled="!form.passwordInput.trim()" @click="savePassword">
+            <Button variant="primary" :loading="savingPassword" :disabled="!form.passwordInput.trim() || passwordTooShort" @click="savePassword">
               {{ t('settingsPage.savePassword') }}
             </Button>
           </div>
+        </template>
+        <template v-if="passwordTooShort" #hint>
+          <span class="text-danger">{{ t('settingsPage.backupPasswordTooShort') }}</span>
         </template>
       </SettingsCard>
 
@@ -409,15 +524,48 @@ onBeforeUnmount(() => {
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.backupScheduleTime')" :description="t('settingsPage.backupScheduleTimeHint')">
+      <SettingsCard
+        :title="t('settingsPage.backupScheduleTime')"
+        :description="t('settingsPage.backupScheduleTimeHint')"
+        :invalid="Boolean(fieldErrors.scheduleTimeLocal)"
+      >
         <template #control>
-          <Input v-model="form.scheduleTimeLocal" type="time" class="w-full sm:w-36" />
+          <div class="grid gap-1">
+            <TimeOfDayInput
+              v-model="form.scheduleTimeLocal"
+              :label="t('settingsPage.backupScheduleTime')"
+              :hour-label="t('settingsPage.autoUpdate.hourLabel')"
+              :minute-label="t('settingsPage.autoUpdate.minuteLabel')"
+              :invalid="Boolean(fieldErrors.scheduleTimeLocal)"
+            />
+            <span class="text-caption text-muted-foreground">{{ t('settingsPage.autoUpdate.localTimeHint', { tz: browserTimeZoneLabel() }) }}</span>
+          </div>
+        </template>
+        <template v-if="fieldErrors.scheduleTimeLocal" #hint>
+          <span class="text-danger">{{ t(fieldErrors.scheduleTimeLocal) }}</span>
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.backupRetentionCount')" :description="t('settingsPage.backupRetentionCountHint')">
+      <SettingsCard
+        :title="t('settingsPage.backupRetentionCount')"
+        :description="t('settingsPage.backupRetentionCountHint')"
+        :invalid="Boolean(fieldErrors.retentionCount)"
+      >
         <template #control>
-          <Input v-model="form.retentionCount" type="number" min="1" max="365" class="w-full sm:w-28" />
+          <NumberBox
+            id="settings-backup-retention"
+            v-model="retentionNumber"
+            :aria-label="t('settingsPage.backupRetentionCount')"
+            :aria-describedby="fieldErrors.retentionCount ? 'settings-backup-retention-error' : undefined"
+            class="w-full sm:w-44"
+            :min="1"
+            :max="365"
+            :step="1"
+            :invalid="Boolean(fieldErrors.retentionCount)"
+          />
+        </template>
+        <template v-if="fieldErrors.retentionCount" #hint>
+          <span id="settings-backup-retention-error" class="text-danger">{{ t(fieldErrors.retentionCount) }}</span>
         </template>
       </SettingsCard>
 
@@ -433,55 +581,76 @@ onBeforeUnmount(() => {
         </template>
       </SettingsCard>
 
-      <template #footer>
-        <div class="flex w-full flex-wrap items-center justify-between gap-2">
-          <span v-if="backupSettings?.lastRunAt" class="text-caption text-muted-foreground">
-            {{ t('settingsPage.backupLastRun', { time: formatDateTime(backupSettings.lastRunAt), status: backupSettings.lastRunStatus || '-' }) }}
-            <template v-if="backupSettings.lastRunSummary"> · {{ backupSettings.lastRunSummary }}</template>
-          </span>
-          <Button variant="primary" :loading="savingConfig" @click="savePolicy">
-            {{ t('common.save') }}
-          </Button>
-        </div>
-      </template>
+      <SettingsCard v-if="backupSettings?.lastRunAt">
+        <span class="text-caption text-muted-foreground">
+          {{ t('settingsPage.backupLastRun', { time: formatDateTime(backupSettings.lastRunAt), status: backupSettings.lastRunStatus || '-' }) }}
+          <template v-if="backupSettings.lastRunSummary"> · {{ backupSettings.lastRunSummary }}</template>
+        </span>
+      </SettingsCard>
     </SettingsSection>
 
     <!-- 2. Local Backup Repository -->
     <SettingsSection v-if="canExportBackups" :title="t('settingsPage.backupRepoTitle')" :description="t('settingsPage.backupRepoDescription', { size: formatBytes(totalBytes), count: records.length })">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" :variant="kindFilter === 'all' ? 'primary' : 'secondary'" @click="kindFilter = 'all'">
-            {{ t('common.all') }}
-          </Button>
-          <Button size="sm" :variant="kindFilter === 'system' ? 'primary' : 'secondary'" @click="kindFilter = 'system'">
-            {{ t('settingsPage.backupKindSystem') }}
-          </Button>
-          <Button size="sm" :variant="kindFilter === 'application' ? 'primary' : 'secondary'" @click="kindFilter = 'application'">
-            {{ t('settingsPage.backupKindApplication') }}
-          </Button>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" :loading="loadingRecords" @click="loadBackups">
-            <RefreshCcw />{{ t('common.refresh') }}
-          </Button>
-          <Button variant="primary" :disabled="!passwordConfigured" :loading="runningSystem" @click="runSystemBackupNow">
-            <DatabaseBackup />{{ t('settingsPage.backupRunSystemNow') }}
-          </Button>
-          <Button variant="secondary" :disabled="!passwordConfigured || !form.appsEnabled" :loading="runningApps" @click="runAppsBackupNow">
-            <DatabaseBackup />{{ t('settingsPage.backupRunAppsNow') }}
-          </Button>
+      <template #actions>
+        <Button size="sm" variant="secondary" :loading="loadingRecords" @click="loadBackups">
+          <RefreshCcw />{{ t('common.refresh') }}
+        </Button>
+        <Button size="sm" variant="primary" :disabled="!passwordConfigured" :loading="runningSystem" @click="runSystemBackupNow">
+          <DatabaseBackup />{{ t('settingsPage.backupRunSystemNow') }}
+        </Button>
+        <Button size="sm" variant="secondary" :disabled="!passwordConfigured || !form.appsEnabled" :loading="runningApps" @click="runAppsBackupNow">
+          <DatabaseBackup />{{ t('settingsPage.backupRunAppsNow') }}
+        </Button>
+      </template>
+
+      <div class="flex flex-wrap items-center gap-2 px-4 py-3">
+        <ToggleButton size="sm" :model-value="kindFilter === 'all'" :label="t('common.all')" @update:model-value="kindFilter = 'all'" />
+        <ToggleButton size="sm" :model-value="kindFilter === 'system'" :label="t('settingsPage.backupKindSystem')" @update:model-value="kindFilter = 'system'" />
+        <ToggleButton size="sm" :model-value="kindFilter === 'application'" :label="t('settingsPage.backupKindApplication')" @update:model-value="kindFilter = 'application'" />
+      </div>
+
+      <div v-if="recordsError && !records.length" class="p-4">
+        <EmptyState variant="inset" :title="t('common.loadFailed')" :description="recordsError">
+          <template #actions>
+            <Button size="sm" :loading="loadingRecords" @click="loadBackups"><RefreshCcw />{{ t('common.retry') }}</Button>
+          </template>
+        </EmptyState>
+      </div>
+
+      <div v-else-if="loadingRecords && !records.length" class="divide-y divide-divider" aria-busy="true">
+        <div v-for="n in 3" :key="n" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div class="grid min-w-0 flex-1 gap-1.5">
+            <Skeleton class="h-4 w-56 max-w-full" />
+            <Skeleton class="h-3.5 w-72 max-w-full" />
+          </div>
+          <div class="flex items-center gap-2">
+            <Skeleton class="h-7 w-20" />
+            <Skeleton class="h-7 w-16" />
+          </div>
         </div>
       </div>
 
-      <div v-if="filteredRecords.length === 0" class="rounded-overlay border border-card-stroke bg-surface p-6">
-        <EmptyState :title="t('settingsPage.backupRepoEmptyTitle')" :description="t('settingsPage.backupRepoEmptyDescription')" />
-      </div>
+      <EmptyState
+        v-else-if="filteredRecords.length === 0"
+        variant="inset"
+        :title="t('settingsPage.backupRepoEmptyTitle')"
+        :description="t('settingsPage.backupRepoEmptyDescription')"
+      />
 
-      <div v-else class="grid gap-2">
+      <template v-else>
+        <div v-if="recordsError" class="px-4 py-3">
+          <InfoBar tone="warning">
+            <div class="flex flex-wrap items-center gap-2">
+              <span>{{ recordsError }}</span>
+              <Button size="sm" variant="secondary" :loading="loadingRecords" @click="loadBackups">{{ t('common.retry') }}</Button>
+            </div>
+          </InfoBar>
+        </div>
+
         <div
           v-for="item in filteredRecords"
           :key="item.id"
-          class="flex flex-wrap items-center justify-between gap-3 rounded-overlay border border-card-stroke bg-surface px-4 py-3"
+          class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors duration-fast hover:bg-hover"
         >
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
@@ -512,10 +681,10 @@ onBeforeUnmount(() => {
             </Button>
           </div>
         </div>
-      </div>
+      </template>
     </SettingsSection>
 
-    <!-- 4. Upload external archive to restore -->
+    <!-- 3. Upload external archive to restore -->
     <SettingsSection v-if="canRestoreBackups" :title="t('settingsPage.restore')" :description="t('settingsPage.restoreUploadDescription')">
       <SettingsCard :title="t('settingsPage.backupPassword')">
         <template #control>
@@ -537,15 +706,15 @@ onBeforeUnmount(() => {
               :label="uploadFile ? uploadFile.name : t('settingsPage.selectRestoreFile')"
               @change="handleUploadRestoreFile"
             />
-            <div v-if="uploadPreflight" class="rounded-control bg-muted p-3 text-sm">
+            <InfoBar v-if="uploadPreflight" tone="info">
               {{ t('settingsPage.restoreManifest', { version: uploadPreflight.manifest.panelVersion, count: uploadPreflight.manifest.files.length }) }}
-            </div>
+            </InfoBar>
           </div>
         </template>
       </SettingsCard>
 
       <SettingsCard>
-        <Checkbox v-model="uploadConfirm" :label="t('settingsPage.confirmRestoreOverwrite')" class="rounded-control border border-warning-border bg-warning-bg p-3 text-warning" />
+        <Checkbox v-model="uploadConfirm" :label="t('settingsPage.confirmRestoreOverwrite')" />
       </SettingsCard>
 
       <template #footer>
@@ -560,6 +729,7 @@ onBeforeUnmount(() => {
       :open="Boolean(deleteTarget)"
       :title="t('settingsPage.backupDeleteTitle')"
       :description="t('settingsPage.backupDeleteDescription', { name: deleteTarget?.filename || '' })"
+      :impact="t('settingsPage.backupDeleteDescription', { name: deleteTarget?.filename || '' })"
       :confirm-label="t('common.delete')"
       :cancel-label="t('common.cancel')"
       :checkbox-label="t('settingsPage.backupDeleteTitle')"
@@ -574,23 +744,26 @@ onBeforeUnmount(() => {
       :open="Boolean(restoreRecordTarget)"
       :title="restoreRecordTarget?.kind === 'application' ? t('settingsPage.backupAppRestoreTitle') : t('settingsPage.confirmRestore')"
       :description="restoreRecordTarget?.kind === 'application' ? t('settingsPage.backupAppRestoreDescription', { name: restoreRecordTarget?.applicationName || '' }) : t('settingsPage.backupSystemRestoreDescription')"
+      :impact="restoreRecordTarget?.kind === 'application' ? t('settingsPage.backupAppRestoreDescription', { name: restoreRecordTarget?.applicationName || '' }) : t('settingsPage.backupSystemRestoreDescription')"
       :confirm-label="t('settingsPage.restoreAction')"
       :cancel-label="t('common.cancel')"
+      require-checkbox
       :checkbox-label="t('settingsPage.confirmRestoreOverwrite')"
       tone="danger"
-      :confirm-disabled="!restoreRecordConfirm"
       :loading="restoringRecord"
       @update:open="(v) => { if (!v) restoreRecordTarget = null }"
       @confirm="executeRestoreRecord"
     >
-      <div class="mt-3 grid gap-3">
-        <Input
-          v-model="restoreRecordPassword"
-          type="password"
-          :placeholder="t('settingsPage.backupRestorePasswordOptionalPlaceholder')"
-        />
-        <Checkbox v-model="restoreRecordConfirm" :label="t('settingsPage.confirmRestoreOverwrite')" />
-      </div>
+      <FormField :label="t('settingsPage.backupPassword')">
+        <template #default="{ id }">
+          <Input
+            :id="id"
+            v-model="restoreRecordPassword"
+            type="password"
+            :placeholder="t('settingsPage.backupRestorePasswordOptionalPlaceholder')"
+          />
+        </template>
+      </FormField>
     </ConfirmDialog>
 
     <!-- Restore from uploaded archive dialog -->
@@ -598,8 +771,10 @@ onBeforeUnmount(() => {
       :open="uploadConfirmDialogOpen"
       :title="t('settingsPage.confirmRestore')"
       :description="t('settingsPage.backupSystemRestoreDescription')"
+      :impact="t('settingsPage.backupSystemRestoreDescription')"
       :confirm-label="t('settingsPage.confirmRestore')"
       :cancel-label="t('common.cancel')"
+      require-checkbox
       :checkbox-label="t('settingsPage.confirmRestoreOverwrite')"
       tone="danger"
       :loading="uploadConfirming"

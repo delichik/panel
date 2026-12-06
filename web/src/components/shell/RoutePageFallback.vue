@@ -15,9 +15,9 @@ import { useI18n } from '@/i18n';
  */
 const { t } = useI18n();
 const route = useRoute();
-/** Settings/form pages use the 1000px column; data pages use 1200px. */
+/** All console pages (including settings) share the unified 1200px content column (UI-SHELL-064). */
 const isSettings = computed(() => route?.meta?.pageKey === 'settings');
-const fallbackWidth = computed(() => (isSettings.value ? 'max-w-content-narrow' : 'max-w-content'));
+const fallbackWidth = 'max-w-content';
 const titleKey = computed(() => (typeof route?.meta?.titleKey === 'string' ? route.meta.titleKey : ''));
 const descriptionKey = computed(() => {
   if (!titleKey.value.endsWith('.title')) return '';

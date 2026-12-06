@@ -9,7 +9,9 @@ import Button from '@/components/ui/Button.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import Input from '@/components/ui/Input.vue';
 import FormField from '@/components/patterns/FormField.vue';
+import InfoBar from '@/components/patterns/InfoBar.vue';
 import ProgressBar from '@/components/patterns/ProgressBar.vue';
+import PropertyList, { type PropertyListItem } from '@/components/patterns/PropertyList.vue';
 import { formatDateTime } from '@/utils/datetime';
 
 function resolveErrorMessage(err: unknown, fallback: string) {
@@ -221,18 +223,26 @@ onMounted(() => {
   }
 });
 
+const metadataItems = computed<PropertyListItem[]>(() => [
+  { key: 'phase', label: t('maintenancePage.phase'), value: phaseLabel.value },
+  { key: 'created', label: t('maintenancePage.backupCreated'), value: status.value?.manifest?.createdAt ? formatDateTime(status.value.manifest.createdAt) : '—' },
+  { key: 'version', label: t('maintenancePage.panelVersion'), value: status.value?.manifest?.panelVersion || '—' },
+  { key: 'encrypted', label: t('maintenancePage.encrypted'), value: status.value?.manifest?.encrypted ? t('common.yes') : t('common.no') },
+  { key: 'restart', label: t('maintenancePage.restartSupported'), value: status.value?.restartSupported ? t('common.yes') : t('common.no') },
+]);
+
 onBeforeUnmount(() => {
   clearTimers();
 });
 </script>
 
 <template>
-  <main class="grid min-h-screen place-items-center bg-canvas px-4 py-8">
-    <section class="w-full max-w-xl rounded-overlay border border-card-stroke bg-surface p-6">
+  <main class="grid min-h-dvh place-items-center p-6">
+    <section class="w-full max-w-xl surface-card p-6">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 class="text-title font-semibold text-foreground">{{ t('maintenancePage.restoreTitle') }}</h1>
-          <p class="mt-1 text-caption text-muted-foreground">{{ t('maintenancePage.restoreSubtitle') }}</p>
+          <h1 class="m-0 text-title font-semibold text-foreground">{{ t('maintenancePage.restoreTitle') }}</h1>
+          <p class="m-0 mt-1 text-caption text-muted-foreground">{{ t('maintenancePage.restoreSubtitle') }}</p>
         </div>
         <Badge v-if="authenticated && status" :tone="statusTone">{{ phaseLabel }}</Badge>
       </div>
@@ -248,9 +258,7 @@ onBeforeUnmount(() => {
             <Input :id="id" v-model="loginPassword" type="password" autocomplete="current-password" />
           </template>
         </FormField>
-        <p v-if="loginError" class="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-caption text-danger">
-          {{ loginError }}
-        </p>
+        <InfoBar v-if="loginError" tone="danger">{{ loginError }}</InfoBar>
         <div class="flex justify-end">
           <Button type="submit" variant="primary" :loading="loggingIn">{{ t('maintenancePage.signIn') }}</Button>
         </div>
@@ -259,30 +267,11 @@ onBeforeUnmount(() => {
       <div v-else class="mt-6 grid gap-4">
         <ProgressBar :value="status?.progress ?? 0" :label="phaseLabel" />
 
-        <dl class="grid gap-2 rounded-control border border-divider bg-surface-subtle p-4 text-caption">
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-muted-foreground">{{ t('maintenancePage.phase') }}</dt>
-            <dd class="font-medium text-foreground">{{ phaseLabel }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-muted-foreground">{{ t('maintenancePage.backupCreated') }}</dt>
-            <dd class="text-foreground">{{ status?.manifest?.createdAt ? formatDateTime(status.manifest.createdAt) : '—' }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-muted-foreground">{{ t('maintenancePage.panelVersion') }}</dt>
-            <dd class="text-foreground">{{ status?.manifest?.panelVersion || '—' }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-muted-foreground">{{ t('maintenancePage.encrypted') }}</dt>
-            <dd class="text-foreground">{{ status?.manifest?.encrypted ? t('common.yes') : t('common.no') }}</dd>
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <dt class="text-muted-foreground">{{ t('maintenancePage.restartSupported') }}</dt>
-            <dd class="text-foreground">{{ status?.restartSupported ? t('common.yes') : t('common.no') }}</dd>
-          </div>
-        </dl>
+        <div class="rounded-control bg-muted">
+          <PropertyList :items="metadataItems" :columns="1" />
+        </div>
 
-        <form v-if="status?.capabilities.canSubmitPassword" class="grid gap-3 rounded-control border border-divider p-4" @submit.prevent="submitPassword">
+        <form v-if="status?.capabilities.canSubmitPassword" class="grid gap-3 border-t border-divider pt-4" @submit.prevent="submitPassword">
           <FormField :label="t('maintenancePage.backupPassword')">
             <template #default="{ id }">
               <Input :id="id" v-model="backupPassword" type="password" autocomplete="off" />
@@ -295,13 +284,13 @@ onBeforeUnmount(() => {
           </div>
         </form>
 
-        <p v-if="status?.error || statusError || actionError" class="rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-caption text-danger">
+        <InfoBar v-if="status?.error || statusError || actionError" tone="danger">
           {{ actionError || status?.error || statusError }}
-        </p>
+        </InfoBar>
 
-        <p v-if="status?.phase === 'completed'" class="rounded-control border border-success-border bg-success-soft px-3 py-2 text-caption text-success">
+        <InfoBar v-if="status?.phase === 'completed'" tone="success">
           {{ status.restartSupported ? t('maintenancePage.restoreCompletedRestarting') : t('maintenancePage.restoreCompletedManualRestart') }}
-        </p>
+        </InfoBar>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
           <div class="flex flex-wrap gap-2">
@@ -321,8 +310,10 @@ onBeforeUnmount(() => {
       :open="clearDialogOpen"
       :title="t('maintenancePage.clearPendingTitle')"
       :description="t('maintenancePage.clearPendingDescription')"
+      :impact="t('maintenancePage.clearPendingDescription')"
       :confirm-label="t('maintenancePage.clearPending')"
       :cancel-label="t('common.cancel')"
+      require-checkbox
       :checkbox-label="t('maintenancePage.clearPendingTitle')"
       tone="danger"
       :loading="busy"

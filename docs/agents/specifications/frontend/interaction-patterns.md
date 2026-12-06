@@ -52,12 +52,12 @@
 
 ## 设置页自动保存模式
 
-设置页 general/security/certificates/agent/system（品牌+服务器变量）分区不再提供保存按钮，统一复用 `web/src/composables/useDebouncedAutoSave.ts`（延迟常量 `AUTO_SAVE_DELAY_MS = 500`）与 `AutoSaveStatus.vue`（`UI-SET-014`）：
+设置页 general/events/security/certificates/agent/auto-update/system（品牌+服务器变量）/backups（策略）/webdav（服务与挂载目录）/image-registry 分区不再提供通用保存按钮，统一复用 `web/src/composables/useDebouncedAutoSave.ts`（延迟常量 `AUTO_SAVE_DELAY_MS = 500`）与 `AutoSaveStatus.vue`（`UI-SET-014`）：
 
 - 触发与合并：任一表单控件修改后重置 500ms 计时器；连续修改只发最后一次；同一分区同一时刻只允许一个请求在飞，请求期间的新修改不立即补发，而是在本次响应返回后重新开始 500ms 防抖（继续输入会继续取消并顺延，停止输入满 500ms 才补发）。每个分区一个控制器，不同分区互不阻塞。
-- 负载与回填：只提交本分区子资源（`PUT /api/v1/settings/runtime/{general|security|certificates|agent|branding}`、`PUT /api/v1/settings/server-variables`），成功响应返回完整 `RuntimeSettings`，用其回填规范化值；回填必须抑制 watcher，防循环保存。
+- 负载与回填：只提交本分区子资源（`PUT /api/v1/settings/runtime/{general|events|security|certificates|agent|auto-update|branding|backups|webdav|image-registry}`、`PUT /api/v1/settings/server-variables`），成功响应返回完整 `RuntimeSettings`，用其回填规范化值；回填必须抑制 watcher，防循环保存。
 - 状态机：`idle | pending | saving | saved | invalid | error`；`saved` 约 2s 后回 idle；成功不弹 success toast，仅状态指示；失败显示 `AutoSaveStatus` 的 `error` 状态 + 就地重试，表单保留用户输入，**不弹 toast、不弹错误 Dialog**；`invalid` 只表示本地校验未通过，不发请求。
-- 与动作按钮边界：JWT 重置、系统证书重置、清空事件与日志、备份导出/还原、外观上传/移除/恢复默认仍是显式动作按钮（确认/loading/两阶段反馈沿用 [interaction-model.md](interaction-model.md)），不得改造成自动保存；外观分区保持乐观即时保存（`UI-SET-013`），不纳入 500ms 防抖。
+- 与动作按钮边界：JWT 重置、系统证书重置、清空事件与日志、只写凭据密码保存（统一备份密码 / WebDAV 密码）、备份立即执行/下载/删除/还原、外观上传/移除/恢复默认仍是显式动作按钮（确认/loading/两阶段反馈沿用 [interaction-model.md](interaction-model.md)），不得改造成自动保存；外观分区保持乐观即时保存（`UI-SET-013`），不纳入 500ms 防抖。
 - 生命周期：刷新按钮取消所有待发计时器并整体重载；切 tab 不卸载页面、允许在途请求完成；页面卸载时若有待发修改立即 fire-and-forget 发送一次；卸载后不得再改状态；迟到响应不得覆盖更新的本地输入。
 - 语言：语言下拉改变时立即 `setLocale` 并进入 general 防抖保存；持久化失败回滚界面语言到服务端已持久化的 `runtime.language` 并弹全局错误 Dialog（`UI-SHELL-022`/`UI-SHELL-065`），不得产生循环保存。
 - 可访问性：`AutoSaveStatus` 的保存中/已保存/失败/待修正文本经 `role=status` / `aria-live="polite"` 播报；错误状态的重试按钮必须有本地化可访问名称；不得只靠颜色表达保存状态。

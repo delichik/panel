@@ -25,6 +25,7 @@ import { useErrorDialog } from '@/components/ui/errorDialog';
 import { useSuccessToast } from '@/components/ui/toast';
 import ConsolePage from '@/components/templates/ConsolePage.vue';
 import AutoSaveStatus from '@/components/patterns/AutoSaveStatus.vue';
+import InfoBar from '@/components/patterns/InfoBar.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
 import { useDebouncedAutoSave, type AutoSaveStatusLabels } from '@/composables/useDebouncedAutoSave';
@@ -76,6 +77,8 @@ const activeSection = ref<SectionKey>(isSectionKey(routeSectionValue()) ? routeS
 const settingsScroll = ref<HTMLElement | null>(null);
 const appearanceSectionRef = ref<{ reload: () => Promise<void> } | null>(null);
 const eventsSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['events']) => void } | null>(null);
+const backupSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['backup']) => void } | null>(null);
+const webdavSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['webdav']) => void } | null>(null);
 const refreshing = ref(false);
 // 外观分区按需加载：它消费共享 appearance store（带首屏缓存/DOM 应用），
 // 其它设置分区不需要把外观模块拉进同一个同步依赖图。loadingComponent 保证
@@ -733,11 +736,15 @@ const autoSaveControllers = [
 function cancelAllAutoSaves() {
   autoSaveControllers.forEach((controller) => controller.cancel());
   eventsSectionRef.value?.cancel();
+  backupSectionRef.value?.cancel();
+  webdavSectionRef.value?.cancel();
 }
 
 function disposeAllAutoSaves() {
   autoSaveControllers.forEach((controller) => controller.dispose());
   eventsSectionRef.value?.dispose();
+  backupSectionRef.value?.dispose();
+  webdavSectionRef.value?.dispose();
 }
 
 function scheduleAutoSave<P>(controller: ReturnType<typeof useDebouncedAutoSave<P, RuntimeSettings>>, collect: () => P | null) {
@@ -1034,9 +1041,7 @@ onBeforeUnmount(() => {
     >
       <div ref="settingsScroll" data-settings-scroll class="h-full min-h-0 overflow-y-auto">
         <div class="grid gap-4 pb-6">
-          <section v-if="actionError" class="grid gap-2">
-            <div v-if="actionError" class="rounded-overlay border border-danger-border bg-danger-bg p-3 text-sm text-danger">{{ actionError }}</div>
-          </section>
+          <InfoBar v-if="actionError" tone="danger">{{ actionError }}</InfoBar>
 
           <AppearanceSection v-if="activeSection === 'appearance'" ref="appearanceSectionRef" />
 
@@ -1583,12 +1588,19 @@ onBeforeUnmount(() => {
 
           <WebDAVSettingsSection
             v-else-if="activeSection === 'webdav'"
+            ref="webdavSectionRef"
             :webdav-settings="runtime?.webdav"
+            :status-labels="autoSaveLabels"
             @updated="runtime = $event"
           />
 
           <template v-else>
-            <BackupSettingsSection :backup-settings="runtime?.backup" @updated="runtime = $event" />
+            <BackupSettingsSection
+              ref="backupSectionRef"
+              :backup-settings="runtime?.backup"
+              :status-labels="autoSaveLabels"
+              @updated="runtime = $event"
+            />
           </template>
         </div>
       </div>

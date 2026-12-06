@@ -10,9 +10,11 @@ const router = useRouter();
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.forbidden.title')" width="narrow">
+  <ConsolePage :title="t('routes.forbidden.title')">
     <EmptyState :title="t('forbidden.title')" :description="t('forbidden.description')">
-      <Button variant="primary" @click="router.push('/overview')">{{ t('forbidden.back') }}</Button>
+      <template #actions>
+        <Button variant="primary" @click="router.push('/overview')">{{ t('forbidden.back') }}</Button>
+      </template>
     </EmptyState>
   </ConsolePage>
 </template>

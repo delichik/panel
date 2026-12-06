@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { settingsApi } from '@/api/settings';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
@@ -9,11 +9,18 @@ import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
 import Switch from '@/components/ui/Switch.vue';
+import AutoSaveStatus from '@/components/patterns/AutoSaveStatus.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
+import { useDebouncedAutoSave, type AutoSaveStatusLabels } from '@/composables/useDebouncedAutoSave';
 import { ClipboardList, Globe } from '@/icons';
-import type { RuntimeSettings, RuntimeWebDAVMount, RuntimeWebDAVSettings } from '@/types/settings';
+import type {
+  RuntimeSettings,
+  RuntimeWebDAVMount,
+  RuntimeWebDAVSettings,
+  RuntimeWebDAVUpdate,
+} from '@/types/settings';
 
 function resolveApiErrorMessage(err: unknown, fallback: string) {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -21,6 +28,7 @@ function resolveApiErrorMessage(err: unknown, fallback: string) {
 
 const props = defineProps<{
   webdavSettings?: RuntimeWebDAVSettings;
+  statusLabels?: AutoSaveStatusLabels;
 }>();
 
 const emit = defineEmits<{
@@ -34,17 +42,26 @@ const notifyError = useErrorDialog();
 
 const canManageSettings = computed(() => !session.ready || session.can('settings.manage'));
 
+const resolvedStatusLabels = computed<AutoSaveStatusLabels>(() => props.statusLabels ?? {
+  saving: t('settingsPage.autoSave.saving'),
+  saved: t('settingsPage.autoSave.saved'),
+  failed: t('settingsPage.autoSave.failed'),
+  invalid: t('settingsPage.autoSave.invalid'),
+  retry: t('common.retry'),
+});
+
 const form = reactive({
   enabled: false,
   username: 'webdav',
   passwordInput: '',
 });
 
-const saving = ref(false);
-const savingMountId = ref<string | null>(null);
+const mountEnabled = reactive<Record<string, boolean>>({});
+const savingPassword = ref(false);
 
 const persistedEnabled = computed(() => Boolean(props.webdavSettings?.enabled));
 const passwordConfigured = computed(() => Boolean(props.webdavSettings?.passwordConfigured));
+const passwordTooShort = computed(() => form.passwordInput.length > 0 && form.passwordInput.length < 8);
 const endpointPath = computed(() => props.webdavSettings?.endpoint || '/webdav/');
 const webdavRootUrl = computed(() => fullUrl(endpointPath.value));
 
@@ -62,23 +79,109 @@ const mounts = computed<RuntimeWebDAVMount[]>(() => {
   ];
 });
 
+const fieldErrors = computed<Record<string, string>>(() => {
+  const errors: Record<string, string> = {};
+  if (form.enabled && !passwordConfigured.value) {
+    errors.enabled = 'settingsPage.webdav.passwordRequiredBeforeEnable';
+  }
+  if (form.enabled && !form.username.trim()) {
+    errors.username = 'settingsPage.webdav.usernameRequired';
+  }
+  return errors;
+});
+
 function fullUrl(relativePath: string): string {
   const normalized = relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
   if (typeof window === 'undefined') return normalized;
   return `${window.location.origin}${normalized}`;
 }
 
-function syncFromProps(cfg?: RuntimeWebDAVSettings) {
-  if (!cfg) return;
-  form.enabled = Boolean(cfg.enabled);
-  form.username = cfg.username || 'webdav';
+let hydrating = false;
+function withProgrammatic(apply: () => void) {
+  hydrating = true;
+  try {
+    apply();
+  } finally {
+    hydrating = false;
+  }
 }
+
+function syncServiceFromProps(cfg?: RuntimeWebDAVSettings) {
+  if (!cfg) return;
+  withProgrammatic(() => {
+    form.enabled = Boolean(cfg.enabled);
+    form.username = cfg.username || 'webdav';
+  });
+}
+
+function syncMountsFromProps(cfg?: RuntimeWebDAVSettings) {
+  const list = cfg?.mounts?.length ? cfg.mounts : mounts.value;
+  withProgrammatic(() => {
+    for (const key of Object.keys(mountEnabled)) {
+      delete mountEnabled[key];
+    }
+    for (const m of list) {
+      mountEnabled[m.id] = Boolean(m.enabled);
+    }
+  });
+}
+
+function collectServicePayload(): RuntimeWebDAVUpdate | null {
+  if (!canManageSettings.value) return null;
+  if (fieldErrors.value.enabled || fieldErrors.value.username) return null;
+  return {
+    enabled: form.enabled,
+    username: form.username.trim(),
+  };
+}
+
+function collectMountsPayload(): RuntimeWebDAVUpdate | null {
+  if (!canManageSettings.value) return null;
+  return {
+    mounts: mounts.value.map((m) => ({
+      id: m.id,
+      enabled: mountEnabled[m.id] ?? m.enabled,
+    })),
+  };
+}
+
+const serviceAutoSave = useDebouncedAutoSave<RuntimeWebDAVUpdate, RuntimeSettings>({
+  save: (payload) => settingsApi.updateWebDAV(payload),
+  onSaved(updated, _payload, meta) {
+    emit('updated', updated);
+    if (!meta.queued) syncServiceFromProps(updated.webdav);
+  },
+});
+
+const mountsAutoSave = useDebouncedAutoSave<RuntimeWebDAVUpdate, RuntimeSettings>({
+  save: (payload) => settingsApi.updateWebDAV(payload),
+  onSaved(updated, _payload, meta) {
+    emit('updated', updated);
+    if (!meta.queued) syncMountsFromProps(updated.webdav);
+  },
+});
 
 watch(
   () => props.webdavSettings,
-  (next) => syncFromProps(next),
+  (next) => {
+    if (serviceAutoSave.status.value !== 'saving' && serviceAutoSave.status.value !== 'pending') {
+      syncServiceFromProps(next);
+    }
+    if (mountsAutoSave.status.value !== 'saving' && mountsAutoSave.status.value !== 'pending') {
+      syncMountsFromProps(next);
+    }
+  },
   { immediate: true, deep: true },
 );
+
+const syncWatch = { flush: 'sync' as const };
+function scheduleServiceSave() {
+  if (hydrating || !canManageSettings.value) return;
+  serviceAutoSave.schedule(collectServicePayload);
+}
+
+watch(() => form.enabled, scheduleServiceSave, syncWatch);
+watch(() => form.username, scheduleServiceSave, syncWatch);
 
 function mountTitle(id: string): string {
   const key = `settingsPage.webdav.mount.${id}.title`;
@@ -113,40 +216,55 @@ function openInBrowser(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-async function saveWebDAV() {
-  if (!canManageSettings.value) return;
-  saving.value = true;
+async function savePassword() {
+  if (!canManageSettings.value || !form.passwordInput.trim() || passwordTooShort.value) return;
+  savingPassword.value = true;
   try {
-    const updated = await settingsApi.updateWebDAV({
-      enabled: form.enabled,
-      username: form.username.trim(),
-      ...(form.passwordInput.trim() ? { password: form.passwordInput } : {}),
-    });
+    const payload: RuntimeWebDAVUpdate = {
+      password: form.passwordInput,
+      ...(form.enabled && form.username.trim()
+        ? { enabled: true, username: form.username.trim() }
+        : {}),
+    };
+    const updated = await settingsApi.updateWebDAV(payload);
     form.passwordInput = '';
+    serviceAutoSave.cancel();
+    syncServiceFromProps(updated.webdav);
     emit('updated', updated);
-    notifySuccess(t('settingsPage.webdav.saved'));
+    notifySuccess(t('settingsPage.webdav.passwordSaved'));
   } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.webdav.saveFailed')));
+    notifyError(resolveApiErrorMessage(err, t('settingsPage.webdav.saveFailed')), err);
   } finally {
-    saving.value = false;
+    savingPassword.value = false;
   }
 }
 
-async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
-  if (!canManageSettings.value || savingMountId.value) return;
-  savingMountId.value = mount.id;
-  try {
-    const updated = await settingsApi.updateWebDAV({
-      mounts: [{ id: mount.id, enabled: nextEnabled }],
-    });
-    emit('updated', updated);
-    notifySuccess(t('settingsPage.webdav.mountSaved'));
-  } catch (err) {
-    notifyError(resolveApiErrorMessage(err, t('settingsPage.webdav.saveFailed')));
-  } finally {
-    savingMountId.value = null;
-  }
+function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
+  if (!canManageSettings.value) return;
+  mountEnabled[mount.id] = nextEnabled;
+  mountsAutoSave.schedule(collectMountsPayload);
 }
+
+function cancel() {
+  serviceAutoSave.cancel();
+  mountsAutoSave.cancel();
+}
+
+function dispose() {
+  serviceAutoSave.dispose();
+  mountsAutoSave.dispose();
+}
+
+function reload(source?: RuntimeWebDAVSettings) {
+  cancel();
+  const next = source ?? props.webdavSettings;
+  syncServiceFromProps(next);
+  syncMountsFromProps(next);
+}
+
+defineExpose({ cancel, dispose, reload, status: serviceAutoSave.status });
+
+onBeforeUnmount(dispose);
 </script>
 
 <template>
@@ -154,14 +272,30 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
     <InfoBar
       tone="info"
       :title="t('settingsPage.webdav.directAccessInfoTitle')"
-      :message="t('settingsPage.webdav.directAccessInfoMessage')"
-    />
+    >
+      {{ t('settingsPage.webdav.directAccessInfoMessage') }}
+    </InfoBar>
 
     <!-- 1. Standalone WebDAV Service Configuration -->
     <SettingsSection :title="t('settingsPage.webdav.serviceTitle')" :description="t('settingsPage.webdav.serviceDescription')">
-      <SettingsCard :title="t('settingsPage.webdav.enabled')" :description="t('settingsPage.webdav.enabledHint')">
+      <template #actions>
+        <AutoSaveStatus
+          :status="serviceAutoSave.status.value"
+          :labels="resolvedStatusLabels"
+          @retry="serviceAutoSave.flush()"
+        />
+      </template>
+
+      <SettingsCard
+        :title="t('settingsPage.webdav.enabled')"
+        :description="t('settingsPage.webdav.enabledHint')"
+        :invalid="Boolean(fieldErrors.enabled)"
+      >
         <template #control>
           <Switch v-model="form.enabled" :disabled="!canManageSettings" :label="t('settingsPage.webdav.enabled')" />
+        </template>
+        <template v-if="fieldErrors.enabled" #hint>
+          <span class="text-danger">{{ t(fieldErrors.enabled) }}</span>
         </template>
       </SettingsCard>
 
@@ -184,13 +318,30 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.webdav.username')">
+      <SettingsCard
+        :title="t('settingsPage.webdav.username')"
+        :invalid="Boolean(fieldErrors.username)"
+      >
         <template #control>
-          <Input v-model="form.username" :disabled="!canManageSettings" class="w-full sm:w-56" autocomplete="off" />
+          <Input
+            v-model="form.username"
+            :aria-label="t('settingsPage.webdav.username')"
+            :invalid="Boolean(fieldErrors.username)"
+            :disabled="!canManageSettings"
+            class="w-full sm:w-56"
+            autocomplete="off"
+          />
+        </template>
+        <template v-if="fieldErrors.username" #hint>
+          <span class="text-danger">{{ t(fieldErrors.username) }}</span>
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.webdav.password')" :description="t('settingsPage.webdav.passwordHint')">
+      <SettingsCard
+        :title="t('settingsPage.webdav.password')"
+        :description="t('settingsPage.webdav.passwordHint')"
+        :invalid="passwordTooShort"
+      >
         <template #control>
           <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <Badge :tone="passwordConfigured ? 'success' : 'neutral'">
@@ -198,6 +349,8 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
             </Badge>
             <Input
               v-model="form.passwordInput"
+              :aria-label="t('settingsPage.webdav.password')"
+              :invalid="passwordTooShort"
               :disabled="!canManageSettings"
               class="w-full sm:w-56"
               type="text"
@@ -207,19 +360,33 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
             <Button variant="secondary" :disabled="!canManageSettings" @click="generatePassword">
               {{ t('settingsPage.generatePassword') }}
             </Button>
+            <Button
+              v-if="canManageSettings"
+              variant="primary"
+              :loading="savingPassword"
+              :disabled="!form.passwordInput.trim() || passwordTooShort"
+              @click="savePassword"
+            >
+              {{ t('settingsPage.savePassword') }}
+            </Button>
           </div>
         </template>
+        <template v-if="passwordTooShort" #hint>
+          <span class="text-danger">{{ t('settingsPage.webdav.passwordTooShort') }}</span>
+        </template>
       </SettingsCard>
-
-      <template v-if="canManageSettings" #footer>
-        <Button variant="primary" :loading="saving" @click="saveWebDAV">
-          {{ t('common.save') }}
-        </Button>
-      </template>
     </SettingsSection>
 
     <!-- 2. Mounted Read-Only Directories -->
     <SettingsSection :title="t('settingsPage.webdav.mountsTitle')" :description="t('settingsPage.webdav.mountsDescription')">
+      <template #actions>
+        <AutoSaveStatus
+          :status="mountsAutoSave.status.value"
+          :labels="resolvedStatusLabels"
+          @retry="mountsAutoSave.flush()"
+        />
+      </template>
+
       <SettingsCard
         v-for="mount in mounts"
         :key="mount.id"
@@ -243,8 +410,8 @@ async function toggleMount(mount: RuntimeWebDAVMount, nextEnabled: boolean) {
               <Globe />{{ t('settingsPage.webdav.openDirect') }}
             </Button>
             <Switch
-              :model-value="mount.enabled"
-              :disabled="!canManageSettings || savingMountId === mount.id"
+              :model-value="mountEnabled[mount.id] ?? mount.enabled"
+              :disabled="!canManageSettings"
               :label="mountTitle(mount.id)"
               @update:model-value="toggleMount(mount, $event)"
             />

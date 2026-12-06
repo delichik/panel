@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ClipboardList, Plus, Trash2 } from '@/icons';
+import { ClipboardList, Plus, RefreshCcw, Trash2 } from '@/icons';
 import { accessCredentialsApi, type AccessCredential, type AccessCredentialCreated as CreatedCredential } from '@/api/access';
+import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import Dialog from '@/components/ui/Dialog.vue';
@@ -17,6 +18,7 @@ import { useSuccessToast } from '@/components/ui/toast';
 import ConsolePage from '@/components/templates/ConsolePage.vue';
 import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
+import PropertyList, { type PropertyListItem } from '@/components/patterns/PropertyList.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
 import { useI18n } from '@/i18n';
@@ -36,6 +38,7 @@ const passwordError = ref('');
 
 const credentials = ref<AccessCredential[]>([]);
 const credentialsLoading = ref(false);
+const credentialsError = ref('');
 const createOpen = ref(false);
 const creating = ref(false);
 const created = ref<CreatedCredential | null>(null);
@@ -118,12 +121,20 @@ async function savePassword() {
   }
 }
 
+const profileItems = computed<PropertyListItem[]>(() => [
+  { key: 'username', label: t('auth.username'), value: session.user?.username || '—' },
+  { key: 'displayName', label: t('access.users.displayName'), value: session.user?.displayName || '—' },
+  { key: 'roles', label: t('account.profile.roles'), value: session.roles.map((role) => role.name).join(', ') || '—' },
+]);
+
 async function loadCredentials() {
   credentialsLoading.value = true;
+  credentialsError.value = '';
   try {
     credentials.value = (await accessCredentialsApi.list()).items;
   } catch (err) {
-    notifyError(err instanceof Error ? err.message : t('account.credentials.loadFailed'), err);
+    // 区块加载失败走就地错误态 + 重试，不弹全局错误 Dialog（UI-SHELL-031/065）。
+    credentialsError.value = err instanceof Error ? err.message : t('account.credentials.loadFailed');
   } finally {
     credentialsLoading.value = false;
   }
@@ -201,8 +212,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.account.title')" :description="t('account.description')" width="narrow">
-    <div class="grid min-h-0 gap-6 overflow-auto">
+  <ConsolePage :title="t('routes.account.title')" :description="t('account.description')">
+    <div class="grid gap-6 pb-4">
       <InfoBar v-if="isTempCredential" tone="warning">
         {{ t('account.credentialSession.notice', {
           user: actingUserLabel,
@@ -212,18 +223,12 @@ onBeforeUnmount(() => {
       </InfoBar>
 
       <SettingsSection :title="t('account.profile.title')" :description="t('account.profile.description')">
-        <SettingsCard>
-          <div class="grid gap-1">
-            <span class="text-sm font-medium text-foreground">{{ session.user?.username }}</span>
-            <span class="text-xs text-muted-foreground">{{ session.user?.displayName }}</span>
-            <span class="text-xs text-muted-foreground">{{ t('account.profile.roles') }}: {{ session.roles.map((role) => role.name).join(', ') || '—' }}</span>
-          </div>
-        </SettingsCard>
+        <PropertyList :items="profileItems" :columns="3" />
       </SettingsSection>
 
       <SettingsSection v-if="!isTempCredential" :title="t('account.password.title')" :description="t('account.password.description')">
         <SettingsCard>
-          <form class="grid gap-4" @submit.prevent="savePassword">
+          <form class="grid max-w-lg gap-4" @submit.prevent="savePassword">
             <FormField :label="t('auth.currentPassword')">
               <template #default="{ id, describedBy, invalid }">
                 <Input :id="id" v-model="currentPassword" type="password" autocomplete="current-password" :aria-describedby="describedBy" :invalid="invalid" />
@@ -248,17 +253,46 @@ onBeforeUnmount(() => {
       </SettingsSection>
 
       <SettingsSection :title="t('account.credentials.title')" :description="t('account.credentials.description')">
-        <div class="grid gap-3">
-          <div v-if="!isTempCredential" class="flex justify-end">
-            <Button variant="primary" @click="openCreate">
-              <Plus />{{ t('account.credentials.create') }}
-            </Button>
+        <template #actions>
+          <Button size="sm" variant="secondary" :loading="credentialsLoading" @click="loadCredentials">
+            <RefreshCcw />{{ t('common.refresh') }}
+          </Button>
+          <Button v-if="!isTempCredential" size="sm" variant="primary" @click="openCreate">
+            <Plus />{{ t('account.credentials.create') }}
+          </Button>
+        </template>
+
+        <EmptyState v-if="credentialsError && !credentials.length" variant="inset" :title="t('common.loadFailed')" :description="credentialsError">
+          <template #actions>
+            <Button size="sm" :loading="credentialsLoading" @click="loadCredentials"><RefreshCcw />{{ t('common.retry') }}</Button>
+          </template>
+        </EmptyState>
+
+        <template v-else>
+          <div v-if="credentialsError" class="px-4 py-3">
+            <InfoBar tone="warning">
+              <div class="flex flex-wrap items-center gap-2">
+                <span>{{ credentialsError }}</span>
+                <Button size="sm" variant="secondary" :loading="credentialsLoading" @click="loadCredentials">{{ t('common.retry') }}</Button>
+              </div>
+            </InfoBar>
           </div>
-          <Table v-if="credentials.length || credentialsLoading" :columns="credentialColumns" :rows="credentials" row-key="id" :loading="credentialsLoading && !credentials.length" :loading-label="t('common.loading')">
+          <Table
+            :framed="false"
+            :columns="credentialColumns"
+            :rows="credentials"
+            row-key="id"
+            :loading="credentialsLoading && !credentials.length"
+            :loading-label="t('common.loading')"
+          >
             <template #name="{ row }">{{ row.name }}</template>
             <template #actingUser="{ row }">{{ formatCredentialOwner(row) }}</template>
             <template #scope="{ row }">{{ t(`account.credentials.scopeValue.${row.scope}`) }}</template>
-            <template #status="{ row }">{{ t(`account.credentials.statusValue.${row.status}`) }}</template>
+            <template #status="{ row }">
+              <Badge :tone="row.status === 'active' ? 'success' : 'neutral'">
+                {{ t(`account.credentials.statusValue.${row.status}`) }}
+              </Badge>
+            </template>
             <template #remaining="{ row }">{{ formatCredentialRemaining(row) }}</template>
             <template #expiresAt="{ row }">{{ formatDateTime(row.expiresAt) }}</template>
             <template #actions="{ row }">
@@ -270,9 +304,11 @@ onBeforeUnmount(() => {
                 <Trash2 />
               </IconButton>
             </template>
+            <template #empty>
+              <EmptyState variant="inset" :title="t('account.credentials.empty')" />
+            </template>
           </Table>
-          <EmptyState v-else-if="!credentialsLoading" :title="t('account.credentials.empty')" />
-        </div>
+        </template>
       </SettingsSection>
     </div>
 
@@ -319,8 +355,10 @@ onBeforeUnmount(() => {
 
     <ConfirmDialog
       :open="Boolean(revokeTarget)"
+      tone="danger"
       :title="t('account.credentials.revokeTitle')"
       :description="revokeTarget ? t('account.credentials.revokeConfirm', { name: revokeTarget.name }) : ''"
+      :impact="revokeTarget ? t('account.credentials.revokeConfirm', { name: revokeTarget.name }) : ''"
       :confirm-label="t('account.credentials.revoke')"
       :cancel-label="t('common.cancel')"
       checkbox-label=""

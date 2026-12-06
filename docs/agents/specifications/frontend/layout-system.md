@@ -124,6 +124,7 @@ AppShell
 
 - 桌面：路由组件根必须填满内容区并禁止页面级滚动。
 - 滚动只能发生在模板正文、表格体、详情正文、日志正文、编辑正文等内部区域。
+- 内容区空白处滚轮可达：`ConsolePage` 自身占满内容区全宽，正文滚动容器（`data-console-body`）撑满全宽并在内部水平居中 1200px 内容列（`max-w-content mx-auto`），使滚动条贴近视口右缘且内容列两侧空白可原生滚动；同时 `AppShell` `#main-content` 通过 `web/src/composables/useContentWheelForward.ts` 在桌面端监听非滚动空白处（含 `bodyScroll=false` 页面两侧留白、页头、标签栏、命令栏等）的纵向滚轮事件，在指针未位于内部可滚动容器上时自动转发给当前可见的主内部滚动容器（忽略 `inert`/`aria-hidden`/隐藏节点）。
 - 仪表盘卡片允许跨列时，必须用容器宽度或断点保护；在容器不足以容纳两列时不得让 `grid-column: span 2` 生成隐式列撑宽页面。
 - 编辑器类固定格式页面必须至少定义宽屏、中屏、窄屏三档布局：宽屏可保留主编辑区 + sticky 摘要，主编辑正文内部滚动；中屏（约 900-1279px）必须让摘要区下移或折叠到主内容之后，header 自然堆叠，连续配置正文不得被过小 `max-height` 压扁；窄屏必须单列组织 header、模式切换、字段和摘要，不得依赖横向滚动兜底。只有确实采用步骤导航的页面才允许为步骤导航定义稳定的多列布局。
 - 窄屏：AppShell、RouteContent、ConsolePage 和 EditorPage 必须共同解除视口裁切并允许页面级滚动，双栏折叠为单栏或抽屉；只改 body overflow 不算完成。large Dialog 的 body 自身滚动，Dropdown 使用 body portal、fixed 定位和上下碰撞计算，确保提交栏与菜单可达。

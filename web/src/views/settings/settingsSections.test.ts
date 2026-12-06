@@ -761,14 +761,14 @@ describe('settings page section navigation', () => {
     const backupsTab = view.findAll('[role="tab"]').find((item) => item.text() === t('settingsPage.section.backups'))!;
     await backupsTab.trigger('click');
     await flushPromises();
-    expect(view.find('[role="spinbutton"]').exists()).toBe(false);
+    expect(view.find('#settings-container-interval').exists()).toBe(false);
 
     const runtimeTab = view.findAll('[role="tab"]').find((item) => item.text() === t('settingsPage.section.runtime'))!;
     await runtimeTab.trigger('click');
     await flushPromises();
 
     // 同一页面实例：切走再切回不会重置未保存的输入。
-    expect(view.find<HTMLInputElement>('[role="spinbutton"]').element.value).toBe('45');
+    expect(view.find<HTMLInputElement>('#settings-container-interval').element.value).toBe('45');
   });
 
   it('redirects an invalid section to general instead of rendering another section', async () => {

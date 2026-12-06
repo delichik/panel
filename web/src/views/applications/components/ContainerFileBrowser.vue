@@ -17,7 +17,7 @@ import Dialog from '@/components/ui/Dialog.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import IconButton from '@/components/ui/IconButton.vue';
 import Select from '@/components/ui/Select.vue';
-import Skeleton from '@/components/ui/Skeleton.vue';
+import Table from '@/components/ui/Table.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import { useErrorDialog } from '@/components/ui/errorDialog';
 import { applicationsApi } from '@/api/applications';
@@ -243,20 +243,29 @@ watch(
   },
 );
 
+const fileColumns = computed(() => [
+  { key: 'name', label: t('common.name') },
+  { key: 'size', label: t('applicationsPage.containerFilesSize'), align: 'right' as const, width: 'w-24', nowrap: true, hideBelow: 'sm' as const },
+  { key: 'mode', label: t('applicationsPage.containerFilesMode'), width: 'w-28', nowrap: true, hideBelow: 'md' as const },
+  { key: 'modTime', label: t('applicationsPage.containerFilesModified'), width: 'w-40', nowrap: true, hideBelow: 'lg' as const },
+  { key: 'actions', label: t('common.actions'), align: 'right' as const, width: 'w-24', nowrap: true },
+]);
+
 onBeforeUnmount(() => {
   dirController?.abort();
 });
 </script>
 
 <template>
-  <div class="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
+  <div class="grid h-full min-h-0 min-w-0 grid-rows-page gap-3">
     <!-- Toolbar: instance selector + path breadcrumb + actions -->
-    <div class="grid gap-2.5 rounded-overlay border border-card-stroke bg-surface p-3">
+    <div class="grid gap-2.5 surface-card p-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <div v-if="instanceOptions.length" class="w-full sm:w-64">
             <Select
               v-model="selectedInstanceId"
+              :aria-label="t('applicationsPage.containerFilesSelectNode')"
               :options="instanceOptions"
               :placeholder="t('applicationsPage.containerFilesSelectNode')"
             />
@@ -310,7 +319,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Scrollable directory contents -->
-    <div class="min-h-0 overflow-y-auto pr-1">
+    <div class="min-h-0 overflow-y-auto">
       <EmptyState
         v-if="!instanceOptions.length"
         variant="inset"
@@ -332,85 +341,80 @@ onBeforeUnmount(() => {
           {{ t('applicationsPage.containerFilesTruncatedHint') }}
         </InfoBar>
 
-        <div class="overflow-hidden rounded-overlay border border-card-stroke bg-surface">
-          <div class="grid grid-cols-[minmax(0,1fr)_96px_112px_156px_auto] items-center gap-3 border-b border-divider bg-muted px-3 py-2 text-caption font-medium text-secondary-foreground">
-            <span>{{ t('common.name') }}</span>
-            <span class="hidden text-right sm:block">{{ t('applicationsPage.containerFilesSize') }}</span>
-            <span class="hidden font-mono md:block">{{ t('applicationsPage.containerFilesMode') }}</span>
-            <span class="hidden lg:block">{{ t('applicationsPage.containerFilesModified') }}</span>
-            <span class="text-right">{{ t('common.actions') }}</span>
-          </div>
-
-          <div v-if="loading && !dirResult" class="grid gap-2 p-3">
-            <Skeleton v-for="n in 6" :key="n" class="h-8 w-full" />
-          </div>
-
-          <EmptyState
-            v-else-if="dirResult && !dirResult.entries.length"
-            variant="inset"
-            :title="t('applicationsPage.containerFilesEmptyDir')"
-            :description="t('applicationsPage.containerFilesEmptyDirHint')"
-          />
-
-          <div v-else-if="dirResult" class="divide-y divide-divider">
-            <div
-              v-for="entry in dirResult.entries"
-              :key="entry.path"
-              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-body transition-colors hover:bg-muted/60 sm:grid-cols-[minmax(0,1fr)_96px_auto] md:grid-cols-[minmax(0,1fr)_96px_112px_auto] lg:grid-cols-[minmax(0,1fr)_96px_112px_156px_auto]"
+        <Table
+          :columns="fileColumns"
+          :rows="dirResult?.entries ?? []"
+          row-key="path"
+          :loading="loading && !dirResult"
+          :loading-label="t('common.loading')"
+        >
+          <template #name="{ row }">
+            <button
+              type="button"
+              class="flex max-w-full min-w-0 items-center gap-2 rounded-control py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              :class="row.type === 'dir' || row.type === 'file' || row.type === 'symlink' ? 'cursor-pointer' : 'cursor-default'"
+              @click="onEntryClick(row)"
             >
-              <button
-                type="button"
-                class="flex min-w-0 items-center gap-2 rounded-control py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                :class="entry.type === 'dir' || entry.type === 'file' || entry.type === 'symlink' ? 'cursor-pointer' : 'cursor-default'"
-                @click="onEntryClick(entry)"
+              <FolderKanban v-if="row.type === 'dir'" class="size-4 shrink-0 text-accent-text" aria-hidden="true" />
+              <Cable v-else-if="row.type === 'symlink'" class="size-4 shrink-0 text-secondary-foreground" aria-hidden="true" />
+              <FileText v-else-if="row.type === 'file'" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Package v-else class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span class="min-w-0 truncate font-medium text-foreground">{{ row.name }}</span>
+              <span v-if="row.linkTarget" class="hidden min-w-0 truncate font-mono text-caption text-muted-foreground sm:inline">
+                -> {{ row.linkTarget }}
+              </span>
+            </button>
+          </template>
+
+          <template #size="{ row }">
+            <span class="font-mono text-caption text-muted-foreground">
+              {{ row.type === 'dir' ? '—' : formatBytes(row.size) }}
+            </span>
+          </template>
+
+          <template #mode="{ row }">
+            <span class="font-mono text-caption text-muted-foreground">
+              {{ row.mode || '—' }}
+            </span>
+          </template>
+
+          <template #modTime="{ row }">
+            <span class="text-caption text-muted-foreground">
+              {{ row.modTime ? formatDateTime(row.modTime, t('common.never')) : '—' }}
+            </span>
+          </template>
+
+          <template #actions="{ row }">
+            <div v-if="row.type === 'file' || row.type === 'symlink'" class="flex items-center justify-end gap-1">
+              <IconButton
+                size="sm"
+                variant="ghost"
+                :label="t('applicationsPage.containerFilesPreview')"
+                :disabled="Boolean(actionPendingPath)"
+                @click="openPreview(row)"
               >
-                <FolderKanban v-if="entry.type === 'dir'" class="size-4 shrink-0 text-accent-text" />
-                <Cable v-else-if="entry.type === 'symlink'" class="size-4 shrink-0 text-secondary-foreground" />
-                <FileText v-else-if="entry.type === 'file'" class="size-4 shrink-0 text-muted-foreground" />
-                <Package v-else class="size-4 shrink-0 text-muted-foreground" />
-                <span class="min-w-0 truncate font-medium text-foreground">{{ entry.name }}</span>
-                <span v-if="entry.linkTarget" class="hidden min-w-0 truncate font-mono text-caption text-muted-foreground sm:inline">
-                  -> {{ entry.linkTarget }}
-                </span>
-              </button>
-
-              <span class="hidden whitespace-nowrap text-right font-mono text-caption text-muted-foreground sm:block">
-                {{ entry.type === 'dir' ? '—' : formatBytes(entry.size) }}
-              </span>
-
-              <span class="hidden whitespace-nowrap font-mono text-caption text-muted-foreground md:block">
-                {{ entry.mode || '—' }}
-              </span>
-
-              <span class="hidden whitespace-nowrap text-caption text-muted-foreground lg:block">
-                {{ entry.modTime ? formatDateTime(entry.modTime, t('common.never')) : '—' }}
-              </span>
-
-              <div class="flex items-center justify-end gap-1">
-                <template v-if="entry.type === 'file' || entry.type === 'symlink'">
-                  <IconButton
-                    size="sm"
-                    variant="ghost"
-                    :label="t('applicationsPage.containerFilesPreview')"
-                    :disabled="Boolean(actionPendingPath)"
-                    @click="openPreview(entry)"
-                  >
-                    <Eye class="size-4" />
-                  </IconButton>
-                  <IconButton
-                    size="sm"
-                    variant="ghost"
-                    :label="t('common.download')"
-                    :disabled="Boolean(actionPendingPath)"
-                    @click="downloadEntry(entry)"
-                  >
-                    <Download class="size-4" />
-                  </IconButton>
-                </template>
-              </div>
+                <Eye class="size-4" />
+              </IconButton>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                :label="t('common.download')"
+                :disabled="Boolean(actionPendingPath)"
+                @click="downloadEntry(row)"
+              >
+                <Download class="size-4" />
+              </IconButton>
             </div>
-          </div>
-        </div>
+          </template>
+
+          <template #empty>
+            <EmptyState
+              variant="inset"
+              :title="t('applicationsPage.containerFilesEmptyDir')"
+              :description="t('applicationsPage.containerFilesEmptyDirHint')"
+            />
+          </template>
+        </Table>
       </div>
     </div>
 
@@ -421,7 +425,7 @@ onBeforeUnmount(() => {
       :title="previewData?.name || t('applicationsPage.containerFilesPreview')"
       :description="previewData?.path"
     >
-      <div v-if="previewData" class="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3">
+      <div v-if="previewData" class="grid h-full min-h-0 grid-rows-page gap-3">
         <div class="flex flex-wrap items-center gap-2 text-caption text-secondary-foreground">
           <Badge tone="neutral">{{ formatBytes(previewData.size) }}</Badge>
           <Badge v-if="previewData.mode" tone="neutral">{{ previewData.mode }}</Badge>
@@ -432,7 +436,7 @@ onBeforeUnmount(() => {
           {{ t('applicationsPage.containerFilesBinaryHint') }}
         </InfoBar>
 
-        <div v-else class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2">
+        <div v-else class="grid min-h-0 grid-rows-page gap-2">
           <InfoBar v-if="previewData.truncated" tone="warning" :title="t('applicationsPage.containerFilesPreviewTruncatedTitle')">
             {{ t('applicationsPage.containerFilesPreviewTruncatedHint') }}
           </InfoBar>

@@ -281,7 +281,7 @@ defineExpose({ cancel, dispose, reload, status: autoSave.status });
         </div>
       </template>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 px-4 py-3">
         <SearchInput
           v-model="search"
           class="min-w-48 flex-1"
@@ -303,70 +303,69 @@ defineExpose({ cancel, dispose, reload, status: autoSave.status });
 
       <EmptyState
         v-if="filteredGroups.length === 0"
+        variant="inset"
         :title="t('settingsPage.events.emptyTitle')"
         :description="t('settingsPage.events.emptyDescription')"
       />
 
-      <div v-else class="space-y-4">
-        <div v-for="group in filteredGroups" :key="group.group" class="space-y-1.5">
-          <div class="flex items-center justify-between px-1">
-            <h3 class="text-caption font-semibold text-muted-foreground">
+      <template v-else>
+        <div v-for="group in filteredGroups" :key="group.group" class="divide-y divide-divider">
+          <div class="flex items-center justify-between bg-muted px-4 py-2">
+            <h3 class="m-0 text-caption font-semibold text-secondary-foreground">
               {{ groupLabel(group.group) }}
             </h3>
             <span class="text-caption text-muted-foreground">
               {{ group.items.length }}
             </span>
           </div>
-          <div class="divide-y divide-divider rounded-overlay border border-card-stroke bg-card">
-            <div
-              v-for="item in group.items"
-              :key="item.key"
-              class="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-body font-medium text-foreground">
-                    {{ itemLabel(item.key) }}
-                  </span>
-                  <Badge v-if="isCustomized(item)" tone="info">
-                    {{ t('settingsPage.events.customizedBadge') }}
-                  </Badge>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-                  <code class="font-mono text-caption">{{ item.key }}</code>
-                  <span>·</span>
-                  <span>
-                    {{ t('settingsPage.events.defaultLevelLabel', { level: levelLabel(item.defaultLevel) }) }}
-                  </span>
-                </div>
-              </div>
-
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <Badge :tone="willNotify(effectiveLevel(item)) ? levelTone(effectiveLevel(item)) : 'neutral'">
-                  {{ willNotify(effectiveLevel(item)) ? t('settingsPage.events.willNotify') : t('settingsPage.events.muted') }}
+          <div
+            v-for="item in group.items"
+            :key="item.key"
+            class="flex flex-col gap-2 px-4 py-3 transition-colors duration-fast hover:bg-hover sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-body font-medium text-foreground">
+                  {{ itemLabel(item.key) }}
+                </span>
+                <Badge v-if="isCustomized(item)" tone="info">
+                  {{ t('settingsPage.events.customizedBadge') }}
                 </Badge>
-                <Select
-                  class="w-32"
-                  :model-value="effectiveLevel(item)"
-                  :options="eventLevelOptions"
-                  :disabled="disabled"
-                  :aria-label="itemLabel(item.key)"
-                  @update:model-value="onEventLevelChange(item, $event)"
-                />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  :disabled="disabled || !isCustomized(item)"
-                  :aria-label="t('settingsPage.events.resetItem')"
-                  @click="resetItem(item)"
-                >
-                  <RotateCcw class="h-3.5 w-3.5" />
-                </Button>
               </div>
+              <div class="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                <code class="font-mono text-caption">{{ item.key }}</code>
+                <span>·</span>
+                <span>
+                  {{ t('settingsPage.events.defaultLevelLabel', { level: levelLabel(item.defaultLevel) }) }}
+                </span>
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <Badge :tone="willNotify(effectiveLevel(item)) ? levelTone(effectiveLevel(item)) : 'neutral'">
+                {{ willNotify(effectiveLevel(item)) ? t('settingsPage.events.willNotify') : t('settingsPage.events.muted') }}
+              </Badge>
+              <Select
+                class="w-32"
+                :model-value="effectiveLevel(item)"
+                :options="eventLevelOptions"
+                :disabled="disabled"
+                :aria-label="itemLabel(item.key)"
+                @update:model-value="onEventLevelChange(item, $event)"
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                :disabled="disabled || !isCustomized(item)"
+                :aria-label="t('settingsPage.events.resetItem')"
+                @click="resetItem(item)"
+              >
+                <RotateCcw class="size-3.5" />
+              </Button>
             </div>
           </div>
         </div>
-      </div>
+      </template>
     </SettingsSection>
   </div>
 </template>

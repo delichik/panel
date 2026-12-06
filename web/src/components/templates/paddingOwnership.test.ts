@@ -27,10 +27,15 @@ describe('page padding ownership', () => {
       props: { title: 'Servers' },
       slots: { default: '<div data-body>body</div>' },
     });
-    expect(wrapper.classes()).toContain('p-4');
-    expect(wrapper.classes()).toContain('max-lg:p-3');
-    const body = wrapper.element.children[1] as HTMLElement;
-    expect(body.className).not.toContain('p-4');
+    const headerRow = wrapper.element.children[0] as HTMLElement;
+    const bodyRow = wrapper.element.children[1] as HTMLElement;
+    expect(headerRow.className).toContain('px-4');
+    expect(headerRow.className).toContain('pt-4');
+    expect(headerRow.className).toContain('max-lg:px-3');
+    expect(bodyRow.className).toContain('px-4');
+    expect(bodyRow.className).toContain('pb-4');
+    expect(bodyRow.className).toContain('max-lg:px-3');
+    expect(wrapper.get('[data-body]').element.parentElement?.className).not.toContain('p-4');
   });
 
   it('PageHeader is a padding-free structural block', () => {

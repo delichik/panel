@@ -48,6 +48,9 @@ const { t } = useI18n();
       <SettingsCard :title="t('settingsPage.remoteTimeout')">
         <template #control><Skeleton class="h-8 w-full sm:w-44" /></template>
       </SettingsCard>
+      <SettingsCard :title="t('settingsPage.loginMaxFailuresPerHour')" :description="t('settingsPage.loginMaxFailuresPerHourHint')">
+        <template #control><Skeleton class="h-8 w-full sm:w-44" /></template>
+      </SettingsCard>
       <SettingsCard :title="t('settingsPage.sshAccessSuccessRetention')" :description="t('settingsPage.sshAccessRetentionHint')">
         <template #control><Skeleton class="h-8 w-full sm:w-44" /></template>
       </SettingsCard>
@@ -63,6 +66,23 @@ const { t } = useI18n();
         </template>
       </SettingsCard>
     </SettingsSection>
+
+    <div v-else-if="section === 'events'" class="grid gap-4">
+      <SettingsSection :title="t('settingsPage.events.notifyTitle')" :description="t('settingsPage.events.notifyDescription')">
+        <SettingsCard :title="t('settingsPage.events.notifyMinLevelLabel')" :description="t('settingsPage.events.notifyMinLevelHelp')">
+          <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection :title="t('settingsPage.events.levelsTitle')" :description="t('settingsPage.events.levelsDescription')">
+        <div v-for="row in 4" :key="row" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div class="grid gap-1">
+            <Skeleton class="h-4 w-40" />
+            <Skeleton class="h-3.5 w-52" />
+          </div>
+          <Skeleton class="h-8 w-32" />
+        </div>
+      </SettingsSection>
+    </div>
 
     <SettingsSection v-else-if="section === 'certificates'" :description="t('settingsPage.panelHttpsHint')">
       <SettingsCard :title="t('settingsPage.panelDomain')">
