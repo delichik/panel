@@ -51,15 +51,13 @@ import { normalizeImageRegistryEndpoint, normalizeImageRegistryScheme } from '@/
 import AppearanceSectionSkeleton from './AppearanceSectionSkeleton.vue';
 import EventsSection from './EventsSection.vue';
 import RuntimeSectionSkeleton from './RuntimeSectionSkeleton.vue';
-import BackupSettingsSection from './components/BackupSettingsSection.vue';
-import WebDAVSettingsSection from './components/WebDAVSettingsSection.vue';
 
 const { t, locale, setLocale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-/** 12 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
-const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'backups', 'webdav', 'image-registry'] as const;
+/** 10 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
+const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'image-registry'] as const;
 type SectionKey = (typeof sectionKeys)[number];
 
 function isSectionKey(value: string): value is SectionKey {
@@ -77,8 +75,6 @@ const activeSection = ref<SectionKey>(isSectionKey(routeSectionValue()) ? routeS
 const settingsScroll = ref<HTMLElement | null>(null);
 const appearanceSectionRef = ref<{ reload: () => Promise<void> } | null>(null);
 const eventsSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['events']) => void } | null>(null);
-const backupSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['backup']) => void } | null>(null);
-const webdavSectionRef = ref<{ cancel: () => void; dispose: () => void; reload: (source?: RuntimeSettings['webdav']) => void } | null>(null);
 const refreshing = ref(false);
 // 外观分区按需加载：它消费共享 appearance store（带首屏缓存/DOM 应用），
 // 其它设置分区不需要把外观模块拉进同一个同步依赖图。loadingComponent 保证
@@ -169,16 +165,11 @@ const allSections: Array<{ key: SectionKey; label: string; permission?: string }
   { key: 'auto-update', label: t('settingsPage.section.autoUpdate'), permission: 'settings.manage' },
   { key: 'system-certificates', label: t('settingsPage.section.systemCertificates'), permission: 'settings.security' },
   { key: 'system', label: t('settingsPage.section.system'), permission: 'settings.manage' },
-  { key: 'backups', label: t('settingsPage.section.backups'), permission: 'backups.export' },
-  { key: 'webdav', label: t('settingsPage.section.webdav'), permission: 'settings.manage' },
   { key: 'image-registry', label: t('settingsPage.section.imageRegistry'), permission: 'settings.manage' },
 ];
 const sections = computed(() =>
   allSections.filter((section) => {
     if (!section.permission || !session.ready) return true;
-    if (section.key === 'backups') {
-      return session.can('backups.export') || session.can('backups.restore') || session.can('settings.manage');
-    }
     return session.can(section.permission);
   }),
 );
@@ -736,15 +727,11 @@ const autoSaveControllers = [
 function cancelAllAutoSaves() {
   autoSaveControllers.forEach((controller) => controller.cancel());
   eventsSectionRef.value?.cancel();
-  backupSectionRef.value?.cancel();
-  webdavSectionRef.value?.cancel();
 }
 
 function disposeAllAutoSaves() {
   autoSaveControllers.forEach((controller) => controller.dispose());
   eventsSectionRef.value?.dispose();
-  backupSectionRef.value?.dispose();
-  webdavSectionRef.value?.dispose();
 }
 
 function scheduleAutoSave<P>(controller: ReturnType<typeof useDebouncedAutoSave<P, RuntimeSettings>>, collect: () => P | null) {
@@ -1585,23 +1572,6 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
           </SettingsSection>
-
-          <WebDAVSettingsSection
-            v-else-if="activeSection === 'webdav'"
-            ref="webdavSectionRef"
-            :webdav-settings="runtime?.webdav"
-            :status-labels="autoSaveLabels"
-            @updated="runtime = $event"
-          />
-
-          <template v-else>
-            <BackupSettingsSection
-              ref="backupSectionRef"
-              :backup-settings="runtime?.backup"
-              :status-labels="autoSaveLabels"
-              @updated="runtime = $event"
-            />
-          </template>
         </div>
       </div>
     </Tabs>

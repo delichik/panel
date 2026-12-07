@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { KeyRound, Trash2, UploadCloud } from '@/icons';
+import { KeyRound, Trash2 } from '@/icons';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
 import Button from '@/components/ui/Button.vue';
@@ -185,7 +185,7 @@ const { t } = useI18n();
       </SettingsCard>
     </SettingsSection>
 
-    <SettingsSection v-else-if="section === 'image-registry'" :description="t('settingsPage.imageRegistry.hint')">
+    <SettingsSection v-else :description="t('settingsPage.imageRegistry.hint')">
       <SettingsCard :title="t('settingsPage.imageRegistry.endpoint')" :description="t('settingsPage.imageRegistry.endpointHint')">
         <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
       </SettingsCard>
@@ -193,52 +193,5 @@ const { t } = useI18n();
         <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
       </SettingsCard>
     </SettingsSection>
-
-    <div v-else-if="section === 'webdav'" class="grid gap-4">
-      <SettingsSection :title="t('settingsPage.webdav.serviceTitle')">
-        <SettingsCard :title="t('settingsPage.webdav.enabled')">
-          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.webdav.endpoint')">
-          <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.webdav.username')">
-          <template #control><Skeleton class="h-8 w-full sm:w-56" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.webdav.password')">
-          <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
-        </SettingsCard>
-      </SettingsSection>
-      <SettingsSection :title="t('settingsPage.webdav.mountsTitle')">
-        <SettingsCard :title="t('settingsPage.webdav.mount.backups.title')">
-          <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
-        </SettingsCard>
-      </SettingsSection>
-    </div>
-
-    <div v-else class="grid gap-4">
-      <SettingsSection :title="t('settingsPage.backupPolicyTitle')">
-        <SettingsCard :title="t('settingsPage.backupEncryptionPassword')">
-          <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.backupSystemScheduled')">
-          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
-        </SettingsCard>
-        <SettingsCard :title="t('settingsPage.backupAppsEnabled')">
-          <template #control><Skeleton class="h-5 w-10 rounded-pill" /></template>
-        </SettingsCard>
-      </SettingsSection>
-      <SettingsSection :title="t('settingsPage.restore')">
-        <SettingsCard :title="t('settingsPage.backupPassword')">
-          <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
-        </SettingsCard>
-        <SettingsCard stacked>
-          <template #control><Skeleton class="h-8 w-44" /></template>
-        </SettingsCard>
-        <template #footer>
-          <Button class="max-sm:w-full" variant="danger" disabled><UploadCloud />{{ t('settingsPage.confirmRestore') }}</Button>
-        </template>
-      </SettingsSection>
-    </div>
   </div>
 </template>

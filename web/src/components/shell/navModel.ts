@@ -1,6 +1,8 @@
 import {
   AppWindow,
   CircleGauge,
+  Cloud,
+  DatabaseBackup,
   FileText,
   FolderKanban,
   Globe,
@@ -19,6 +21,7 @@ export interface NavItem {
   to: string;
   icon: Component;
   permission?: string;
+  anyPermissions?: string[];
 }
 
 export interface NavGroup {
@@ -49,20 +52,28 @@ export const navGroups: NavGroup[] = [
   },
   {
     key: 'system',
-    titleKey: 'layout.nav.settings',
+    titleKey: 'layout.nav.system',
     items: [
       { key: 'events', titleKey: 'routes.events.title', to: '/events', icon: History, permission: 'events.view' },
       { key: 'logs', titleKey: 'routes.logs.title', to: '/logs', icon: FileText, permission: 'events.view' },
+      { key: 'backups', titleKey: 'routes.backups.title', to: '/backups', icon: DatabaseBackup, anyPermissions: ['backups.export', 'backups.restore', 'settings.manage'] },
+      { key: 'webdav', titleKey: 'routes.webdav.title', to: '/webdav', icon: Cloud, permission: 'settings.manage' },
       { key: 'access', titleKey: 'routes.access.title', to: '/access/users', icon: Users, permission: 'access.users.manage' },
       { key: 'settings', titleKey: 'routes.settings.title', to: '/settings/general', icon: Settings, permission: 'settings.view' },
     ],
   },
 ];
 
+function hasNavAccess(item: NavItem, can: (permission: string) => boolean): boolean {
+  if (item.anyPermissions?.length) return item.anyPermissions.some((permission) => can(permission));
+  if (item.permission) return can(item.permission);
+  return true;
+}
+
 /** Filter navigation to permissions the current session actually holds. */
 export function visibleNavGroups(can: (permission: string) => boolean): NavGroup[] {
   return navGroups
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || can(item.permission)) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => hasNavAccess(item, can)) }))
     .filter((group) => group.items.length > 0);
 }
 

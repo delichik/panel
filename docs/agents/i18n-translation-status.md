@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮系统一级菜单重命名与备份/WebDAV 独立页（2026-12-06）：前端新增 `layout.nav.system`、`routes.backups.{title,description}`、`routes.webdav.{title,description}` 共 5 个键，并更新 `routes.settings.description`，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端未新增错误码。
+
 - 本轮设置页备份/WebDAV 自动保存与本地校验词条（2026-12-05）：前端新增 `settingsPage.backupPasswordTooShort` 与 `settingsPage.webdav.{usernameRequired,passwordSaved,passwordTooShort,passwordRequiredBeforeEnable}` 共 5 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端未新增错误码，未删除既有词条。
 
 - 本轮后端错误码中文翻译补齐与遗留词条清理（2026-12-05）：后端 `internal/platform/i18n/i18n.go` 补齐多用户/RBAC/初始化/临时访问凭据（`setup_completed`、`builtin_username_locked`、`username_taken`、`invalid_username`、`admin_password_required`、`admin_password_too_long`、`permission_denied`、`credential_scope_restricted`、`credential_read_only`、`invalid_credential_name`、`invalid_credential_expiry`、`invalid_credential_scope`、`credential_management_requires_write_scope`、`credential_limit_reached`、`builtin_admin_immutable`、`invalid_user_status`、`cannot_disable_self`、`display_name_required`、`cannot_delete_self`、`builtin_role_immutable`、`role_in_use`、`role_not_found`、`builtin_role_not_assignable`、`invalid_role_name`、`unknown_permission`、`permission_not_grantable`、`role_permissions_required`）与事件/日志/通知查询（`events_*`、`logs_*`、`notifications_*` 共 15 个）及 4 个 `not_found` 资源文案（`user` / `role` / `access credential` / `event`）的简体中文映射，由 `i18n_test.go` 覆盖；同步删除随 `GAP-031` / `GAP-026` 废弃的后端 `overview_card*`（9 条 + `"overview_card not found"`）与 `invalid_runtime_event_detail_retention`，以及前端未使用的 `settingsPage.runtimeEventDetailRetention`（en / zh-CN 同步删除，`i18n.test.ts` 校验）。

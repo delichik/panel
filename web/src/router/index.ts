@@ -50,10 +50,14 @@ export const router = createRouter({
         { path: 'operations', redirect: (to) => ({ path: '/events', query: to.query }) },
         { path: 'tasks', redirect: (to) => ({ path: '/events', query: to.query }) },
         { path: 'logs', component: lazyPage(pageLoaders.logs), meta: { titleKey: 'routes.logs.title', permission: 'events.view' } },
+        { path: 'backups', component: lazyPage(pageLoaders.backups), meta: { titleKey: 'routes.backups.title', anyPermissions: ['backups.export', 'backups.restore', 'settings.manage'] } },
+        { path: 'webdav', component: lazyPage(pageLoaders.webdav), meta: { titleKey: 'routes.webdav.title', permission: 'settings.manage' } },
         { path: 'activity', redirect: (to) => resolveActivityRedirect(to.query) },
         // Settings is one page: section switches must not remount it or replay the
         // route transition. `pageKey` keeps the shell transition key stable.
         { path: 'settings', redirect: '/settings/general' },
+        { path: 'settings/backups', redirect: '/backups' },
+        { path: 'settings/webdav', redirect: '/webdav' },
         {
           path: 'settings/:section',
           name: 'settings',
@@ -135,6 +139,8 @@ router.beforeEach(async (to) => {
     if (to.path === '/login') return true;
     return { path: '/login', query: { redirect: to.fullPath } };
   }
+  const anyRequired = to.meta.anyPermissions as string[] | undefined;
+  if (anyRequired?.length && !anyRequired.some((perm) => session.can(perm))) return '/forbidden';
   const required = to.meta.permission as string | undefined;
   if (required && !session.can(required)) return '/forbidden';
   return true;

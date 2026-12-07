@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsView from './index.vue';
+import BackupsView from '@/views/backups/index.vue';
+import WebDAVView from '@/views/webdav/index.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
 import Select from '@/components/ui/Select.vue';
@@ -245,33 +247,52 @@ describe('settings page sections use the shared WinUI SettingsCard shell', () =>
     }
   });
 
-  it('renders unified backup policy, repository, and restore sections without embedded WebDAV', async () => {
+  it('renders unified backup policy, repository, and restore sections in the standalone backups page', async () => {
     const { t } = useI18n();
-    const view = await render('/settings/backups');
+    wrapper = mount(BackupsView, {
+      global: {
+        plugins: [createPinia()],
+        provide: {
+          [toastKey as symbol]: { push: toastPush, remove: vi.fn() },
+          [errorDialogKey as symbol]: { push: errorDialogPush, dismiss: vi.fn() },
+        },
+      },
+    });
+    await flushPromises();
 
-    const sections = view.findAll('[data-settings-section]');
+    expect(wrapper.find('h1').text()).toBe(t('routes.backups.title'));
+    const sections = wrapper.findAll('[data-settings-section]');
     expect(sections).toHaveLength(3);
     expect(sections[0]!.find('h2').text()).toBe(t('settingsPage.backupPolicyTitle'));
     expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.backupRepoTitle'));
     expect(sections[2]!.find('h2').text()).toBe(t('settingsPage.restore'));
 
-    const restoreButton = view.findAll('button').find((item) => item.text() === t('settingsPage.confirmRestore'));
+    const restoreButton = wrapper.findAll('button').find((item) => item.text() === t('settingsPage.confirmRestore'));
     expect(restoreButton).toBeTruthy();
     expect(restoreButton!.attributes('disabled')).toBeDefined();
     expect(restoreButton!.classes()).toContain('max-sm:w-full');
   });
 
-  it('renders standalone WebDAV service and mounted directories section at /settings/webdav', async () => {
+  it('renders standalone WebDAV service and mounted directories in the standalone webdav page', async () => {
     const { t } = useI18n();
-    const view = await render('/settings/webdav');
+    wrapper = mount(WebDAVView, {
+      global: {
+        plugins: [createPinia()],
+        provide: {
+          [toastKey as symbol]: { push: toastPush, remove: vi.fn() },
+          [errorDialogKey as symbol]: { push: errorDialogPush, dismiss: vi.fn() },
+        },
+      },
+    });
+    await flushPromises();
 
-    expect(view.find('h1').text()).toBe(t('settingsPage.section.webdav'));
-    const sections = view.findAll('[data-settings-section]');
+    expect(wrapper.find('h1').text()).toBe(t('routes.webdav.title'));
+    const sections = wrapper.findAll('[data-settings-section]');
     expect(sections).toHaveLength(2);
     expect(sections[0]!.find('h2').text()).toBe(t('settingsPage.webdav.serviceTitle'));
     expect(sections[1]!.find('h2').text()).toBe(t('settingsPage.webdav.mountsTitle'));
-    expect(view.find('[data-testid="webdav-open-root"]').exists()).toBe(true);
-    expect(view.find('[data-testid="webdav-open-mount-backups"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="webdav-open-root"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="webdav-open-mount-backups"]').exists()).toBe(true);
   });
 
   it('keeps the danger confirmation wired from the runtime card row', async () => {
@@ -683,12 +704,13 @@ describe('settings page section navigation', () => {
     expect(tablist.classes()).toContain('overflow-y-hidden');
 
     const tabs = view.findAll('[role="tab"]');
-    expect(tabs).toHaveLength(12);
+    expect(tabs).toHaveLength(10);
     expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.events'));
-    expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.webdav'));
+    expect(tabs.map((tab) => tab.text())).not.toContain(t('settingsPage.section.backups'));
+    expect(tabs.map((tab) => tab.text())).not.toContain(t('settingsPage.section.webdav'));
     expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.imageRegistry'));
-    // 镜像仓库是第 12 个分区。
-    expect(tabs[11]!.text()).toBe(t('settingsPage.section.imageRegistry'));
+    // 镜像仓库是第 10 个分区。
+    expect(tabs[9]!.text()).toBe(t('settingsPage.section.imageRegistry'));
     const selected = view.find('[role="tab"][aria-selected="true"]');
     expect(selected.text()).toBe(t('settingsPage.section.security'));
   });
@@ -711,10 +733,10 @@ describe('settings page section navigation', () => {
 
   it('restores the selected tab from a direct section URL', async () => {
     const { t } = useI18n();
-    const view = await render('/settings/backups');
+    const view = await render('/settings/system');
 
-    expect(view.find('[role="tab"][aria-selected="true"]').text()).toBe(t('settingsPage.section.backups'));
-    expect(view.findAll('[data-settings-section]')).toHaveLength(3);
+    expect(view.find('[role="tab"][aria-selected="true"]').text()).toBe(t('settingsPage.section.system'));
+    expect(view.findAll('[data-settings-section]')).toHaveLength(1);
   });
 
   it('keeps the tab header fixed while only the section content scrolls', async () => {
@@ -758,8 +780,8 @@ describe('settings page section navigation', () => {
     await interval.setValue('45');
     await interval.trigger('change');
 
-    const backupsTab = view.findAll('[role="tab"]').find((item) => item.text() === t('settingsPage.section.backups'))!;
-    await backupsTab.trigger('click');
+    const systemTab = view.findAll('[role="tab"]').find((item) => item.text() === t('settingsPage.section.system'))!;
+    await systemTab.trigger('click');
     await flushPromises();
     expect(view.find('#settings-container-interval').exists()).toBe(false);
 

@@ -15,6 +15,8 @@ export const pageLoaders = {
   certificates: () => import('@/views/certificates/index.vue'),
   events: () => import('@/views/events/index.vue'),
   logs: () => import('@/views/logs/index.vue'),
+  backups: () => import('@/views/backups/index.vue'),
+  webdav: () => import('@/views/webdav/index.vue'),
   settings: () => import('@/views/settings/index.vue'),
   debug: () => import('@/views/debug/index.vue'),
   account: () => import('@/views/account/index.vue'),
@@ -36,6 +38,8 @@ export function prefetchShellPages(): void {
     'certificates',
     'events',
     'logs',
+    'backups',
+    'webdav',
     'settings',
     'debug',
     'account',
@@ -60,6 +64,8 @@ export function pageLoaderForPath(path: string): (() => Promise<unknown>) | unde
     return pageLoaders.events;
   }
   if (normalized.startsWith('/logs')) return pageLoaders.logs;
+  if (normalized.startsWith('/backups') || normalized === '/settings/backups') return pageLoaders.backups;
+  if (normalized.startsWith('/webdav') || normalized === '/settings/webdav') return pageLoaders.webdav;
   if (normalized.startsWith('/settings')) return pageLoaders.settings;
   if (normalized.startsWith('/debug')) return pageLoaders.debug;
   if (normalized.startsWith('/account')) return pageLoaders.account;
