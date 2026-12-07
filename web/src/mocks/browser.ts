@@ -1236,23 +1236,35 @@ export function installMockApi() {
     if (url.pathname === '/api/v1/roles' && method(init) === 'GET') {
       return json({ items: [{ id: 'role_administrator', key: 'administrator', name: 'Administrator', description: 'Built-in administrator', builtin: true, permissionKeys: mockPermissions, userCount: 1, createdAt: '2026-01-01T00:00:00Z' }] });
     }
-    if (url.pathname === '/api/v1/access-credentials' && method(init) === 'GET') return json({ items: mockAccessCredentials });
+    if (url.pathname === '/api/v1/access-credentials' && method(init) === 'GET') {
+      return json({
+        items: mockAccessCredentials.map(({ token: _token, ...rest }) => rest),
+      });
+    }
     if (url.pathname === '/api/v1/access-credentials' && method(init) === 'POST') {
-      const input = await body<{ name?: string; expiresInSeconds?: number; scope?: 'readonly' | 'readwrite'; allowManagement?: boolean }>(init);
+      const input = await body<{ note?: string; expiresInSeconds?: number; scope?: 'readonly' | 'readwrite'; allowManagement?: boolean; allowSecrets?: boolean }>(init);
+      const token = `pac_mock_token_${mockAccessCredentials.length + 1}`;
       const created = {
         id: `acr_${mockAccessCredentials.length + 1}`,
-        name: input.name || 'credential',
-        tokenPrefix: 'pac_mock',
+        note: (input.note || '').trim(),
+        tokenPrefix: token.slice(0, 12),
         scope: input.scope || 'readonly',
         allowManagement: Boolean(input.allowManagement),
+        allowSecrets: Boolean(input.allowSecrets),
+        canRevealToken: true,
         status: 'active' as const,
         expiresAt: new Date(Date.now() + (input.expiresInSeconds || 900) * 1000).toISOString(),
         createdAt: new Date().toISOString(),
-        token: 'pac_mock_token_value',
+        token,
       };
-      const { token: _token, ...rest } = created;
-      mockAccessCredentials.unshift(rest);
+      mockAccessCredentials.unshift(created);
       return json(created, 201);
+    }
+    const credentialReveal = url.pathname.match(/^\/api\/v1\/access-credentials\/([^/]+)\/token$/);
+    if (credentialReveal && method(init) === 'GET') {
+      const found = mockAccessCredentials.find((item) => item.id === credentialReveal[1]);
+      if (!found || !found.token) return error('credential_token_unavailable', 'Credential token is not available for viewing', 409);
+      return json({ token: found.token });
     }
     const credentialDelete = url.pathname.match(/^\/api\/v1\/access-credentials\/([^/]+)$/);
     if (credentialDelete && method(init) === 'DELETE') {

@@ -157,7 +157,7 @@ func TestCredentialValidationUsesSessionCacheAndStaysRevocable(t *testing.T) {
 		t.Fatalf("login: %v", err)
 	}
 	created, err := svc.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-		Name: "ci", ExpiresInSeconds: 120, Scope: "readwrite",
+		Note: "ci", ExpiresInSeconds: 120, Scope: "readwrite",
 	})
 	if err != nil {
 		t.Fatalf("create credential: %v", err)

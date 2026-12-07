@@ -36,6 +36,21 @@ func (h *Handler) CreateAccessCredential(w http.ResponseWriter, r *http.Request)
 	httpx.JSON(w, http.StatusCreated, created)
 }
 
+func (h *Handler) RevealAccessCredentialToken(w http.ResponseWriter, r *http.Request) {
+	sess := FromContext(r.Context())
+	if sess.AuthKind != "session" {
+		httpx.Error(w, panelErrCredentialRestricted())
+		return
+	}
+	token, err := h.service.RevealAccessCredentialToken(r.Context(), sess.UserID, strings.TrimSpace(r.PathValue("id")))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"token": token})
+}
+
 func (h *Handler) RevokeAccessCredential(w http.ResponseWriter, r *http.Request) {
 	sess := FromContext(r.Context())
 	canManageOthers := HasPermission(sess.Permissions, "access.credentials.manage")

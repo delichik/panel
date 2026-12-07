@@ -12,6 +12,7 @@ import (
 	"panel/internal/platform/database/models"
 	"panel/internal/platform/database/orm"
 	id "panel/internal/platform/identity"
+	secretstore "panel/internal/platform/secrets"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -381,7 +382,11 @@ func newTestServiceWithConfig(t *testing.T, mutate func(*config.Config)) *Servic
 	if err != nil {
 		t.Fatalf("new settings service: %v", err)
 	}
-	svc, err := NewService(store.AppDB(), cfg, settingsSvc)
+	secretStore, err := secretstore.Open(cfg, store.AppDB())
+	if err != nil {
+		t.Fatalf("open secret store: %v", err)
+	}
+	svc, err := NewService(store.AppDB(), cfg, settingsSvc, WithSecretStore(secretStore))
 	if err != nil {
 		t.Fatalf("new auth service: %v", err)
 	}

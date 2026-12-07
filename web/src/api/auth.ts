@@ -26,6 +26,7 @@ export interface AuthSession {
   permissions?: string[];
   credentialScope?: 'readonly' | 'readwrite';
   allowManagement?: boolean;
+  allowSecrets?: boolean;
 }
 
 export interface AccountUpdateInput {

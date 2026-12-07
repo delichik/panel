@@ -152,13 +152,13 @@ func TestActivityAuthCredentialErrorCodes(t *testing.T) {
 		t.Fatalf("relogin: %v", err)
 	}
 	roCred, err := authSvc.CreateAccessCredential(ctx, admin.UserID, auth.AccessCredentialCreateInput{
-		Name: "ro", ExpiresInSeconds: 900, Scope: "readonly",
+		Note: "ro", ExpiresInSeconds: 900, Scope: "readonly",
 	})
 	if err != nil {
 		t.Fatalf("create readonly cred: %v", err)
 	}
 	rwCred, err := authSvc.CreateAccessCredential(ctx, admin.UserID, auth.AccessCredentialCreateInput{
-		Name: "rw", ExpiresInSeconds: 900, Scope: "readwrite", AllowManagement: false,
+		Note: "rw", ExpiresInSeconds: 900, Scope: "readwrite", AllowManagement: false,
 	})
 	if err != nil {
 		t.Fatalf("create readwrite cred: %v", err)

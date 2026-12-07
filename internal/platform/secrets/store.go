@@ -181,18 +181,35 @@ func hasEncryptedAssets(db *sql.DB) (bool, error) {
 	if db == nil {
 		return false, nil
 	}
-	keyAssetsEncrypted, err := encryptedValuesExist(db, "key_assets", "private_key_ciphertext")
-	if err != nil {
+	checks := [][2]string{
+		{"key_assets", "private_key_ciphertext"},
+		{"dns_domains", "provider_secret_ciphertext"},
+		{"credentials", "secret_ciphertext"},
+		{"access_credentials", "token_ciphertext"},
+		{"servers", "socks5_password_ciphertext"},
+	}
+	for _, check := range checks {
+		exists, err := encryptedValuesExist(db, check[0], check[1])
+		if err != nil || exists {
+			return exists, err
+		}
+	}
+	return runtimeSettingValueExists(db, "backup.passwordCiphertext")
+}
+
+func runtimeSettingValueExists(db *sql.DB, key string) (bool, error) {
+	var tableCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='runtime_settings'`).Scan(&tableCount); err != nil {
 		return false, err
 	}
-	if keyAssetsEncrypted {
-		return true, nil
+	if tableCount == 0 {
+		return false, nil
 	}
-	dnsEncrypted, err := encryptedValuesExist(db, "dns_domains", "provider_secret_ciphertext")
-	if err != nil || dnsEncrypted {
-		return dnsEncrypted, err
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM runtime_settings WHERE key=? AND TRIM(COALESCE(value, '')) <> ''`, key).Scan(&count); err != nil {
+		return false, err
 	}
-	return encryptedValuesExist(db, "credentials", "secret_ciphertext")
+	return count > 0, nil
 }
 
 func encryptedValuesExist(db *sql.DB, table, column string) (bool, error) {

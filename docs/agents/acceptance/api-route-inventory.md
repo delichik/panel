@@ -227,7 +227,8 @@
 | 218 | `DELETE` | `/api/v1/roles/{id}` | [身份、设置与系统](identity-settings-system.md) `ID-ROLE-005` |
 | 219 | `GET` | `/api/v1/access-credentials` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-001` |
 | 220 | `POST` | `/api/v1/access-credentials` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-002` |
-| 221 | `DELETE` | `/api/v1/access-credentials/{id}` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-003` |
+| 221 | `GET` | `/api/v1/access-credentials/{id}/token` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-003` |
+| 222 | `DELETE` | `/api/v1/access-credentials/{id}` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-003` |
 
 | 222 | `GET` | `/api/v1/servers/{id}/ssh-access/sessions` | [服务器、安全与软件包](servers-security-packages.md) `SRV-SESS-004` |
 | 223 | `GET` | `/api/v1/servers/{id}/ssh-access/attempts` | [服务器、安全与软件包](servers-security-packages.md) `SRV-SESS-004` |

@@ -25,6 +25,7 @@ import (
 	"panel/internal/platform/database/orm"
 	panelerr "panel/internal/platform/errors"
 	id "panel/internal/platform/identity"
+	secretstore "panel/internal/platform/secrets"
 )
 
 const (
@@ -49,6 +50,7 @@ type Service struct {
 	db              *sql.DB
 	runtime         *settings.Service
 	cache           *cache.Cache
+	secretStore     *secretstore.Store
 	limiter         *loginRateLimiter
 	dummyHash       string
 	lastUsedMu      sync.Mutex
@@ -66,6 +68,11 @@ func WithCache(c *cache.Cache) Option {
 	return func(s *Service) { s.cache = c }
 }
 
+// WithSecretStore enables encrypted storage and repeat viewing of temporary access credential tokens.
+func WithSecretStore(store *secretstore.Store) Option {
+	return func(s *Service) { s.secretStore = store }
+}
+
 // Session 是认证后的调用者上下文。权限为实时解析结果。
 type Session struct {
 	UserID             string
@@ -81,6 +88,7 @@ type Session struct {
 	CredentialID       string
 	CredentialScope    string
 	AllowManagement    bool
+	AllowSecrets       bool
 }
 
 // RoleRef 是会话中展示用的角色摘要。

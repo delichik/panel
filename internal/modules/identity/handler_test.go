@@ -172,10 +172,10 @@ func TestAccessCredentialBlockedOnSessionOnlyAuthEndpoints(t *testing.T) {
 		t.Fatalf("relogin: %v", err)
 	}
 	cred, err := service.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-		Name:            "rw",
+		Note:             "rw",
 		ExpiresInSeconds: 900,
-		Scope:           "readwrite",
-		AllowManagement: true,
+		Scope:            "readwrite",
+		AllowManagement:  true,
 	})
 	if err != nil {
 		t.Fatalf("create credential: %v", err)
@@ -230,7 +230,7 @@ func TestLoginWithTemporaryCredential(t *testing.T) {
 		t.Fatalf("relogin: %v", err)
 	}
 	cred, err := service.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-		Name: "temp", ExpiresInSeconds: 600, Scope: "readwrite", AllowManagement: false,
+		Note: "temp", ExpiresInSeconds: 600, Scope: "readwrite", AllowManagement: false,
 	})
 	if err != nil {
 		t.Fatalf("create credential: %v", err)

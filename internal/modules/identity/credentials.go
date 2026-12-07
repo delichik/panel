@@ -23,21 +23,25 @@ const (
 	credentialTokenPrefix       = "pac_"
 	credentialDefaultTTLSeconds = 900
 	credentialMinTTLSeconds     = 60
-	credentialMaxTTLSeconds     = 1800
+	credentialMaxTTLSeconds     = 7200
 	credentialMaxActivePerUser  = 10
-	credentialNameMaxLength     = 64
+	credentialNoteMaxLength     = 200
 	credentialCleanupInterval   = 5 * time.Minute
+	accessCredentialSecretType  = "access_credential"
+	accessCredentialSecretField = "token"
 )
 
 // AccessCredentialView 是临时访问凭据的列表投影（不含 token）。
 type AccessCredentialView struct {
 	ID              string     `json:"id"`
-	Name            string     `json:"name"`
+	Note            string     `json:"note"`
 	Username        string     `json:"username"`
 	DisplayName     string     `json:"displayName"`
 	TokenPrefix     string     `json:"tokenPrefix"`
 	Scope           string     `json:"scope"`
 	AllowManagement bool       `json:"allowManagement"`
+	AllowSecrets    bool       `json:"allowSecrets"`
+	CanRevealToken  bool       `json:"canRevealToken"`
 	Status          string     `json:"status"`
 	ExpiresAt       time.Time  `json:"expiresAt"`
 	RevokedAt       *time.Time `json:"revokedAt,omitempty"`
@@ -45,17 +49,18 @@ type AccessCredentialView struct {
 	CreatedAt       time.Time  `json:"createdAt"`
 }
 
-// AccessCredentialCreated 只在创建响应中返回一次明文 token。
+// AccessCredentialCreated 在创建响应中返回明文 token。
 type AccessCredentialCreated struct {
 	AccessCredentialView
 	Token string `json:"token"`
 }
 
 type AccessCredentialCreateInput struct {
-	Name            string `json:"name"`
-	ExpiresInSeconds int   `json:"expiresInSeconds"`
-	Scope           string `json:"scope"`
-	AllowManagement bool   `json:"allowManagement"`
+	Note             string `json:"note"`
+	ExpiresInSeconds int    `json:"expiresInSeconds"`
+	Scope            string `json:"scope"`
+	AllowManagement  bool   `json:"allowManagement"`
+	AllowSecrets     bool   `json:"allowSecrets"`
 }
 
 // CleanupExpiredCredentials removes temporary access credentials that have expired.
@@ -123,16 +128,16 @@ func (s *Service) ListAccessCredentials(ctx context.Context, userID string) ([]A
 }
 
 func (s *Service) CreateAccessCredential(ctx context.Context, userID string, input AccessCredentialCreateInput) (AccessCredentialCreated, error) {
-	name := strings.TrimSpace(input.Name)
-	if name == "" || len(name) > credentialNameMaxLength {
-		return AccessCredentialCreated{}, panelerr.Validation("invalid_credential_name", "Credential name must be 1..64 characters")
+	note := strings.TrimSpace(input.Note)
+	if len([]rune(note)) > credentialNoteMaxLength {
+		return AccessCredentialCreated{}, panelerr.Validation("invalid_credential_note", "Credential note must be at most 200 characters")
 	}
 	ttl := input.ExpiresInSeconds
 	if ttl == 0 {
 		ttl = credentialDefaultTTLSeconds
 	}
 	if ttl < credentialMinTTLSeconds || ttl > credentialMaxTTLSeconds {
-		return AccessCredentialCreated{}, panelerr.Validation("invalid_credential_expiry", "Credential expiry must be between 60 and 1800 seconds")
+		return AccessCredentialCreated{}, panelerr.Validation("invalid_credential_expiry", "Credential expiry must be between 60 and 7200 seconds")
 	}
 	scope := strings.TrimSpace(input.Scope)
 	if scope == "" {
@@ -152,8 +157,17 @@ func (s *Service) CreateAccessCredential(ctx context.Context, userID string, inp
 	if _, err := rand.Read(raw); err != nil {
 		return AccessCredentialCreated{}, err
 	}
+	credID := id.New("acr")
 	token := credentialTokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
 	hash := sha256Hex(token)
+	tokenCiphertext := ""
+	if s.secretStore != nil {
+		encrypted, err := s.secretStore.Encrypt(credID, accessCredentialSecretType, accessCredentialSecretField, []byte(token))
+		if err != nil {
+			return AccessCredentialCreated{}, err
+		}
+		tokenCiphertext = encrypted
+	}
 	var credential *models.AccessCredential
 	if err := orm.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var currentGen int64
@@ -177,13 +191,15 @@ func (s *Service) CreateAccessCredential(ctx context.Context, userID string, inp
 			return panelerr.Validation("credential_limit_reached", "Too many active access credentials")
 		}
 		credential = &models.AccessCredential{
-			ID:              id.New("acr"),
+			ID:              credID,
 			UserID:          user.ID,
-			Name:            name,
+			Note:            note,
 			TokenHash:       hash,
 			TokenPrefix:     token[:12],
+			TokenCiphertext: tokenCiphertext,
 			Scope:           scope,
 			AllowManagement: input.AllowManagement,
+			AllowSecrets:    input.AllowSecrets,
 			UserGeneration:  currentGen,
 			ExpiresAt:       now.Add(time.Duration(ttl) * time.Second),
 			CreatedAt:       now,
@@ -194,6 +210,40 @@ func (s *Service) CreateAccessCredential(ctx context.Context, userID string, inp
 	}
 	user.Generation = credential.UserGeneration
 	return AccessCredentialCreated{AccessCredentialView: accessCredentialView(*credential, user), Token: token}, nil
+}
+
+// RevealAccessCredentialToken returns the decrypted raw token of an active temporary
+// access credential owned by userID so the owner can view and copy it repeatedly.
+func (s *Service) RevealAccessCredentialToken(ctx context.Context, userID, credentialID string) (string, error) {
+	if s.secretStore == nil {
+		return "", panelerr.Conflict("credential_token_unavailable", "Credential token is not available for viewing")
+	}
+	var credential models.AccessCredential
+	if err := orm.New(s.db).From("access_credentials").Where("id = ?", credentialID).First(ctx, &credential); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", panelerr.NotFound("access credential")
+		}
+		return "", err
+	}
+	if credential.UserID != userID {
+		return "", panelerr.Forbidden("permission_denied", "Permission denied")
+	}
+	user, err := s.accountByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	now := time.Now().UTC()
+	if credential.RevokedAt != nil || credential.UserGeneration != user.Generation || !now.Before(credential.ExpiresAt) {
+		return "", panelerr.Conflict("credential_token_unavailable", "Credential token is not available for viewing")
+	}
+	if strings.TrimSpace(credential.TokenCiphertext) == "" {
+		return "", panelerr.Conflict("credential_token_unavailable", "Credential token is not available for viewing")
+	}
+	plain, err := s.secretStore.Decrypt(credential.ID, accessCredentialSecretType, accessCredentialSecretField, credential.TokenCiphertext)
+	if err != nil {
+		return "", err
+	}
+	return string(plain), nil
 }
 
 func (s *Service) RevokeAccessCredential(ctx context.Context, userID string, canManageOthers bool, credentialID string) error {
@@ -244,6 +294,9 @@ func (s *Service) validateCredential(ctx context.Context, token string) (Session
 	if !credential.AllowManagement {
 		permissions = filterOutManagementPermissions(permissions)
 	}
+	if !credential.AllowSecrets {
+		permissions = filterOutSecretPermissions(permissions)
+	}
 	if credential.LastUsedAt == nil || now.Sub(*credential.LastUsedAt) > time.Minute {
 		s.scheduleCredentialLastUsed(credential.ID, now)
 	}
@@ -252,7 +305,7 @@ func (s *Service) validateCredential(ctx context.Context, token string) (Session
 		IsBuiltinAdmin: entry.Builtin, Roles: roles, Permissions: permissions,
 		Token: token, ExpiresAt: credential.ExpiresAt, MustChangePassword: entry.MustChangePassword,
 		AuthKind: "credential", CredentialID: credential.ID, CredentialScope: credential.Scope,
-		AllowManagement: credential.AllowManagement,
+		AllowManagement: credential.AllowManagement, AllowSecrets: credential.AllowSecrets,
 	}, true
 }
 
@@ -260,6 +313,17 @@ func filterOutManagementPermissions(permissions []string) []string {
 	out := make([]string, 0, len(permissions))
 	for _, key := range permissions {
 		if key == "access.users.manage" || key == "access.roles.manage" {
+			continue
+		}
+		out = append(out, key)
+	}
+	return out
+}
+
+func filterOutSecretPermissions(permissions []string) []string {
+	out := make([]string, 0, len(permissions))
+	for _, key := range permissions {
+		if key == "secrets.read" || key == "keyassets.export" {
 			continue
 		}
 		out = append(out, key)
@@ -339,8 +403,9 @@ func accessCredentialView(row models.AccessCredential, owner account) AccessCred
 		status = "expired"
 	}
 	return AccessCredentialView{
-		ID: row.ID, Name: row.Name, Username: owner.Username, DisplayName: owner.DisplayName,
+		ID: row.ID, Note: row.Note, Username: owner.Username, DisplayName: owner.DisplayName,
 		TokenPrefix: row.TokenPrefix, Scope: row.Scope, AllowManagement: row.AllowManagement,
+		AllowSecrets: row.AllowSecrets, CanRevealToken: status == "active" && strings.TrimSpace(row.TokenCiphertext) != "",
 		Status: status, ExpiresAt: row.ExpiresAt, RevokedAt: row.RevokedAt,
 		LastUsedAt: row.LastUsedAt, CreatedAt: row.CreatedAt,
 	}

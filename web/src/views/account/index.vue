@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ClipboardList, Plus, RefreshCcw, Trash2 } from '@/icons';
+import { ClipboardList, Eye, Plus, RefreshCcw, Trash2 } from '@/icons';
 import { accessCredentialsApi, type AccessCredential, type AccessCredentialCreated as CreatedCredential } from '@/api/access';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
@@ -42,13 +42,18 @@ const credentialsError = ref('');
 const createOpen = ref(false);
 const creating = ref(false);
 const created = ref<CreatedCredential | null>(null);
-const name = ref('');
+const note = ref('');
 const minutes = ref(15);
 const scope = ref<'readonly' | 'readwrite'>('readonly');
 const allowManagement = ref(false);
+const allowSecrets = ref(false);
 const revokeTarget = ref<AccessCredential | null>(null);
+const viewTarget = ref<AccessCredential | null>(null);
+const viewedToken = ref('');
+const viewingToken = ref(false);
 
 const canManageAccess = computed(() => session.canAny(['access.users.manage', 'access.roles.manage', 'access.credentials.manage']));
+const canReadSecrets = computed(() => session.canAny(['secrets.read', 'keyassets.export']));
 const isTempCredential = computed(() => session.authKind === 'credential');
 const nowMs = ref(Date.now());
 let countdownTimer: number | undefined;
@@ -74,6 +79,10 @@ function formatCredentialOwner(row: AccessCredential) {
   return display || username || actingUserLabel.value;
 }
 
+function formatCredentialLabel(row: AccessCredential) {
+  return row.note.trim() || row.tokenPrefix;
+}
+
 function formatCredentialRemaining(row: AccessCredential) {
   if (row.status !== 'active') return '—';
   const secs = remainingSeconds(row.expiresAt, nowMs.value);
@@ -86,7 +95,7 @@ watch(createOpen, (open) => {
 });
 
 const credentialColumns = computed(() => [
-  { key: 'name', label: t('account.credentials.name') },
+  { key: 'note', label: t('account.credentials.note') },
   { key: 'actingUser', label: t('account.credentials.actingUser') },
   { key: 'scope', label: t('account.credentials.scope') },
   { key: 'status', label: t('common.status') },
@@ -141,23 +150,24 @@ async function loadCredentials() {
 }
 
 function openCreate() {
-  name.value = '';
+  note.value = '';
   minutes.value = 15;
   scope.value = 'readonly';
   allowManagement.value = false;
+  allowSecrets.value = false;
   created.value = null;
   createOpen.value = true;
 }
 
 async function createCredential() {
-  if (!name.value.trim()) return;
   creating.value = true;
   try {
     created.value = await accessCredentialsApi.create({
-      name: name.value.trim(),
-      expiresInSeconds: Math.min(30, Math.max(1, minutes.value)) * 60,
+      note: note.value.trim(),
+      expiresInSeconds: Math.min(120, Math.max(1, minutes.value)) * 60,
       scope: scope.value,
       allowManagement: scope.value === 'readwrite' && allowManagement.value,
+      allowSecrets: canReadSecrets.value && allowSecrets.value,
     });
     await loadCredentials();
   } catch (err) {
@@ -167,10 +177,25 @@ async function createCredential() {
   }
 }
 
-async function copyToken() {
-  if (!created.value) return;
+async function openViewToken(row: AccessCredential) {
+  viewTarget.value = row;
+  viewedToken.value = '';
+  viewingToken.value = true;
   try {
-    await navigator.clipboard.writeText(created.value.token);
+    const res = await accessCredentialsApi.revealToken(row.id);
+    viewedToken.value = res.token;
+  } catch (err) {
+    viewTarget.value = null;
+    notifyError(err instanceof Error ? err.message : t('account.credentials.revealFailed'), err);
+  } finally {
+    viewingToken.value = false;
+  }
+}
+
+async function copyTokenValue(value: string) {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
     notifySuccess(t('common.copied'));
   } catch {
     // Clipboard access may be denied; the token stays selectable in the field.
@@ -285,7 +310,12 @@ onBeforeUnmount(() => {
             :loading="credentialsLoading && !credentials.length"
             :loading-label="t('common.loading')"
           >
-            <template #name="{ row }">{{ row.name }}</template>
+            <template #note="{ row }">
+              <div class="grid gap-0.5">
+                <span>{{ row.note || '—' }}</span>
+                <span class="font-mono text-caption text-muted-foreground">{{ row.tokenPrefix }}…</span>
+              </div>
+            </template>
             <template #actingUser="{ row }">{{ formatCredentialOwner(row) }}</template>
             <template #scope="{ row }">{{ t(`account.credentials.scopeValue.${row.scope}`) }}</template>
             <template #status="{ row }">
@@ -296,13 +326,22 @@ onBeforeUnmount(() => {
             <template #remaining="{ row }">{{ formatCredentialRemaining(row) }}</template>
             <template #expiresAt="{ row }">{{ formatDateTime(row.expiresAt) }}</template>
             <template #actions="{ row }">
-              <IconButton
-                :label="t('account.credentials.revoke')"
-                :disabled="row.status !== 'active' || (isTempCredential && session.credentialScope === 'readonly')"
-                @click="revokeTarget = row"
-              >
-                <Trash2 />
-              </IconButton>
+              <div class="flex items-center justify-end gap-1">
+                <IconButton
+                  v-if="!isTempCredential && row.canRevealToken"
+                  :label="t('account.credentials.viewToken')"
+                  @click="openViewToken(row)"
+                >
+                  <Eye />
+                </IconButton>
+                <IconButton
+                  :label="t('account.credentials.revoke')"
+                  :disabled="row.status !== 'active' || (isTempCredential && session.credentialScope === 'readonly')"
+                  @click="revokeTarget = row"
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
             </template>
             <template #empty>
               <EmptyState variant="inset" :title="t('account.credentials.empty')" />
@@ -315,14 +354,21 @@ onBeforeUnmount(() => {
     <Dialog v-model:open="createOpen" :title="t('account.credentials.createTitle')" width="wide">
       <div class="grid gap-4">
         <template v-if="!created">
-          <FormField :label="t('account.credentials.name')">
+          <FormField :label="t('account.credentials.note')">
             <template #default="{ id, describedBy, invalid }">
-              <Input :id="id" v-model="name" :aria-describedby="describedBy" :invalid="invalid" />
+              <Input
+                :id="id"
+                v-model="note"
+                :maxlength="200"
+                :placeholder="t('account.credentials.notePlaceholder')"
+                :aria-describedby="describedBy"
+                :invalid="invalid"
+              />
             </template>
           </FormField>
           <FormField :label="t('account.credentials.expiry')">
             <template #default="{ id, describedBy, invalid }">
-              <NumberBox :id="id" v-model="minutes" :min="1" :max="30" :aria-describedby="describedBy" :invalid="invalid" />
+              <NumberBox :id="id" v-model="minutes" :min="1" :max="120" :aria-describedby="describedBy" :invalid="invalid" />
             </template>
           </FormField>
           <div class="grid gap-2">
@@ -330,16 +376,18 @@ onBeforeUnmount(() => {
             <RadioButton v-model="scope" value="readonly" :label="t('account.credentials.scopeValue.readonly')" />
             <RadioButton v-model="scope" value="readwrite" :label="t('account.credentials.scopeValue.readwrite')" />
           </div>
+          <template v-if="canReadSecrets">
+            <Checkbox v-model="allowSecrets" :label="t('account.credentials.allowSecrets')" />
+          </template>
           <template v-if="canManageAccess">
             <Checkbox v-model="allowManagement" :disabled="scope !== 'readwrite'" :label="t('account.credentials.allowManagement')" />
             <InfoBar tone="warning">{{ t('account.credentials.allowManagementHint') }}</InfoBar>
           </template>
         </template>
         <template v-else>
-          <InfoBar tone="warning">{{ t('account.credentials.tokenOnce') }}</InfoBar>
           <div class="flex gap-2">
             <Input :model-value="created.token" readonly class="font-mono" />
-            <IconButton :label="t('common.copy')" @click="copyToken"><ClipboardList /></IconButton>
+            <IconButton :label="t('common.copy')" @click="copyTokenValue(created.token)"><ClipboardList /></IconButton>
           </div>
           <p class="m-0 text-xs text-muted-foreground">{{ t('account.credentials.expiresAt') }}: {{ formatDateTime(created.expiresAt) }}</p>
         </template>
@@ -353,12 +401,32 @@ onBeforeUnmount(() => {
       </template>
     </Dialog>
 
+    <Dialog
+      :open="Boolean(viewTarget)"
+      :title="t('account.credentials.viewTokenTitle')"
+      width="wide"
+      @update:open="(open) => { if (!open) { viewTarget = null; viewedToken = ''; } }"
+    >
+      <div class="grid gap-3">
+        <div class="flex gap-2">
+          <Input :model-value="viewingToken ? t('common.loading') : viewedToken" readonly class="font-mono" />
+          <IconButton :label="t('common.copy')" :disabled="viewingToken || !viewedToken" @click="copyTokenValue(viewedToken)"><ClipboardList /></IconButton>
+        </div>
+        <p v-if="viewTarget" class="m-0 text-xs text-muted-foreground">
+          {{ t('account.credentials.expiresAt') }}: {{ formatDateTime(viewTarget.expiresAt) }}
+        </p>
+      </div>
+      <template #footer>
+        <Button variant="primary" @click="viewTarget = null; viewedToken = ''">{{ t('common.close') }}</Button>
+      </template>
+    </Dialog>
+
     <ConfirmDialog
       :open="Boolean(revokeTarget)"
       tone="danger"
       :title="t('account.credentials.revokeTitle')"
-      :description="revokeTarget ? t('account.credentials.revokeConfirm', { name: revokeTarget.name }) : ''"
-      :impact="revokeTarget ? t('account.credentials.revokeConfirm', { name: revokeTarget.name }) : ''"
+      :description="revokeTarget ? t('account.credentials.revokeConfirm', { name: formatCredentialLabel(revokeTarget) }) : ''"
+      :impact="revokeTarget ? t('account.credentials.revokeConfirm', { name: formatCredentialLabel(revokeTarget) }) : ''"
       :confirm-label="t('account.credentials.revoke')"
       :cancel-label="t('common.cancel')"
       checkbox-label=""

@@ -887,11 +887,13 @@ func (*UserRole) TableName() string { return "user_roles" }
 type AccessCredential struct {
 	ID              string     `orm:"primary_key"`
 	UserID          string     `orm:"not_null;references:users(id)"`
-	Name            string     `orm:"not_null"`
+	Note            string     `orm:"not_null;default:''"`
 	TokenHash       string     `orm:"not_null"`
 	TokenPrefix     string     `orm:"not_null"`
+	TokenCiphertext string     `orm:"not_null;default:''"`
 	Scope           string     `orm:"not_null;default:'readwrite'"`
 	AllowManagement bool       `orm:"not_null;default:0"`
+	AllowSecrets    bool       `orm:"not_null;default:0"`
 	UserGeneration  int64      `orm:"not_null;default:1"`
 	ExpiresAt       time.Time  `orm:"not_null"`
 	RevokedAt       *time.Time `orm:"column:revoked_at"`

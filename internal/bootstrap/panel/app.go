@@ -168,7 +168,7 @@ func New(cfg config.Config) (*App, error) {
 			_ = cacheSvc.Close()
 		}
 	}()
-	authSvc, err := auth.NewService(store.AppDB(), cfg, settingsSvc, auth.WithCache(cacheSvc))
+	authSvc, err := auth.NewService(store.AppDB(), cfg, settingsSvc, auth.WithCache(cacheSvc), auth.WithSecretStore(secretStore))
 	if err != nil {
 		_ = store.Close()
 		return nil, err

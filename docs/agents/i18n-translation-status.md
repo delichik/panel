@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮临时访问凭据优化（2026-12-06）：前端新增 `account.credentials.{note,notePlaceholder,allowSecrets,viewToken,viewTokenTitle,revealFailed}` 共 6 个键并更新 `account.credentials.description`，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端更新 `invalid_credential_expiry` 为 60..7200 秒并新增 `invalid_credential_note`、`credential_token_unavailable` 中文翻译（`i18n_test.go` 覆盖）。
+
 - 本轮系统一级菜单重命名与备份/WebDAV 独立页（2026-12-06）：前端新增 `layout.nav.system`、`routes.backups.{title,description}`、`routes.webdav.{title,description}` 共 5 个键，并更新 `routes.settings.description`，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端未新增错误码。
 
 - 本轮设置页备份/WebDAV 自动保存与本地校验词条（2026-12-05）：前端新增 `settingsPage.backupPasswordTooShort` 与 `settingsPage.webdav.{usernameRequired,passwordSaved,passwordTooShort,passwordRequiredBeforeEnable}` 共 5 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端未新增错误码，未删除既有词条。

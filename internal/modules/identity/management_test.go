@@ -168,7 +168,7 @@ func TestRoleAndUserLifecycle(t *testing.T) {
 func TestAccessCredentialLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := newTestService(t)
-	createTestUser(t, svc, "reader", "reader-password", "servers.view", "servers.manage")
+	createTestUser(t, svc, "reader", "reader-password", "servers.view", "servers.manage", "keyassets.view", "keyassets.export")
 	sess, err := svc.Login(ctx, "reader", "reader-password")
 	if err != nil {
 		t.Fatalf("login: %v", err)
@@ -177,36 +177,64 @@ func TestAccessCredentialLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("finish first login: %v", err)
 	}
-	created, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Name: "ci", ExpiresInSeconds: 900, Scope: "readonly"})
+	// Empty note and 2-hour expiry (7200s) are valid.
+	created, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Note: "", ExpiresInSeconds: 7200, Scope: "readonly"})
 	if err != nil {
 		t.Fatalf("create credential: %v", err)
 	}
-	if created.Token == "" || !strings.HasPrefix(created.Token, "pac_") {
-		t.Fatalf("unexpected token: %q", created.Token)
+	if created.Token == "" || !strings.HasPrefix(created.Token, "pac_") || !created.CanRevealToken {
+		t.Fatalf("unexpected created credential: %#v", created)
+	}
+	// Token can be revealed repeatedly by owner while active.
+	for i := 0; i < 2; i++ {
+		revealed, err := svc.RevealAccessCredentialToken(ctx, sess.UserID, created.ID)
+		if err != nil || revealed != created.Token {
+			t.Fatalf("reveal #%d = (%q, %v), want %q", i, revealed, err, created.Token)
+		}
 	}
 	credSess, ok := svc.Validate(ctx, created.Token)
-	if !ok || credSess.AuthKind != "credential" || credSess.CredentialScope != "readonly" {
+	if !ok || credSess.AuthKind != "credential" || credSess.CredentialScope != "readonly" || credSess.AllowSecrets {
 		t.Fatalf("credential session = %#v, ok=%v", credSess, ok)
 	}
 	if contains(credSess.Permissions, "servers.manage") {
 		t.Fatalf("readonly credential must not carry write permissions: %v", credSess.Permissions)
 	}
-	if _, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Name: "bad", ExpiresInSeconds: 900, Scope: "readonly", AllowManagement: true}); err == nil {
+	if _, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Note: "bad", ExpiresInSeconds: 900, Scope: "readonly", AllowManagement: true}); err == nil {
 		t.Fatal("readonly credential must not allow management")
 	}
-	if _, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Name: "long", ExpiresInSeconds: 1801}); err == nil {
-		t.Fatal("expiry above 30 minutes must be rejected")
+	if _, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Note: "long", ExpiresInSeconds: 7201}); err == nil {
+		t.Fatal("expiry above 2 hours must be rejected")
 	}
 	if err := svc.RevokeAccessCredential(ctx, sess.UserID, false, created.ID); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
+	if _, err := svc.RevealAccessCredentialToken(ctx, sess.UserID, created.ID); err == nil {
+		t.Fatal("revoked credential token must not be revealable")
+	}
 	if _, ok := svc.Validate(ctx, created.Token); ok {
 		t.Fatal("revoked credential must not validate")
+	}
+	// AllowSecrets=false strips secret permissions even on readwrite credentials; AllowSecrets=true preserves them.
+	noSecrets, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Note: "no-secrets", ExpiresInSeconds: 900, Scope: "readwrite", AllowSecrets: false})
+	if err != nil {
+		t.Fatalf("create no-secrets credential: %v", err)
+	}
+	noSecretsSess, ok := svc.Validate(ctx, noSecrets.Token)
+	if !ok || contains(noSecretsSess.Permissions, "keyassets.export") {
+		t.Fatalf("credential with AllowSecrets=false must strip secret permissions: %#v", noSecretsSess.Permissions)
+	}
+	withSecrets, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Note: "with-secrets", ExpiresInSeconds: 900, Scope: "readwrite", AllowSecrets: true})
+	if err != nil {
+		t.Fatalf("create with-secrets credential: %v", err)
+	}
+	withSecretsSess, ok := svc.Validate(ctx, withSecrets.Token)
+	if !ok || !withSecretsSess.AllowSecrets || !contains(withSecretsSess.Permissions, "keyassets.export") {
+		t.Fatalf("credential with AllowSecrets=true should preserve secret permissions: %#v", withSecretsSess.Permissions)
 	}
 	if err := svc.BumpUserGeneration(ctx, sess.UserID); err != nil {
 		t.Fatalf("bump generation: %v", err)
 	}
-	second, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Name: "ci2", ExpiresInSeconds: 900, Scope: "readwrite"})
+	second, err := svc.CreateAccessCredential(ctx, sess.UserID, AccessCredentialCreateInput{Note: "ci2", ExpiresInSeconds: 900, Scope: "readwrite"})
 	if err != nil {
 		t.Fatalf("create second credential: %v", err)
 	}
@@ -308,7 +336,7 @@ func TestUserRoleAndCredentialBugfixes(t *testing.T) {
 	// 4. Generation bump marks previous credentials revoked in list and frees active quota.
 	for i := 0; i < credentialMaxActivePerUser; i++ {
 		if _, err := svc.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-			Name: "batch", ExpiresInSeconds: 600, Scope: "readonly",
+			Note: "batch", ExpiresInSeconds: 600, Scope: "readonly",
 		}); err != nil {
 			t.Fatalf("create cred %d: %v", i, err)
 		}
@@ -326,7 +354,7 @@ func TestUserRoleAndCredentialBugfixes(t *testing.T) {
 		}
 	}
 	if _, err := svc.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-		Name: "after-bump", ExpiresInSeconds: 600, Scope: "readonly",
+		Note: "after-bump", ExpiresInSeconds: 600, Scope: "readonly",
 	}); err != nil {
 		t.Fatalf("create credential after generation bump should succeed: %v", err)
 	}
@@ -340,7 +368,7 @@ func TestExpiredAccessCredentialsAreAutomaticallyDeleted(t *testing.T) {
 		t.Fatalf("login: %v", err)
 	}
 	created, err := svc.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-		Name: "short", ExpiresInSeconds: 60, Scope: "readonly",
+		Note: "short", ExpiresInSeconds: 60, Scope: "readonly",
 	})
 	if err != nil {
 		t.Fatalf("create credential: %v", err)
@@ -369,7 +397,7 @@ func TestExpiredAccessCredentialsAreAutomaticallyDeleted(t *testing.T) {
 
 	// CleanupExpiredCredentials also removes expired rows globally.
 	second, err := svc.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
-		Name: "short2", ExpiresInSeconds: 60, Scope: "readonly",
+		Note: "short2", ExpiresInSeconds: 60, Scope: "readonly",
 	})
 	if err != nil {
 		t.Fatalf("create second: %v", err)

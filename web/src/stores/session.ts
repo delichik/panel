@@ -18,6 +18,7 @@ export const useSessionStore = defineStore('session', {
     authKind: '' as '' | 'session' | 'credential',
     credentialScope: '' as '' | 'readonly' | 'readwrite',
     allowManagement: false,
+    allowSecrets: false,
     expiresAt: '',
     user: null as AuthUser | null,
     roles: [] as AuthRole[],
@@ -33,6 +34,7 @@ export const useSessionStore = defineStore('session', {
       this.authKind = this.authenticated ? (session.authKind ?? 'session') : '';
       this.credentialScope = this.authenticated ? (session.credentialScope ?? '') : '';
       this.allowManagement = Boolean(this.authenticated && session.allowManagement);
+      this.allowSecrets = Boolean(this.authenticated && session.allowSecrets);
       this.expiresAt = this.authenticated ? (session.expiresAt ?? '') : '';
       this.user = session.user ?? null;
       this.roles = session.roles ?? [];
@@ -51,6 +53,7 @@ export const useSessionStore = defineStore('session', {
       this.authKind = '';
       this.credentialScope = '';
       this.allowManagement = false;
+      this.allowSecrets = false;
       this.expiresAt = '';
       this.user = null;
       this.roles = [];

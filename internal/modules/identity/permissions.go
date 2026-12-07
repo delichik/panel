@@ -246,6 +246,8 @@ func CredentialRequestBlocked(sess Session, method, path string) (string, bool) 
 		return "credential_scope_restricted", true
 	case method == "POST" && path == "/api/v1/access-credentials":
 		return "credential_scope_restricted", true
+	case strings.HasPrefix(path, "/api/v1/access-credentials/") && strings.HasSuffix(path, "/token"):
+		return "credential_scope_restricted", true
 	case !sess.AllowManagement && (strings.HasPrefix(path, "/api/v1/users") || strings.HasPrefix(path, "/api/v1/roles")):
 		return "credential_scope_restricted", true
 	}

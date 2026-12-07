@@ -166,7 +166,28 @@ func preAppMigrationSteps() []orm.Step {
 		{ID: "migrate_auth_accounts_to_users", Run: func(ctx context.Context, tx *sql.Tx) error {
 			return migrateAuthAccountsToUsersOn(ctx, tx)
 		}},
+		{ID: "migrate_access_credential_name_to_note", Run: func(ctx context.Context, tx *sql.Tx) error {
+			return migrateAccessCredentialNameToNoteOn(ctx, tx)
+		}},
 	}
+}
+
+func migrateAccessCredentialNameToNoteOn(ctx context.Context, q migrationExecutor) error {
+	exists, err := tableExistsOn(ctx, q, "access_credentials")
+	if err != nil || !exists {
+		return err
+	}
+	cols, err := tableColumnsOn(ctx, q, "access_credentials")
+	if err != nil || !cols["name"] {
+		return err
+	}
+	if !cols["note"] {
+		if _, err := q.ExecContext(ctx, `ALTER TABLE access_credentials ADD COLUMN note TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	_, err = q.ExecContext(ctx, `UPDATE access_credentials SET note = TRIM(COALESCE(name, '')) WHERE TRIM(COALESCE(note, '')) = '' AND TRIM(COALESCE(name, '')) <> ''`)
+	return err
 }
 
 // migrateAuthAccountsToUsersOn 把旧版单管理员账户复制到 users，并创建内置

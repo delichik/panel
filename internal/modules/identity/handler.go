@@ -177,6 +177,7 @@ func sessionPayload(sess Session, authenticated bool) map[string]any {
 		payload["credentialId"] = sess.CredentialID
 		payload["credentialScope"] = sess.CredentialScope
 		payload["allowManagement"] = sess.AllowManagement
+		payload["allowSecrets"] = sess.AllowSecrets
 	}
 	return payload
 }

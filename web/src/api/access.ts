@@ -58,12 +58,14 @@ export interface AccessUser {
 
 export interface AccessCredential {
   id: string;
-  name: string;
+  note: string;
   username?: string;
   displayName?: string;
   tokenPrefix: string;
   scope: 'readonly' | 'readwrite';
   allowManagement: boolean;
+  allowSecrets: boolean;
+  canRevealToken: boolean;
   status: 'active' | 'expired' | 'revoked';
   expiresAt: string;
   revokedAt?: string;
@@ -134,8 +136,11 @@ export const accessCredentialsApi = {
   list() {
     return apiClient.get<{ items: AccessCredential[] }>('/access-credentials');
   },
-  create(input: { name: string; expiresInSeconds: number; scope: 'readonly' | 'readwrite'; allowManagement: boolean }) {
+  create(input: { note?: string; expiresInSeconds: number; scope: 'readonly' | 'readwrite'; allowManagement: boolean; allowSecrets?: boolean }) {
     return apiClient.post<AccessCredentialCreated>('/access-credentials', input);
+  },
+  revealToken(id: string) {
+    return apiClient.get<{ token: string }>(`/access-credentials/${id}/token`);
   },
   revoke(id: string) {
     return apiClient.delete<void>(`/access-credentials/${id}`);
