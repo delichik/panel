@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.events.title')" :description="t('routes.events.description')">
+  <ConsolePage :title="t('routes.events.title')">
         <template #actions>
           <Button
             v-if="canManageEventSettings"

@@ -570,7 +570,7 @@ onBeforeUnmount(() => {
 <template>
   <TableDetailLayout class="h-full" :has-detail="detailOpen">
     <template #list>
-      <ConsolePage :title="t('routes.servers.title')" :description="t('routes.servers.description')">
+      <ConsolePage :title="t('routes.servers.title')">
         <ListPage :state="listState">
           <template #toolbar>
             <ListCommandBar :label="t('routes.servers.title')">

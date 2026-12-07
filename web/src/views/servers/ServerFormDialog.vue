@@ -473,7 +473,7 @@ async function saveQuickCredential() {
                 <Input :id="id" v-model="form.socks5Username" :aria-describedby="describedBy" :invalid="invalid" />
               </FormField>
             </div>
-            <FormField id="server-form-socks5-password" v-slot="{ id, describedBy }" :label="t('serversPage.proxy.socks5Password')" :hint="t('serversPage.proxy.socks5AuthHint')">
+            <FormField id="server-form-socks5-password" v-slot="{ id, describedBy }" :label="t('serversPage.proxy.socks5Password')" :tip="t('serversPage.proxy.socks5AuthHint')">
               <Input :id="id" v-model="form.socks5Password" :aria-describedby="describedBy" type="password" autocomplete="new-password" :placeholder="socks5PasswordStored ? t('serversPage.proxy.socks5PasswordKeep') : ''" />
             </FormField>
           </template>

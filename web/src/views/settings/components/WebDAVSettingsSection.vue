@@ -277,7 +277,7 @@ onBeforeUnmount(dispose);
     </InfoBar>
 
     <!-- 1. Standalone WebDAV Service Configuration -->
-    <SettingsSection :title="t('settingsPage.webdav.serviceTitle')" :description="t('settingsPage.webdav.serviceDescription')">
+    <SettingsSection :title="t('settingsPage.webdav.serviceTitle')" :tip="t('settingsPage.webdav.serviceDescription')">
       <template #actions>
         <AutoSaveStatus
           :status="serviceAutoSave.status.value"
@@ -288,7 +288,7 @@ onBeforeUnmount(dispose);
 
       <SettingsCard
         :title="t('settingsPage.webdav.enabled')"
-        :description="t('settingsPage.webdav.enabledHint')"
+        :tip="t('settingsPage.webdav.enabledHint')"
         :invalid="Boolean(fieldErrors.enabled)"
       >
         <template #control>
@@ -299,7 +299,7 @@ onBeforeUnmount(dispose);
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.webdav.endpoint')" :description="t('settingsPage.webdav.endpointHint')">
+      <SettingsCard :title="t('settingsPage.webdav.endpoint')" :tip="t('settingsPage.webdav.endpointHint')">
         <template #control>
           <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <code class="max-w-full truncate rounded-control border border-divider bg-muted px-2.5 py-1.5 text-caption text-foreground">{{ webdavRootUrl }}</code>
@@ -339,7 +339,7 @@ onBeforeUnmount(dispose);
 
       <SettingsCard
         :title="t('settingsPage.webdav.password')"
-        :description="t('settingsPage.webdav.passwordHint')"
+        :tip="t('settingsPage.webdav.passwordHint')"
         :invalid="passwordTooShort"
       >
         <template #control>
@@ -378,7 +378,7 @@ onBeforeUnmount(dispose);
     </SettingsSection>
 
     <!-- 2. Mounted Read-Only Directories -->
-    <SettingsSection :title="t('settingsPage.webdav.mountsTitle')" :description="t('settingsPage.webdav.mountsDescription')">
+    <SettingsSection :title="t('settingsPage.webdav.mountsTitle')" :tip="t('settingsPage.webdav.mountsDescription')">
       <template #actions>
         <AutoSaveStatus
           :status="mountsAutoSave.status.value"
@@ -391,7 +391,7 @@ onBeforeUnmount(dispose);
         v-for="mount in mounts"
         :key="mount.id"
         :title="mountTitle(mount.id)"
-        :description="mountDescription(mount.id)"
+        :tip="mountDescription(mount.id)"
       >
         <template #control>
           <div class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">

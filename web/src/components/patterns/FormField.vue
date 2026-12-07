@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
+import LabelTip from './LabelTip.vue';
 
 /**
- * WinUI 3 表单字段：Caption label（12/400，secondary 色）+ 控件 + Caption hint/error。
+ * WinUI 3 表单字段：Caption label（12/400，secondary 色）+ 可选 LabelTip + 控件 + Caption hint/error。
  *
  * 控件由调用方作为默认插槽传入，组件通过插槽属性下发无障碍接线：
  * `id` / `describedBy` / `invalid` / `required` / `disabled`，调用方把它们绑到
@@ -18,6 +19,8 @@ const props = withDefaults(defineProps<{
   label?: string;
   /** 控件 id；缺省时按实例生成，调用方应使用插槽属性里的 id。 */
   id?: string;
+  /** label 后方的问号/信息提示浮层，替代冗长的下方说明文字。 */
+  tip?: string;
   hint?: string;
   error?: string;
   /** 强制无效态（即使暂无文案）；默认由 error 推导。 */
@@ -27,6 +30,7 @@ const props = withDefaults(defineProps<{
   layout?: 'vertical' | 'horizontal';
 }>(), {
   label: '',
+  tip: '',
   hint: '',
   error: '',
   invalid: false,
@@ -65,15 +69,18 @@ const slotProps = computed(() => ({
     ]"
   >
     <div v-if="label || $slots.label" class="grid min-w-0 gap-0.5" :class="layout === 'horizontal' ? 'sm:pt-2' : undefined">
-      <label
-        v-if="label || $slots.label"
-        :for="fieldId"
-        class="text-caption font-normal"
-        :class="isInvalid ? 'text-danger' : 'text-muted-foreground'"
-      >
-        <slot name="label">{{ label }}</slot>
-        <span v-if="required" class="ml-1 text-danger" aria-hidden="true">*</span>
-      </label>
+      <div class="inline-flex min-w-0 items-center gap-1">
+        <label
+          v-if="label || $slots.label"
+          :for="fieldId"
+          class="text-caption font-normal"
+          :class="isInvalid ? 'text-danger' : 'text-muted-foreground'"
+        >
+          <slot name="label">{{ label }}</slot>
+          <span v-if="required" class="ml-1 text-danger" aria-hidden="true">*</span>
+        </label>
+        <LabelTip v-if="tip" :text="tip" />
+      </div>
     </div>
 
     <div class="grid min-w-0 gap-1">

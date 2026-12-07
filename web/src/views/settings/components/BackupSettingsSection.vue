@@ -499,7 +499,7 @@ onBeforeUnmount(() => {
     />
 
     <!-- 1. Encryption password & Backup policy -->
-    <SettingsSection v-if="canManageSettings" :title="t('settingsPage.backupPolicyTitle')" :description="t('settingsPage.backupPolicyDescription')">
+    <SettingsSection v-if="canManageSettings" :title="t('settingsPage.backupPolicyTitle')" :tip="t('settingsPage.backupPolicyDescription')">
       <template #actions>
         <AutoSaveStatus
           :status="policyAutoSave.status.value"
@@ -510,7 +510,7 @@ onBeforeUnmount(() => {
 
       <SettingsCard
         :title="t('settingsPage.backupEncryptionPassword')"
-        :description="t('settingsPage.backupEncryptionPasswordHint')"
+        :tip="t('settingsPage.backupEncryptionPasswordHint')"
         :invalid="passwordTooShort"
       >
         <template #control>
@@ -546,13 +546,13 @@ onBeforeUnmount(() => {
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.backupSystemScheduled')" :description="t('settingsPage.backupSystemScheduledHint')">
+      <SettingsCard :title="t('settingsPage.backupSystemScheduled')" :tip="t('settingsPage.backupSystemScheduledHint')">
         <template #control>
           <Switch v-model="form.systemEnabled" :label="t('settingsPage.backupSystemScheduled')" />
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.backupAppsEnabled')" :description="t('settingsPage.backupAppsEnabledHint')">
+      <SettingsCard :title="t('settingsPage.backupAppsEnabled')" :tip="t('settingsPage.backupAppsEnabledHint')">
         <template #control>
           <Switch v-model="form.appsEnabled" :label="t('settingsPage.backupAppsEnabled')" />
         </template>
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
 
       <SettingsCard
         :title="t('settingsPage.backupScheduleTime')"
-        :description="t('settingsPage.backupScheduleTimeHint')"
+        :tip="t('settingsPage.backupScheduleTimeHint')"
         :invalid="Boolean(fieldErrors.scheduleTimeLocal)"
       >
         <template #control>
@@ -582,7 +582,7 @@ onBeforeUnmount(() => {
 
       <SettingsCard
         :title="t('settingsPage.backupRetentionCount')"
-        :description="t('settingsPage.backupRetentionCountHint')"
+        :tip="t('settingsPage.backupRetentionCountHint')"
         :invalid="Boolean(fieldErrors.retentionCount)"
       >
         <template #control>
@@ -603,13 +603,13 @@ onBeforeUnmount(() => {
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.backupIncludeMetrics')" :description="t('settingsPage.backupIncludeMetricsHint')">
+      <SettingsCard :title="t('settingsPage.backupIncludeMetrics')" :tip="t('settingsPage.backupIncludeMetricsHint')">
         <template #control>
           <Switch v-model="form.includeMetrics" :label="t('settingsPage.backupIncludeMetrics')" />
         </template>
       </SettingsCard>
 
-      <SettingsCard :title="t('settingsPage.backupIncludeLogs')" :description="t('settingsPage.backupIncludeLogsHint')">
+      <SettingsCard :title="t('settingsPage.backupIncludeLogs')" :tip="t('settingsPage.backupIncludeLogsHint')">
         <template #control>
           <Switch v-model="form.includeLogs" :label="t('settingsPage.backupIncludeLogs')" />
         </template>

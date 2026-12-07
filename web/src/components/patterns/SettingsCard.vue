@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import LabelTip from './LabelTip.vue';
+
 /**
- * WinUI 3 SettingsCard 行：左侧标题/说明（可选图标），右侧控件（#control），
+ * WinUI 3 SettingsCard 行：左侧标题/可选 LabelTip/说明（可选图标），右侧控件（#control），
  * 或标题下方的整行内容（默认插槽 / #description 追加说明）。
  * `#hint` 用于字段级 hint/校验错误，统一显示在控件下方。
  * 行内只放内容，不再包第二层卡片；间距与表面由 SettingsSection 的卡片承担。
  */
 withDefaults(defineProps<{
   title?: string;
+  /** 标题后方的信息提示浮层，替代冗长的下方描述。 */
+  tip?: string;
   description?: string;
   /** 视觉禁用：降低整行不透明度；实际控件仍需由调用方传 disabled。 */
   disabled?: boolean;
@@ -16,6 +20,7 @@ withDefaults(defineProps<{
   stacked?: boolean;
 }>(), {
   title: '',
+  tip: '',
   description: '',
   disabled: false,
   invalid: false,
@@ -38,7 +43,10 @@ withDefaults(defineProps<{
         <slot name="icon" />
       </span>
       <div class="grid min-w-0 gap-0.5">
-        <p v-if="title" class="m-0 break-words text-body" :class="invalid ? 'text-danger' : 'text-foreground'">{{ title }}</p>
+        <div v-if="title" class="inline-flex min-w-0 items-center gap-1">
+          <p class="m-0 break-words text-body" :class="invalid ? 'text-danger' : 'text-foreground'">{{ title }}</p>
+          <LabelTip v-if="tip" :text="tip" />
+        </div>
         <p v-if="description" class="m-0 break-words text-caption text-muted-foreground">{{ description }}</p>
         <slot name="description" />
       </div>

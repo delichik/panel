@@ -439,7 +439,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
 <template>
   <TableDetailLayout class="h-full" :has-detail="detailOpen">
     <template #list>
-      <ConsolePage width="content" :title="t('routes.credentials.title')" :description="t('routes.credentials.description')">
+      <ConsolePage width="content" :title="t('routes.credentials.title')">
         <ListPage :state="listState">
           <template #toolbar>
             <ListCommandBar :label="t('routes.credentials.title')">
@@ -584,7 +584,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
             <Input :id="id" :aria-describedby="describedBy" :invalid="invalid" :model-value="form.username" @update:model-value="form.username = $event" />
           </template>
         </FormField>
-        <FormField v-if="form.type === 'password'" :label="credentialFormLabels.password" :hint="editing ? credentialFormLabels.leaveSecretBlank : ''" :error="validation.password ? t(validation.password) : ''">
+        <FormField v-if="form.type === 'password'" :label="credentialFormLabels.password" :tip="editing ? credentialFormLabels.leaveSecretBlank : ''" :error="validation.password ? t(validation.password) : ''">
           <template #default="{ id, describedBy, invalid }">
             <Input :id="id" :aria-describedby="describedBy" :invalid="invalid" :model-value="form.password ?? ''" type="password" @update:model-value="form.password = $event" />
           </template>

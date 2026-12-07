@@ -308,7 +308,7 @@ onBeforeUnmount(() => window.clearInterval(timer));
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.debug.title')" :description="t('routes.debug.description')">
+  <ConsolePage :title="t('routes.debug.title')">
     <template #actions>
       <Button class="max-sm:w-full" size="sm" :loading="loading" :disabled="clearRunning" @click="loadAll"><RefreshCcw />{{ t('common.refresh') }}</Button>
       <Button class="max-sm:w-full" size="sm" :variant="paused ? 'primary' : 'secondary'" @click="paused = !paused">

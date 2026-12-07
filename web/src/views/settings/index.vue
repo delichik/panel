@@ -971,7 +971,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ConsolePage width="content" :body-scroll="false" :title="activeSectionLabel" :description="t('routes.settings.description')">
+  <ConsolePage width="content" :body-scroll="false" :title="activeSectionLabel">
     <template #actions>
       <Badge v-if="exportPending || restorePending" tone="warning">{{ restarting ? t('settingsPage.restarting') : t('settingsPage.pending') }}</Badge>
       <Button size="sm" :loading="loading || refreshing" @click="refreshCurrentSection"><RefreshCcw />{{ t('common.refresh') }}</Button>
@@ -979,7 +979,7 @@ onBeforeUnmount(() => {
 
     <!--
       WinUI 3 Settings 页：TabView header 固定在内容区顶部，只有分区内容滚动；
-      10 个分区共用 SettingsSection/SettingsCard。表单控件 500ms 自动保存，
+      9 个分区共用 SettingsSection/SettingsCard。表单控件 500ms 自动保存，
       分区 actions 只承载 AutoSaveStatus 与保留的动作按钮。
     -->
     <Tabs
@@ -1046,22 +1046,18 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
 
-            <SettingsCard :title="t('settingsPage.reconcileTrace')" :description="t('settingsPage.reconcileTraceHint')">
+            <SettingsCard :title="t('settingsPage.reconcileTrace')" :tip="t('settingsPage.reconcileTraceHint')">
               <template #control>
                 <Switch v-model="form.reconcileTraceEnabled" :label="t('settingsPage.reconcileTrace')" />
               </template>
             </SettingsCard>
 
-            <SettingsCard>
-              <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <h3 class="m-0 text-sm font-medium leading-5 text-danger">{{ t('settingsPage.clearEventsLogs') }}</h3>
-                  <p class="m-0 text-xs leading-4 text-muted-foreground">{{ t('settingsPage.clearEventsLogsHint') }}</p>
-                </div>
+            <SettingsCard :title="t('settingsPage.clearEventsLogs')" :tip="t('settingsPage.clearEventsLogsHint')">
+              <template #control>
                 <Button v-permission="'events.manage'" data-perm-anchor="events.manage.clear" variant="danger" :loading="pending === 'clear-events-logs'" @click="openConfirm('clear-events-logs')">
                   <Trash2 />{{ t('settingsPage.clearEventsLogs') }}
                 </Button>
-              </div>
+              </template>
             </SettingsCard>
           </SettingsSection>
 
@@ -1102,7 +1098,7 @@ onBeforeUnmount(() => {
 
             <SettingsCard
               :title="t('settingsPage.loginMaxFailuresPerHour')"
-              :description="t('settingsPage.loginMaxFailuresPerHourHint')"
+              :tip="t('settingsPage.loginMaxFailuresPerHourHint')"
               :invalid="Boolean(fieldErrors.loginMaxFailuresPerHour)"
             >
               <template #control>
@@ -1127,7 +1123,7 @@ onBeforeUnmount(() => {
 
             <SettingsCard
               :title="t('settingsPage.sshAccessSuccessRetention')"
-              :description="t('settingsPage.sshAccessRetentionHint')"
+              :tip="t('settingsPage.sshAccessRetentionHint')"
               :invalid="Boolean(fieldErrors.sshAccessSuccessRetentionDays)"
             >
               <template #control>
@@ -1174,7 +1170,7 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
 
-            <SettingsCard :title="t('settingsPage.jwtSecretConfigured')" :description="t('settingsPage.jwtSecretHint')">
+            <SettingsCard :title="t('settingsPage.jwtSecretConfigured')" :tip="t('settingsPage.jwtSecretHint')">
               <template #control>
                 <div class="flex items-center gap-2">
                   <Badge :tone="runtime?.jwtSecretConfigured ? 'success' : 'warning'">{{ runtime?.jwtSecretConfigured ? t('state.healthy') : t('state.warning') }}</Badge>
@@ -1186,12 +1182,12 @@ onBeforeUnmount(() => {
             </SettingsCard>
           </SettingsSection>
 
-          <SettingsSection v-else-if="activeSection === 'certificates'" :description="t('settingsPage.panelHttpsHint')">
+          <SettingsSection v-else-if="activeSection === 'certificates'">
             <template #actions>
               <AutoSaveStatus :status="certificatesStatus" :labels="autoSaveLabels" @retry="certificatesAutoSave.flush()" />
             </template>
 
-            <SettingsCard :title="t('settingsPage.panelDomain')" :invalid="Boolean(fieldErrors.panelDomain)">
+            <SettingsCard :title="t('settingsPage.panelDomain')" :tip="t('settingsPage.panelHttpsHint')" :invalid="Boolean(fieldErrors.panelDomain)">
               <template #control>
                 <Input
                   v-model="form.panelDomain"
@@ -1250,14 +1246,14 @@ onBeforeUnmount(() => {
             </SettingsCard>
           </SettingsSection>
 
-          <SettingsSection v-else-if="activeSection === 'agent'" :description="t('settingsPage.agentDownloadHint')">
+          <SettingsSection v-else-if="activeSection === 'agent'">
             <template #actions>
               <AutoSaveStatus :status="agentStatus" :labels="autoSaveLabels" @retry="agentAutoSave.flush()" />
             </template>
 
             <SettingsCard
               :title="t('settingsPage.agentDownloadBaseUrl')"
-              :description="t('settingsPage.agentDownloadBaseUrlHint')"
+              :tip="t('settingsPage.agentDownloadBaseUrlHint')"
               :invalid="Boolean(fieldErrors.agentDownloadBaseUrl)"
             >
               <template #control>
@@ -1277,7 +1273,7 @@ onBeforeUnmount(() => {
 
             <SettingsCard
               :title="t('settingsPage.agentTransferTimeout')"
-              :description="t('settingsPage.agentTransferTimeoutHint')"
+              :tip="t('settingsPage.agentTransferTimeoutHint')"
               :invalid="Boolean(fieldErrors.agentTransferTimeoutSeconds)"
             >
               <template #control>
@@ -1299,14 +1295,14 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
 
-            <SettingsCard :title="t('settingsPage.agentDownloadVerifyTls')" :description="t('settingsPage.agentDownloadVerifyTlsHint')">
+            <SettingsCard :title="t('settingsPage.agentDownloadVerifyTls')" :tip="t('settingsPage.agentDownloadVerifyTlsHint')">
               <template #control>
                 <Switch v-model="form.agentDownloadVerifyTls" :label="t('settingsPage.agentDownloadVerifyTls')" />
               </template>
             </SettingsCard>
           </SettingsSection>
 
-          <SettingsSection v-else-if="activeSection === 'auto-update'" :description="t('settingsPage.autoUpdateHint')">
+          <SettingsSection v-else-if="activeSection === 'auto-update'">
             <template #actions>
               <AutoSaveStatus :status="autoUpdateStatus" :labels="autoSaveLabels" @retry="autoUpdateAutoSave.flush()" />
               <Button
@@ -1319,13 +1315,13 @@ onBeforeUnmount(() => {
               ><Play />{{ t('settingsPage.autoUpdate.runNow') }}</Button>
             </template>
 
-            <SettingsCard :title="t('settingsPage.autoUpdate.appsEnabled')" :description="t('settingsPage.autoUpdate.appsEnabledHint')">
+            <SettingsCard :title="t('settingsPage.autoUpdate.appsEnabled')" :tip="t('settingsPage.autoUpdate.appsEnabledHint')">
               <template #control>
                 <Switch v-model="form.autoUpdateAppsEnabled" :label="t('settingsPage.autoUpdate.appsEnabled')" />
               </template>
             </SettingsCard>
 
-            <SettingsCard :title="t('settingsPage.autoUpdate.packagesEnabled')" :description="t('settingsPage.autoUpdate.packagesEnabledHint')">
+            <SettingsCard :title="t('settingsPage.autoUpdate.packagesEnabled')" :tip="t('settingsPage.autoUpdate.packagesEnabledHint')">
               <template #control>
                 <Switch v-model="form.autoUpdatePackagesEnabled" :label="t('settingsPage.autoUpdate.packagesEnabled')" />
               </template>
@@ -1333,7 +1329,7 @@ onBeforeUnmount(() => {
 
             <SettingsCard
               :title="t('settingsPage.autoUpdate.packagesMode')"
-              :description="form.autoUpdatePackagesMode === 'security' ? t('settingsPage.autoUpdate.packagesModeSecurityHint') : t('settingsPage.autoUpdate.packagesModeAllHint')"
+              :tip="form.autoUpdatePackagesMode === 'security' ? t('settingsPage.autoUpdate.packagesModeSecurityHint') : t('settingsPage.autoUpdate.packagesModeAllHint')"
               :disabled="!form.autoUpdatePackagesEnabled"
             >
               <template #control>
@@ -1349,7 +1345,7 @@ onBeforeUnmount(() => {
 
             <SettingsCard
               :title="t('settingsPage.autoUpdate.scheduleTime')"
-              :description="t('settingsPage.autoUpdate.scheduleTimeHint')"
+              :tip="t('settingsPage.autoUpdate.scheduleTimeHint')"
               :invalid="Boolean(fieldErrors.autoUpdateScheduleTime)"
             >
               <template #control>
@@ -1369,7 +1365,7 @@ onBeforeUnmount(() => {
               </template>
             </SettingsCard>
 
-            <SettingsCard :title="t('settingsPage.autoUpdate.lastRun')" :description="t('settingsPage.autoUpdate.lastRunHint')">
+            <SettingsCard :title="t('settingsPage.autoUpdate.lastRun')" :tip="t('settingsPage.autoUpdate.lastRunHint')">
               <div class="grid gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <span class="block text-muted-foreground">{{ t('settingsPage.autoUpdate.lastAutoRunAt') }}</span>

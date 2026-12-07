@@ -345,7 +345,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.overview.title')" :description="t('routes.overview.description')">
+  <ConsolePage :title="t('routes.overview.title')">
     <template #actions>
       <div class="flex min-w-0 items-center gap-1.5 max-sm:w-full sm:flex-none">
         <span class="shrink-0 text-caption text-muted-foreground">{{ t('overviewPage.probeSource') }}</span>

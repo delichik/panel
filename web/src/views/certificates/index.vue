@@ -857,7 +857,7 @@ async function openRevealSecret() {
 <template>
   <TableDetailLayout class="h-full" :has-detail="detailOpen">
     <template #list>
-      <ConsolePage width="content" :title="title" :description="description">
+      <ConsolePage width="content" :title="title">
         <Tabs
           class="h-full min-h-0 [&_[role=tab]]:shrink-0 [&_[role=tab]]:whitespace-nowrap"
           :model-value="mode"
@@ -1323,7 +1323,7 @@ async function openRevealSecret() {
 
   <Dialog :open="dialog === 'asset-export'" :title="t('certificatesPage.exportAsset')" :close-label="t('common.close')" @update:open="(open: boolean) => { if (!open) dialog = '' }">
     <div class="grid gap-3">
-      <FormField :label="t('certificatesPage.archivePassword')" :hint="t('certificatesPage.exportHint')">
+      <FormField :label="t('certificatesPage.archivePassword')" :tip="t('certificatesPage.exportHint')">
         <template #default="{ id, describedBy }">
           <Input :id="id" :aria-describedby="describedBy" v-model="assetForm.password" type="password" />
         </template>

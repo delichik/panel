@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ConsolePage :title="t('routes.account.title')" :description="t('account.description')">
+  <ConsolePage :title="t('routes.account.title')">
     <div class="grid gap-6 pb-4">
       <InfoBar v-if="isTempCredential" tone="warning">
         {{ t('account.credentialSession.notice', {
@@ -247,11 +247,11 @@ onBeforeUnmount(() => {
         }) }}
       </InfoBar>
 
-      <SettingsSection :title="t('account.profile.title')" :description="t('account.profile.description')">
+      <SettingsSection :title="t('account.profile.title')" :tip="t('account.profile.description')">
         <PropertyList :items="profileItems" :columns="3" />
       </SettingsSection>
 
-      <SettingsSection v-if="!isTempCredential" :title="t('account.password.title')" :description="t('account.password.description')">
+      <SettingsSection v-if="!isTempCredential" :title="t('account.password.title')" :tip="t('account.password.description')">
         <SettingsCard>
           <form class="grid max-w-lg gap-4" @submit.prevent="savePassword">
             <FormField :label="t('auth.currentPassword')">
@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection :title="t('account.credentials.title')" :description="t('account.credentials.description')">
+      <SettingsSection :title="t('account.credentials.title')" :tip="t('account.credentials.description')">
         <template #actions>
           <Button size="sm" variant="secondary" :loading="credentialsLoading" @click="loadCredentials">
             <RefreshCcw />{{ t('common.refresh') }}

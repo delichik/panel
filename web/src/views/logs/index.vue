@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ConsolePage class="h-full" :title="t('routes.logs.title')" :description="t('routes.logs.description')">
+  <ConsolePage class="h-full" :title="t('routes.logs.title')">
     <template #actions>
       <Button size="sm" variant="ghost" @click="openEvents">{{ t('eventsPage.openEvents') }}</Button>
       <Button size="sm" :loading="loading" @click="refresh"><RefreshCcw />{{ t('common.refresh') }}</Button>

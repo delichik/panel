@@ -3089,7 +3089,7 @@ onBeforeUnmount(() => {
 <template>
   <TableDetailLayout v-if="mode === 'apps'" class="h-full" :has-detail="detailOpen">
     <template #list>
-      <ConsolePage :title="t('routes.applications.title')" :description="t('routes.applications.description')">
+      <ConsolePage :title="t('routes.applications.title')">
         <template #actions>
           <Button size="sm" :loading="loading" @click="load"><RefreshCcw />{{ t('common.refresh') }}</Button>
           <Button v-permission="'applications.edit'" data-perm-anchor="applications.edit.create" size="sm" variant="primary" @click="router.push('/applications/apps/create')"><Plus />{{ t('common.create') }}</Button>
@@ -3329,7 +3329,7 @@ onBeforeUnmount(() => {
     </template>
   </TableDetailLayout>
 
-  <ConsolePage v-else-if="mode === 'facilityCatalog'" :title="t('routes.facilityApps.title')" :description="t('routes.facilityApps.description')">
+  <ConsolePage v-else-if="mode === 'facilityCatalog'" :title="t('routes.facilityApps.title')">
     <template #actions>
       <Button size="sm" :loading="loading" @click="load"><RefreshCcw />{{ t('common.refresh') }}</Button>
     </template>

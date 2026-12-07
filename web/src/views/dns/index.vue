@@ -394,7 +394,7 @@ watch(page, (value) => {
 <template>
   <TableDetailLayout class="h-full" :has-detail="detailOpen">
     <template #list>
-      <ConsolePage width="content" :title="t('routes.dns.title')" :description="t('routes.dns.description')">
+      <ConsolePage width="content" :title="t('routes.dns.title')">
         <ListPage :state="listState">
           <template #toolbar>
             <ListCommandBar :label="t('routes.dns.title')">
@@ -563,7 +563,7 @@ watch(page, (value) => {
           </template>
         </FormField>
       </div>
-      <FormField :label="t('dnsPage.apiToken')" :hint="editingDomain ? t('dnsPage.blankTokenKeepsCurrent') : ''">
+      <FormField :label="t('dnsPage.apiToken')" :tip="editingDomain ? t('dnsPage.blankTokenKeepsCurrent') : ''">
         <template #default="{ id, describedBy }">
           <Input :id="id" :aria-describedby="describedBy" :model-value="domainForm.apiToken" type="password" @update:model-value="domainForm.apiToken = $event" />
         </template>

@@ -342,7 +342,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ConsolePage :body-scroll="false" :title="t('routes.access.title')" :description="t('access.description')">
+  <ConsolePage :body-scroll="false" :title="t('routes.access.title')">
     <template #actions>
       <Button size="sm" :loading="loading" @click="load"><RefreshCcw />{{ t('common.refresh') }}</Button>
       <Button v-if="section === 'users'" size="sm" variant="primary" @click="openCreateUser"><Plus />{{ t('access.users.create') }}</Button>
