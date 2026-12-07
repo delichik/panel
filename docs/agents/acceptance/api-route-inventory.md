@@ -86,6 +86,12 @@
 | 69 | `GET` | `/api/v1/key-assets/tls` | [DNS、证书与密钥资产](dns-certificates-key-assets.md) |
 | 70 | `GET` | `/api/v1/key-assets/{downloadPath...}` | [DNS、证书与密钥资产](dns-certificates-key-assets.md) |
 | 71 | `GET` | `/api/v1/key-assets/{id}` | [DNS、证书与密钥资产](dns-certificates-key-assets.md) |
+| 71a | `GET` | `/api/v1/key-assets/{id}/secret` | [身份、设置与系统](identity-settings-system.md)（`secrets.read`，返回可逆存储的证书/私钥/公钥，带 `Cache-Control: no-store`） |
+| 71b | `GET` | `/api/v1/credentials/{id}/secret` | [身份、设置与系统](identity-settings-system.md)（`secrets.read`，返回凭据密码/私钥/口令，带 `Cache-Control: no-store`） |
+| 71c | `GET` | `/api/v1/dns/domains/{domainId}/secret` | [身份、设置与系统](identity-settings-system.md)（`secrets.read`，返回 DNS API Token，带 `Cache-Control: no-store`） |
+| 71d | `GET` | `/api/v1/certificates/{id}/secret` | [身份、设置与系统](identity-settings-system.md)（`secrets.read`，返回 ACME 证书与私钥 PEM，带 `Cache-Control: no-store`） |
+| 71e | `GET` | `/api/v1/servers/{id}/proxy-secret` | [身份、设置与系统](identity-settings-system.md)（`secrets.read`，返回服务器 SOCKS5 代理凭据，带 `Cache-Control: no-store`） |
+| 71f | `GET` | `/api/v1/settings/runtime/backups/password` | [身份、设置与系统](identity-settings-system.md)（`secrets.read`，返回统一备份加密密码，带 `Cache-Control: no-store`） |
 | 72 | `GET` | `/api/v1/log-contexts` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`（legacy 别名，等同 `/events`） |
 | 73 | `GET` | `/api/v1/log-contexts/export` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`（legacy 别名） |
 | 74 | `GET` | `/api/v1/log-contexts/{streamId}` | [工程质量与发布](engineering-release.md) `ENG-EVT-001`（legacy：`streamId` 作 eventId） |

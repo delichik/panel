@@ -307,6 +307,36 @@ func (s *Service) resolveTunnelChain(ctx context.Context, tunnelServerID string,
 	return hops, nil
 }
 
+type ProxySecret struct {
+	ServerID       string `json:"serverId"`
+	ProxyMode      string `json:"proxyMode"`
+	Socks5Address  string `json:"socks5Address,omitempty"`
+	Socks5Username string `json:"socks5Username,omitempty"`
+	Socks5Password string `json:"socks5Password,omitempty"`
+}
+
+func (s *Service) RevealProxySecret(ctx context.Context, serverID string) (ProxySecret, error) {
+	srv, err := s.repo.Get(ctx, strings.TrimSpace(serverID))
+	if err != nil {
+		return ProxySecret{}, err
+	}
+	mode := normalizeStoredProxyMode(srv.ProxyMode)
+	out := ProxySecret{
+		ServerID:  srv.ID,
+		ProxyMode: mode,
+	}
+	if mode == sshx.ProxyModeSocks5 {
+		out.Socks5Address = srv.Socks5Address
+		out.Socks5Username = srv.Socks5Username
+		pw, err := s.decryptSocks5Password(srv)
+		if err != nil {
+			return ProxySecret{}, err
+		}
+		out.Socks5Password = pw
+	}
+	return out, nil
+}
+
 func (s *Service) decryptSocks5Password(srv Server) (string, error) {
 	ciphertext := strings.TrimSpace(srv.Socks5PasswordCiphertext)
 	if ciphertext == "" {

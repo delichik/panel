@@ -1066,6 +1066,40 @@ func (s *Service) executeSSHRegenerate(ctx context.Context, assetID string) (str
 	return "Regenerated SSH key pair " + stored.Name, nil
 }
 
+type AssetSecret struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Type           string `json:"type"`
+	CertificatePEM string `json:"certificatePem,omitempty"`
+	PrivateKeyPEM  string `json:"privateKeyPem,omitempty"`
+	PublicKey      string `json:"publicKey,omitempty"`
+}
+
+func (s *Service) RevealSecret(ctx context.Context, assetID string) (AssetSecret, error) {
+	stored, err := s.getStoredAsset(ctx, assetID)
+	if err != nil {
+		return AssetSecret{}, err
+	}
+	if isSystemManagedAsset(stored.Asset) || isACMEAsset(stored.Asset) {
+		return AssetSecret{}, panelerr.NotFound("key asset")
+	}
+	out := AssetSecret{
+		ID:             stored.ID,
+		Name:           stored.Name,
+		Type:           stored.Type,
+		CertificatePEM: stored.certificateText,
+		PublicKey:      stored.PublicKey,
+	}
+	if strings.TrimSpace(stored.privateKeyCiphertext) != "" {
+		privateKeyPEM, err := s.decryptPrivateKeyPEM(stored)
+		if err != nil {
+			return AssetSecret{}, err
+		}
+		out.PrivateKeyPEM = string(privateKeyPEM)
+	}
+	return out, nil
+}
+
 func (s *Service) ReadFile(ctx context.Context, assetID, kind string) ([]byte, string, error) {
 	stored, err := s.getStoredAsset(ctx, assetID)
 	if err != nil {

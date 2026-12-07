@@ -40,6 +40,8 @@ func RequiredPermission(method, path string) (string, bool) {
 
 	if strings.HasPrefix(path, "/api/v1/servers/") {
 		switch {
+		case method == "GET" && strings.HasSuffix(path, "/proxy-secret"):
+			return "secrets.read", true
 		case strings.Contains(path, "/containers"):
 			if method == "GET" {
 				return "containers.view", true
@@ -125,6 +127,9 @@ func RequiredPermission(method, path string) (string, bool) {
 	}
 
 	if path == "/api/v1/credentials" || strings.HasPrefix(path, "/api/v1/credentials/") {
+		if method == "GET" && strings.HasSuffix(path, "/secret") {
+			return "secrets.read", true
+		}
 		if method == "GET" {
 			return "credentials.view", true
 		}
@@ -132,12 +137,18 @@ func RequiredPermission(method, path string) (string, bool) {
 	}
 
 	if strings.HasPrefix(path, "/api/v1/dns/") {
+		if method == "GET" && strings.HasSuffix(path, "/secret") {
+			return "secrets.read", true
+		}
 		if method == "GET" {
 			return "dns.view", true
 		}
 		return "dns.manage", true
 	}
 	if strings.HasPrefix(path, "/api/v1/certificates") {
+		if method == "GET" && strings.HasSuffix(path, "/secret") {
+			return "secrets.read", true
+		}
 		if method == "GET" {
 			return "certificates.view", true
 		}
@@ -158,6 +169,8 @@ func RequiredPermission(method, path string) (string, bool) {
 			segments = strings.Count(rest, "/") + 1
 		}
 		switch {
+		case method == "GET" && strings.HasSuffix(path, "/secret"):
+			return "secrets.read", true
 		case path == "/api/v1/key-assets/exports":
 			return "keyassets.export", true
 		case method == "GET" && segments > 1:
@@ -196,6 +209,8 @@ func RequiredPermission(method, path string) (string, bool) {
 
 	if strings.HasPrefix(path, "/api/v1/settings/") {
 		switch {
+		case method == "GET" && path == "/api/v1/settings/runtime/backups/password":
+			return "secrets.read", true
 		case strings.HasSuffix(path, "/appearance") || strings.HasPrefix(path, "/api/v1/settings/appearance"):
 			if method == "GET" {
 				return "settings.view", true
@@ -257,8 +272,32 @@ func CredentialRequestBlocked(sess Session, method, path string) (string, bool) 
 		return "credential_scope_restricted", true
 	case !sess.AllowManagement && (strings.HasPrefix(path, "/api/v1/users") || strings.HasPrefix(path, "/api/v1/roles")):
 		return "credential_scope_restricted", true
+	case !sess.AllowSecrets && isSecretRevealPath(method, path):
+		return "credential_scope_restricted", true
 	}
 	return "", false
+}
+
+func isSecretRevealPath(method, path string) bool {
+	if method != "GET" {
+		return path == "/api/v1/key-assets/exports"
+	}
+	switch {
+	case strings.HasPrefix(path, "/api/v1/credentials/") && strings.HasSuffix(path, "/secret"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/servers/") && strings.HasSuffix(path, "/proxy-secret"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/dns/domains/") && strings.HasSuffix(path, "/secret"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/certificates/") && strings.HasSuffix(path, "/secret"):
+		return true
+	case strings.HasPrefix(path, "/api/v1/key-assets/") && (strings.HasSuffix(path, "/secret") || strings.Contains(path, "/files/") || strings.HasPrefix(path, "/api/v1/key-assets/exports/")):
+		return true
+	case path == "/api/v1/settings/runtime/backups/password":
+		return true
+	default:
+		return false
+	}
 }
 
 // PermissionIsReadOnly 报告权限是否只读。

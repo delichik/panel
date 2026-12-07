@@ -152,7 +152,7 @@ import { debugClearRuntimeDataStatus, debugDatabases, debugPprofStatus, debugRun
 const nativeFetch = window.fetch.bind(window);
 const mockAuthToken = 'panel_mock_admin_token';
 const mockPermissions = [
-  'overview.view', 'servers.view', 'servers.manage', 'servers.execute', 'credentials.view', 'credentials.manage',
+  'overview.view', 'servers.view', 'servers.manage', 'servers.execute', 'credentials.view', 'credentials.manage', 'secrets.read',
   'containers.view', 'containers.manage', 'applications.view', 'applications.edit', 'applications.deploy',
   'registries.view', 'registries.manage',
   'facilities.view', 'facilities.manage', 'dns.view', 'dns.manage', 'certificates.view', 'certificates.manage',

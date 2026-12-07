@@ -180,6 +180,10 @@ func (h *Handler) ListTLSCertificates(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, items)
 }
 
+type secretRevealService interface {
+	RevealSecret(ctx context.Context, assetID string) (AssetSecret, error)
+}
+
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	assetID := keyAssetIDFromRequest(r)
 	result, err := h.service.Get(r.Context(), assetID)
@@ -192,6 +196,22 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, toAssetDetailDTO(result))
+}
+
+func (h *Handler) Secret(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.service.(secretRevealService)
+	if !ok {
+		httpx.Error(w, panelerr.BadGateway("key_asset_secret_unavailable", "Key asset secret reveal is unavailable"))
+		return
+	}
+	secret, err := svc.RevealSecret(r.Context(), keyAssetIDFromRequest(r))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	httpx.JSON(w, http.StatusOK, secret)
 }
 
 func (h *Handler) CreateCA(w http.ResponseWriter, r *http.Request) {

@@ -38,6 +38,33 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, cred)
 }
 
+type SecretResponse struct {
+	ID         string `json:"id"`
+	Type       string `json:"type"`
+	Username   string `json:"username"`
+	Password   string `json:"password,omitempty"`
+	PrivateKey string `json:"privateKey,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
+}
+
+func (h *Handler) Secret(w http.ResponseWriter, r *http.Request) {
+	resolved, err := h.service.Resolve(r.Context(), credentialIDFromRequest(r))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	httpx.JSON(w, http.StatusOK, SecretResponse{
+		ID:         resolved.ID,
+		Type:       resolved.Type,
+		Username:   resolved.Username,
+		Password:   resolved.Password,
+		PrivateKey: string(resolved.PrivateKey),
+		Passphrase: resolved.Passphrase,
+	})
+}
+
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req CreateRequest
 	if !httpx.Decode(w, r, &req) {

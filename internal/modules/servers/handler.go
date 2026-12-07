@@ -40,6 +40,17 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, server)
 }
 
+func (h *Handler) ProxySecret(w http.ResponseWriter, r *http.Request) {
+	secret, err := h.service.RevealProxySecret(r.Context(), serverIDFromRequest(r))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	httpx.JSON(w, http.StatusOK, secret)
+}
+
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req SaveRequest
 	if !httpx.Decode(w, r, &req) {

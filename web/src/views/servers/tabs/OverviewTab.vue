@@ -12,6 +12,7 @@ import { useErrorDialog } from '@/components/ui/errorDialog';
 import { useSuccessToast } from '@/components/ui/toast';
 import DetailSection from '@/components/patterns/DetailSection.vue';
 import PropertyList, { type PropertyListItem } from '@/components/patterns/PropertyList.vue';
+import SecretRevealDialog, { type SecretRevealItem } from '@/components/patterns/SecretRevealDialog.vue';
 import { useI18n } from '@/i18n';
 import type { CredentialDto } from '@/types/credentials';
 import type { ServerDto } from '@/types/servers';
@@ -130,6 +131,33 @@ async function trustHostKey() {
   }
 }
 
+const proxySecretOpen = ref(false);
+const proxySecretLoading = ref(false);
+const proxySecretError = ref('');
+const proxySecretItems = ref<SecretRevealItem[]>([]);
+
+async function openRevealProxySecret() {
+  proxySecretOpen.value = true;
+  proxySecretLoading.value = true;
+  proxySecretError.value = '';
+  proxySecretItems.value = [];
+  try {
+    const secret = await serversApi.proxySecret(props.server.id);
+    const items: SecretRevealItem[] = [];
+    if (secret.socks5Username) {
+      items.push({ key: 'socks5Username', label: t('serversPage.proxy.socks5Username'), value: secret.socks5Username, masked: false });
+    }
+    if (secret.socks5Password) {
+      items.push({ key: 'socks5Password', label: t('serversPage.proxy.socks5Password'), value: secret.socks5Password, filename: `${props.server.name}-socks5-password.txt` });
+    }
+    proxySecretItems.value = items;
+  } catch (err) {
+    proxySecretError.value = err instanceof Error ? err.message : t('common.loadFailed');
+  } finally {
+    proxySecretLoading.value = false;
+  }
+}
+
 watch(() => props.server.id, () => {
   initialTask.value = null;
   initialTaskError.value = '';
@@ -174,6 +202,15 @@ onBeforeUnmount(() => {
                   {{ proxyModeLabel }}<template v-if="proxyDetail"> · <span class="panel-mono break-all">{{ proxyDetail }}</span></template>
                 </span>
                 <Badge v-if="proxyInvalid" tone="warning">{{ t(proxyErrorKey(server)) }}</Badge>
+                <Button
+                  v-if="proxyMode === 'socks5' && server.socks5PasswordSet"
+                  v-permission="'secrets.read'"
+                  size="sm"
+                  variant="ghost"
+                  @click="openRevealProxySecret"
+                >
+                  <KeyRound />{{ t('secrets.reveal') }}
+                </Button>
               </template>
               <span v-else class="min-w-0 break-all" :class="item.mono ? 'panel-mono' : undefined">{{ text }}</span>
             </template>
@@ -229,6 +266,21 @@ onBeforeUnmount(() => {
       @update:open="(value) => { trustHostKeyOpen = value; }"
       @confirm="trustHostKey"
       @cancel="trustHostKeyOpen = false"
+    />
+
+    <SecretRevealDialog
+      v-model:open="proxySecretOpen"
+      :title="`${t('secrets.revealTitle')} · ${server.name}`"
+      :loading="proxySecretLoading"
+      :error="proxySecretError"
+      :items="proxySecretItems"
+      :close-label="t('common.close')"
+      :show-label="t('secrets.show')"
+      :hide-label="t('secrets.hide')"
+      :copy-label="t('common.copy')"
+      :copied-label="t('common.copied')"
+      :download-label="t('common.download')"
+      :empty-label="t('secrets.empty')"
     />
   </div>
 </template>

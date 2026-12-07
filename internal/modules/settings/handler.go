@@ -67,6 +67,20 @@ func (h *Handler) UpdateBackup(w http.ResponseWriter, r *http.Request) {
 	updatePartition(h, w, r, h.service.UpdateBackup)
 }
 
+func (h *Handler) BackupPassword(w http.ResponseWriter, r *http.Request) {
+	password, configured, err := h.service.BackupPassword()
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"configured": configured,
+		"password":   password,
+	})
+}
+
 func (h *Handler) UpdateWebDAV(w http.ResponseWriter, r *http.Request) {
 	updatePartition(h, w, r, h.service.UpdateWebDAV)
 }

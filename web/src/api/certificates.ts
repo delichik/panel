@@ -19,6 +19,7 @@ export const certificatesApi = {
   issue: (input: IssueCertificateInput) => apiClient.post<IssueCertificateResult>('/certificates', input),
   reissue: (id: string, input: IssueCertificateInput) => apiClient.put<IssueCertificateResult>(`/certificates/${encodeURIComponent(id)}`, input),
   renew: (id: string) => apiClient.post<RenewCertificateResult>(`/certificates/${encodeURIComponent(id)}/renew`),
+  secret: (id: string) => apiClient.get<{ id: string; name: string; domain: string; certificatePem?: string; privateKeyPem?: string }>(`/certificates/${encodeURIComponent(id)}/secret`),
   delete: (id: string) => apiClient.delete<void>(`/certificates/${encodeURIComponent(id)}`),
   listSelfSignedPage: (params: { page?: number; pageSize?: number; q?: string } = {}) => {
     const query = new URLSearchParams();

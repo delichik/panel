@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"panel/internal/modules/tasks"
+	panelerr "panel/internal/platform/errors"
 	"panel/internal/platform/http"
 )
 
@@ -112,6 +113,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, certs)
 }
 
+type certificateSecretService interface {
+	RevealSecret(ctx context.Context, certID string) (CertificateSecret, error)
+}
+
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	cert, err := h.service.Get(r.Context(), certificateIDFromRequest(r))
 	if err != nil {
@@ -119,6 +124,22 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, cert)
+}
+
+func (h *Handler) Secret(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.service.(certificateSecretService)
+	if !ok {
+		httpx.Error(w, panelerr.BadGateway("certificate_secret_unavailable", "Certificate secret reveal is unavailable"))
+		return
+	}
+	secret, err := svc.RevealSecret(r.Context(), certificateIDFromRequest(r))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	httpx.JSON(w, http.StatusOK, secret)
 }
 
 func (h *Handler) Issue(w http.ResponseWriter, r *http.Request) {

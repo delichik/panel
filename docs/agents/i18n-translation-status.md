@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮查看密码与密钥权限（`secrets.read`，2026-12-06）：前端新增 `permissions.secrets.read.{label,description}`、`secrets.{reveal,revealTitle,show,hide,empty}`、`certificatesPage.publicKey` 共 8 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端未新增错误码。
+
 - 本轮通用凭据升级与权限拆分（2026-12-06）：前端更新 `routes.credentials.{title,description}` 为「凭据 / Credentials」，新增 `permissions.group.credentials`、`permissions.credentials.{view,manage}.label`、`credentialsPage.{usages,validationUsages,validationUsagesIncompatible}` 与 `credentialsPage.usage.{ssh,imageRegistry}` 共 8 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端新增 `credential_usage_invalid`、`credential_usage_incompatible`、`credential_usage_in_use` 中文翻译（`i18n_test.go` 覆盖）。
 
 - 本轮临时访问凭据优化（2026-12-06）：前端新增 `account.credentials.{note,notePlaceholder,allowSecrets,viewToken,viewTokenTitle,revealFailed}` 共 6 个键并更新 `account.credentials.description`，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端更新 `invalid_credential_expiry` 为 60..7200 秒并新增 `invalid_credential_note`、`credential_token_unavailable` 中文翻译（`i18n_test.go` 覆盖）。

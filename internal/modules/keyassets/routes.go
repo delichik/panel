@@ -18,6 +18,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, auth httpx.Middleware) {
 	mux.Handle("POST /api/v1/key-assets/imports/preflight", auth(http.HandlerFunc(h.PreflightImport)))
 	mux.Handle("POST /api/v1/key-assets/imports/{planId}/execute", auth(http.HandlerFunc(h.ExecuteImport)))
 	mux.Handle("GET /api/v1/key-assets/{id}", auth(http.HandlerFunc(h.Get)))
+	mux.Handle("GET /api/v1/key-assets/{id}/secret", auth(http.HandlerFunc(h.Secret)))
 	mux.Handle("DELETE /api/v1/key-assets/{id}", auth(http.HandlerFunc(h.Delete)))
 	mux.Handle("GET /api/v1/key-assets/{downloadPath...}", auth(http.HandlerFunc(h.Download)))
 	mux.Handle("POST /api/v1/key-assets/{id}/reissue", auth(http.HandlerFunc(h.Reissue)))

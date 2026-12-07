@@ -527,6 +527,33 @@ func (s *Service) ListSummaries(ctx context.Context, page, pageSize int, query s
 	return httpx.ListPage[CertificateSummary]{Items: items, Total: total, Page: page, PageSize: pageSize}, nil
 }
 
+type CertificateSecret struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Domain         string `json:"domain"`
+	CertificatePEM string `json:"certificatePem,omitempty"`
+	PrivateKeyPEM  string `json:"privateKeyPem,omitempty"`
+}
+
+func (s *Service) RevealSecret(ctx context.Context, certID string) (CertificateSecret, error) {
+	cert, err := s.Get(ctx, certID)
+	if err != nil {
+		return CertificateSecret{}, err
+	}
+	certPEM, _, _, certErr := s.readCertificateFile(ctx, cert, "certificate")
+	keyPEM, _, _, keyErr := s.readCertificateFile(ctx, cert, "private_key")
+	if certErr != nil && keyErr != nil {
+		return CertificateSecret{}, certErr
+	}
+	return CertificateSecret{
+		ID:             cert.ID,
+		Name:           cert.Name,
+		Domain:         cert.Domain,
+		CertificatePEM: string(certPEM),
+		PrivateKeyPEM:  string(keyPEM),
+	}, nil
+}
+
 func (s *Service) Get(ctx context.Context, certID string) (Certificate, error) {
 	cert, err := scanCertificate(orm.RawRow(ctx, s.db, `SELECT `+certificateColumns+` FROM certificates WHERE id=?`, certID))
 	if err == sql.ErrNoRows {

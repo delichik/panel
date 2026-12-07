@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Cloud, Eye, MoreHorizontal, Plus, RefreshCcw, Trash2, Wrench } from '@/icons';
+import { Cloud, Eye, KeyRound, MoreHorizontal, Plus, RefreshCcw, Trash2, Wrench } from '@/icons';
 import { dnsApi } from '@/api/dns';
 import { waitForTask } from '@/api/taskWait';
 import Badge from '@/components/ui/Badge.vue';
@@ -25,6 +25,7 @@ import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import ListCommandBar from '@/components/patterns/ListCommandBar.vue';
 import PropertyList from '@/components/patterns/PropertyList.vue';
+import SecretRevealDialog, { type SecretRevealItem } from '@/components/patterns/SecretRevealDialog.vue';
 import TableDetailName from '@/components/patterns/TableDetailName.vue';
 import ConsolePage from '@/components/templates/ConsolePage.vue';
 import ListPage from '@/components/templates/ListPage.vue';
@@ -237,6 +238,30 @@ async function syncRecords(domain: DnsDomainDto) {
     notifyError(err instanceof Error ? err.message : t('dnsPage.recordsLoadFailed'), err);
   } finally {
     syncingId.value = '';
+  }
+}
+
+const secretRevealOpen = ref(false);
+const secretRevealLoading = ref(false);
+const secretRevealError = ref('');
+const secretRevealItems = ref<SecretRevealItem[]>([]);
+
+async function openRevealSecret(domain: DnsDomainDto) {
+  secretRevealOpen.value = true;
+  secretRevealLoading.value = true;
+  secretRevealError.value = '';
+  secretRevealItems.value = [];
+  try {
+    const secret = await dnsApi.domainSecret(domain.id);
+    const items: SecretRevealItem[] = [];
+    if (secret.apiToken) {
+      items.push({ key: 'apiToken', label: t('dnsPage.apiToken'), value: secret.apiToken, filename: `${domain.name}-api-token.txt` });
+    }
+    secretRevealItems.value = items;
+  } catch (err) {
+    secretRevealError.value = err instanceof Error ? err.message : t('common.loadFailed');
+  } finally {
+    secretRevealLoading.value = false;
   }
 }
 
@@ -456,6 +481,7 @@ watch(page, (value) => {
     <template #detail>
       <ConsolePage width="content" :title="selectedDomain?.name ?? t('common.loading')" :breadcrumbs="breadcrumbs" :back-label="t('common.backToList')" :body-scroll="false" @back="closeDetail">
         <template v-if="selectedDomain" #actions>
+          <Button v-permission="'secrets.read'" size="sm" variant="secondary" @click="openRevealSecret(selectedDomain)"><KeyRound />{{ t('secrets.reveal') }}</Button>
           <Button v-permission="'dns.manage'" size="sm" variant="secondary" @click="openEditDomain(selectedDomain)"><Wrench />{{ t('common.edit') }}</Button>
         </template>
         <div class="grid h-full min-h-0 content-start gap-4 overflow-y-auto pr-1">
@@ -617,5 +643,20 @@ watch(page, (value) => {
     @update:open="(value) => { if (!value) recordDeleteTarget = null; }"
     @confirm="deleteRecord"
     @cancel="recordDeleteTarget = null"
+  />
+
+  <SecretRevealDialog
+    v-model:open="secretRevealOpen"
+    :title="selectedDomain ? `${t('secrets.revealTitle')} · ${selectedDomain.name}` : t('secrets.revealTitle')"
+    :loading="secretRevealLoading"
+    :error="secretRevealError"
+    :items="secretRevealItems"
+    :close-label="t('common.close')"
+    :show-label="t('secrets.show')"
+    :hide-label="t('secrets.hide')"
+    :copy-label="t('common.copy')"
+    :copied-label="t('common.copied')"
+    :download-label="t('common.download')"
+    :empty-label="t('secrets.empty')"
   />
 </template>

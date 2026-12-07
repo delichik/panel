@@ -24,8 +24,9 @@ import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import SettingsCard from '@/components/patterns/SettingsCard.vue';
 import SettingsSection from '@/components/patterns/SettingsSection.vue';
+import SecretRevealDialog, { type SecretRevealItem } from '@/components/patterns/SecretRevealDialog.vue';
 import { useDebouncedAutoSave, type AutoSaveStatusLabels } from '@/composables/useDebouncedAutoSave';
-import { DatabaseBackup, Download, RefreshCcw, RotateCcw, Trash2, UploadCloud } from '@/icons';
+import { DatabaseBackup, Download, Eye, RefreshCcw, RotateCcw, Trash2, UploadCloud } from '@/icons';
 import type {
   BackupRecordItem,
   RestorePreflightResponse,
@@ -448,6 +449,30 @@ onMounted(() => {
   void loadBackups();
 });
 
+const backupPasswordOpen = ref(false);
+const backupPasswordLoading = ref(false);
+const backupPasswordError = ref('');
+const backupPasswordItems = ref<SecretRevealItem[]>([]);
+
+async function openRevealBackupPassword() {
+  backupPasswordOpen.value = true;
+  backupPasswordLoading.value = true;
+  backupPasswordError.value = '';
+  backupPasswordItems.value = [];
+  try {
+    const secret = await settingsApi.backupPassword();
+    if (secret.configured && secret.password) {
+      backupPasswordItems.value = [
+        { key: 'backupPassword', label: t('settingsPage.backupEncryptionPassword'), value: secret.password, filename: 'backup-password.txt' },
+      ];
+    }
+  } catch (err) {
+    backupPasswordError.value = err instanceof Error ? err.message : t('common.loadFailed');
+  } finally {
+    backupPasswordLoading.value = false;
+  }
+}
+
 onBeforeUnmount(() => {
   policyAutoSave.dispose();
   if (restoreProbeTimer !== null) {
@@ -493,6 +518,15 @@ onBeforeUnmount(() => {
             <Badge :tone="passwordConfigured ? 'success' : 'warning'">
               {{ passwordConfigured ? t('settingsPage.configured') : t('settingsPage.notConfigured') }}
             </Badge>
+            <Button
+              v-if="passwordConfigured"
+              v-permission="'secrets.read'"
+              size="sm"
+              variant="secondary"
+              @click="openRevealBackupPassword"
+            >
+              <Eye />{{ t('secrets.reveal') }}
+            </Button>
             <Input
               v-model="form.passwordInput"
               :aria-label="t('settingsPage.backupEncryptionPassword')"
@@ -780,6 +814,21 @@ onBeforeUnmount(() => {
       :loading="uploadConfirming"
       @update:open="uploadConfirmDialogOpen = $event"
       @confirm="confirmUploadRestore"
+    />
+
+    <SecretRevealDialog
+      v-model:open="backupPasswordOpen"
+      :title="t('settingsPage.backupEncryptionPassword')"
+      :loading="backupPasswordLoading"
+      :error="backupPasswordError"
+      :items="backupPasswordItems"
+      :close-label="t('common.close')"
+      :show-label="t('secrets.show')"
+      :hide-label="t('secrets.hide')"
+      :copy-label="t('common.copy')"
+      :copied-label="t('common.copied')"
+      :download-label="t('common.download')"
+      :empty-label="t('secrets.empty')"
     />
   </div>
 </template>

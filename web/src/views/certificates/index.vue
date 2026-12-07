@@ -35,6 +35,7 @@ import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import ListCommandBar from '@/components/patterns/ListCommandBar.vue';
 import PropertyList from '@/components/patterns/PropertyList.vue';
+import SecretRevealDialog, { type SecretRevealItem } from '@/components/patterns/SecretRevealDialog.vue';
 import TableDetailName from '@/components/patterns/TableDetailName.vue';
 import ConsolePage from '@/components/templates/ConsolePage.vue';
 import ListPage from '@/components/templates/ListPage.vue';
@@ -809,6 +810,48 @@ function onFileChange(value: File | File[]) {
   importFile.value = Array.isArray(value) ? value[0] ?? null : value;
   importPlan.value = null;
 }
+
+const secretRevealOpen = ref(false);
+const secretRevealLoading = ref(false);
+const secretRevealError = ref('');
+const secretRevealItems = ref<SecretRevealItem[]>([]);
+
+async function openRevealSecret() {
+  if (!selectedId.value) return;
+  secretRevealOpen.value = true;
+  secretRevealLoading.value = true;
+  secretRevealError.value = '';
+  secretRevealItems.value = [];
+  const baseName = detailTitle.value || selectedId.value;
+  try {
+    const items: SecretRevealItem[] = [];
+    if (mode.value === 'domains') {
+      const secret = await certificatesApi.secret(selectedId.value);
+      if (secret.certificatePem) {
+        items.push({ key: 'certificate', label: t('certificatesPage.certificatePem'), value: secret.certificatePem, multiline: true, masked: false, filename: `${baseName}.crt` });
+      }
+      if (secret.privateKeyPem) {
+        items.push({ key: 'privateKey', label: t('certificatesPage.privateKeyPem'), value: secret.privateKeyPem, multiline: true, filename: `${baseName}.key` });
+      }
+    } else {
+      const secret = await keyAssetsApi.secret(selectedId.value);
+      if (secret.certificatePem) {
+        items.push({ key: 'certificate', label: t('certificatesPage.certificatePem'), value: secret.certificatePem, multiline: true, masked: false, filename: `${baseName}.crt` });
+      }
+      if (secret.privateKeyPem) {
+        items.push({ key: 'privateKey', label: t('certificatesPage.privateKeyPem'), value: secret.privateKeyPem, multiline: true, filename: `${baseName}.key` });
+      }
+      if (secret.publicKey) {
+        items.push({ key: 'publicKey', label: t('certificatesPage.publicKey'), value: secret.publicKey, multiline: true, masked: false, filename: `${baseName}.pub` });
+      }
+    }
+    secretRevealItems.value = items;
+  } catch (err) {
+    secretRevealError.value = err instanceof Error ? err.message : t('common.loadFailed');
+  } finally {
+    secretRevealLoading.value = false;
+  }
+}
 </script>
 
 <template>
@@ -1019,6 +1062,9 @@ function onFileChange(value: File | File[]) {
 
     <template #detail>
       <ConsolePage width="content" :title="detailTitle" :description="detailDescription" :breadcrumbs="breadcrumbs" :back-label="t('common.backToList')" :body-scroll="false" @back="closeDetail">
+        <template v-if="selectedCert || selectedSelf || selectedAsset" #actions>
+          <Button v-permission="'secrets.read'" size="sm" variant="secondary" @click="openRevealSecret"><KeyRound />{{ t('secrets.reveal') }}</Button>
+        </template>
         <div class="grid h-full min-h-0 content-start gap-4 overflow-y-auto pr-1">
           <div v-if="mode === 'domains' && !selectedCert && loading" class="grid content-start gap-4 lg:grid-cols-2">
             <DetailSection :title="t('certificatesPage.coverage')">
@@ -1338,5 +1384,20 @@ function onFileChange(value: File | File[]) {
     @update:open="(value) => { if (!value) deleteTarget = null; }"
     @confirm="confirmDeleteAction"
     @cancel="deleteTarget = null"
+  />
+
+  <SecretRevealDialog
+    v-model:open="secretRevealOpen"
+    :title="`${t('secrets.revealTitle')} · ${detailTitle}`"
+    :loading="secretRevealLoading"
+    :error="secretRevealError"
+    :items="secretRevealItems"
+    :close-label="t('common.close')"
+    :show-label="t('secrets.show')"
+    :hide-label="t('secrets.hide')"
+    :copy-label="t('common.copy')"
+    :copied-label="t('common.copied')"
+    :download-label="t('common.download')"
+    :empty-label="t('secrets.empty')"
   />
 </template>

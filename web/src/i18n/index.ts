@@ -5990,3 +5990,27 @@ Object.assign(messages['zh-CN'], {
   'settingsPage.events.items.backup_run': '备份运行',
 });
 
+/* ---- 查看密码与密钥权限（secrets.read） ---- */
+Object.assign(messages.en, {
+  'permissions.secrets.read.label': 'Read passwords & keys',
+  'permissions.secrets.read.description': 'View and download reversibly stored passwords, private keys, API tokens, and certificates.',
+  'secrets.reveal': 'View secret',
+  'secrets.revealTitle': 'Secret & key material',
+  'secrets.show': 'Show',
+  'secrets.hide': 'Hide',
+  'secrets.empty': 'No secret material stored.',
+  'certificatesPage.publicKey': 'Public key',
+});
+
+Object.assign(messages['zh-CN'], {
+  'permissions.secrets.read.label': '查看密码与密钥',
+  'permissions.secrets.read.description': '查看并下载可逆存储的密码、私钥、API 令牌及证书内容。',
+  'secrets.reveal': '查看密钥',
+  'secrets.revealTitle': '密码与密钥内容',
+  'secrets.show': '显示',
+  'secrets.hide': '隐藏',
+  'secrets.empty': '暂无可查看的密钥内容。',
+  'certificatesPage.publicKey': '公钥',
+});
+
+

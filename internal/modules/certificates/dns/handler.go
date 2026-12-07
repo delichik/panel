@@ -84,12 +84,37 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, domain)
 }
 
+type domainSecretService interface {
+	ResolveDomain(context.Context, string) (ResolvedDomain, error)
+}
+
 func (h *Handler) DeleteDomain(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.DeleteDomain(r.Context(), domainIDFromRequest(r)); err != nil {
 		httpx.Error(w, err)
 		return
 	}
 	httpx.NoContent(w)
+}
+
+func (h *Handler) DomainSecret(w http.ResponseWriter, r *http.Request) {
+	resolver, ok := h.service.(domainSecretService)
+	if !ok {
+		httpx.Error(w, panelerr.BadGateway("dns_secret_unavailable", "DNS secret reveal is unavailable"))
+		return
+	}
+	resolved, err := resolver.ResolveDomain(r.Context(), domainIDFromRequest(r))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"domainId": resolved.Domain.ID,
+		"name":     resolved.Domain.Name,
+		"provider": resolved.Domain.Provider,
+		"apiToken": resolved.APIToken,
+	})
 }
 
 func (h *Handler) ListRecords(w http.ResponseWriter, r *http.Request) {

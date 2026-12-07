@@ -96,8 +96,8 @@ func TestCatalogUIMappingIsStable(t *testing.T) {
 		"credentials.manage.create", "debug.manage.clear", "dns.manage.recordCreate",
 		"events.export.download", "events.manage.clear", "facilities.manage.pathAdd",
 		"keyassets.export.download", "keyassets.manage.generate", "registries.manage.create",
-		"servers.execute.restart", "servers.manage.create", "settings.manage.remoteTimeout",
-		"settings.security.jwtReset",
+		"secrets.read.reveal", "servers.execute.restart", "servers.manage.create",
+		"settings.manage.remoteTimeout", "settings.security.jwtReset",
 	}
 	if strings.Join(anchors, ",") != strings.Join(want, ",") {
 		t.Fatalf("catalog anchors changed:\n got: %v\nwant: %v", anchors, want)

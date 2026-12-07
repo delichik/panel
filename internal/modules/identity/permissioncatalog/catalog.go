@@ -86,6 +86,7 @@ var permissions = []Permission{
 
 	p("credentials.view", "credentials", ModeRead, "normal"),
 	p("credentials.manage", "credentials", ModeWrite, "critical", "credentials.view"),
+	p("secrets.read", "credentials", ModeRead, "critical"),
 
 	p("containers.view", "containers", ModeRead, "normal", "servers.view"),
 	p("containers.manage", "containers", ModeWrite, "sensitive", "servers.manage", "containers.view"),
@@ -139,6 +140,7 @@ var uiTargets = map[string][]UITarget{
 	"servers.execute":           {{Page: "servers", Kind: "button", Target: "serversPage.restart", Anchor: "servers.execute.restart", Effect: "hide"}},
 	"credentials.view":          {{Page: "credentials", Kind: "nav", Target: "routes.credentials.title", Effect: "hide"}},
 	"credentials.manage":        {{Page: "credentials", Kind: "button", Target: "common.add", Anchor: "credentials.manage.create", Effect: "hide"}},
+	"secrets.read":              {{Page: "credentials", Kind: "button", Target: "secrets.reveal", Anchor: "secrets.read.reveal", Effect: "hide"}},
 	"containers.view":           {{Page: "servers", Kind: "section", Target: "serversPage.tab.resources", Effect: "hide"}},
 	"containers.manage":         {{Page: "servers", Kind: "action", Target: "containers.manage", Effect: "hide"}},
 	"applications.view":         {{Page: "applications", Kind: "nav", Target: "layout.nav.applications", Effect: "hide"}},

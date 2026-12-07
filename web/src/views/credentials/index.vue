@@ -31,6 +31,7 @@ import FormField from '@/components/patterns/FormField.vue';
 import InfoBar from '@/components/patterns/InfoBar.vue';
 import ListCommandBar from '@/components/patterns/ListCommandBar.vue';
 import PropertyList from '@/components/patterns/PropertyList.vue';
+import SecretRevealDialog, { type SecretRevealItem } from '@/components/patterns/SecretRevealDialog.vue';
 import TableDetailName from '@/components/patterns/TableDetailName.vue';
 import { emptyCredentialInput, normalizeCredentialUsages, secretPayload, validateCredentialInput, type CredentialFormLabels } from '@/components/patterns/credentialForm';
 import { useI18n } from '@/i18n';
@@ -389,6 +390,39 @@ async function testCredential(credential: CredentialDto, serverId: string) {
   }
 }
 
+const secretRevealOpen = ref(false);
+const secretRevealLoading = ref(false);
+const secretRevealError = ref('');
+const secretRevealItems = ref<SecretRevealItem[]>([]);
+
+async function openRevealSecret(credential: CredentialDto) {
+  secretRevealOpen.value = true;
+  secretRevealLoading.value = true;
+  secretRevealError.value = '';
+  secretRevealItems.value = [];
+  try {
+    const secret = await credentialsApi.secret(credential.id);
+    const items: SecretRevealItem[] = [];
+    if (secret.username) {
+      items.push({ key: 'username', label: t('credentialsPage.username'), value: secret.username, masked: false });
+    }
+    if (secret.password) {
+      items.push({ key: 'password', label: t('credentialsPage.password'), value: secret.password, filename: `${credential.name}-password.txt` });
+    }
+    if (secret.privateKey) {
+      items.push({ key: 'privateKey', label: t('credentialsPage.privateKey'), value: secret.privateKey, multiline: true, filename: `${credential.name}.pem` });
+    }
+    if (secret.passphrase) {
+      items.push({ key: 'passphrase', label: t('credentialsPage.passphrase'), value: secret.passphrase, filename: `${credential.name}-passphrase.txt` });
+    }
+    secretRevealItems.value = items;
+  } catch (err) {
+    secretRevealError.value = err instanceof Error ? err.message : t('common.loadFailed');
+  } finally {
+    secretRevealLoading.value = false;
+  }
+}
+
 watch(search, () => {
   void router.replace({ query: { ...route.query, search: search.value || undefined } });
   if (searchTimer) clearTimeout(searchTimer);
@@ -503,6 +537,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
     <template #detail>
       <ConsolePage width="content" :title="detailTitle" :description="selectedCredential?.username || ''" :breadcrumbs="breadcrumbs" :back-label="t('common.backToList')" :body-scroll="false" @back="closeDetail">
         <template v-if="selectedCredential" #actions>
+          <Button v-permission="'secrets.read'" data-perm-anchor="secrets.read.reveal" size="sm" variant="secondary" @click="openRevealSecret(selectedCredential)"><KeyRound />{{ t('secrets.reveal') }}</Button>
           <Button v-permission="'credentials.manage'" size="sm" variant="secondary" @click="openEdit(selectedCredential)"><Wrench />{{ t('common.edit') }}</Button>
         </template>
         <div class="grid h-full min-h-0 content-start gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
@@ -634,5 +669,20 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
     @update:open="(value) => { if (!value) deleteTarget = null; }"
     @confirm="deleteCredential"
     @cancel="deleteTarget = null"
+  />
+
+  <SecretRevealDialog
+    v-model:open="secretRevealOpen"
+    :title="selectedCredential ? `${t('secrets.revealTitle')} · ${selectedCredential.name}` : t('secrets.revealTitle')"
+    :loading="secretRevealLoading"
+    :error="secretRevealError"
+    :items="secretRevealItems"
+    :close-label="t('common.close')"
+    :show-label="t('secrets.show')"
+    :hide-label="t('secrets.hide')"
+    :copy-label="t('common.copy')"
+    :copied-label="t('common.copied')"
+    :download-label="t('common.download')"
+    :empty-label="t('secrets.empty')"
   />
 </template>

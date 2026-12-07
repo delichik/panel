@@ -51,6 +51,9 @@ export const settingsApi = {
   updateBackup(input: RuntimeBackupUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/backups', input);
   },
+  backupPassword() {
+    return apiClient.get<{ configured: boolean; password: string }>('/settings/runtime/backups/password');
+  },
   updateWebDAV(input: RuntimeWebDAVUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/webdav', input);
   },

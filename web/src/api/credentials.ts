@@ -22,6 +22,9 @@ export const credentialsApi = {
   get(id: string) {
     return apiClient.get<CredentialDetailDto>(`/credentials/${encodeURIComponent(id)}`);
   },
+  secret(id: string) {
+    return apiClient.get<{ id: string; type: string; username: string; password?: string; privateKey?: string; passphrase?: string }>(`/credentials/${encodeURIComponent(id)}/secret`);
+  },
   delete(id: string) {
     return apiClient.delete<void>(`/credentials/${encodeURIComponent(id)}`);
   },

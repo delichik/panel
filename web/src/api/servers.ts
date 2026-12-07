@@ -87,6 +87,9 @@ export const serversApi = {
   get(id: string, options?: ApiRequestOptions) {
     return apiClient.get<ServerDto>(`/servers/${encodeURIComponent(id)}`, options);
   },
+  proxySecret(id: string) {
+    return apiClient.get<{ serverId: string; proxyMode: string; socks5Address?: string; socks5Username?: string; socks5Password?: string }>(`/servers/${encodeURIComponent(id)}/proxy-secret`);
+  },
   create(input: ServerSaveInput) {
     return apiClient.post<ServerDto>('/servers', input);
   },

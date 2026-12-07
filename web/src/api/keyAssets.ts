@@ -31,6 +31,7 @@ export const keyAssetsApi = {
   reissue: (id: string) => apiClient.post<KeyAssetMutationResult>(`/key-assets/${encodeURIComponent(id)}/reissue`),
   regenerate: (id: string) => apiClient.post<KeyAssetMutationResult>(`/key-assets/${encodeURIComponent(id)}/regenerate`),
   delete: (id: string) => apiClient.delete<void>(`/key-assets/${encodeURIComponent(id)}`),
+  secret: (id: string) => apiClient.get<{ id: string; name: string; type: string; certificatePem?: string; privateKeyPem?: string; publicKey?: string }>(`/key-assets/${encodeURIComponent(id)}/secret`),
   createExport: (input: ExportKeyAssetsInput) => apiClient.post<ExportKeyAssetsResult>('/key-assets/exports', input),
   preflightImport: (file: File, password: string) => {
     const data = new FormData();

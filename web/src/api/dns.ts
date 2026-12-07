@@ -13,6 +13,7 @@ export const dnsApi = {
   createDomain: (input: DnsDomainInput) => apiClient.post<DnsDomainDto>('/dns/domains', input),
   updateDomain: (id: string, input: DnsDomainInput) => apiClient.put<DnsDomainDto>(`/dns/domains/${encodeURIComponent(id)}`, input),
   deleteDomain: (id: string) => apiClient.delete<void>(`/dns/domains/${encodeURIComponent(id)}`),
+  domainSecret: (domainId: string) => apiClient.get<{ domainId: string; name: string; provider: string; apiToken: string }>(`/dns/domains/${encodeURIComponent(domainId)}/secret`),
   listRecords: (domainId: string, signal?: AbortSignal) => apiClient.get<DnsRecordSnapshot>(`/dns/domains/${encodeURIComponent(domainId)}/records`, { signal }),
   refreshRecords: (domainId: string) => apiClient.post<OperationAccepted>(`/dns/domains/${encodeURIComponent(domainId)}/records/refresh`),
   createRecord: (domainId: string, input: DnsRecordInput) => apiClient.post<DnsRecordDto>(`/dns/domains/${encodeURIComponent(domainId)}/records`, input),
