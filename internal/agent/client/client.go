@@ -33,11 +33,16 @@ import (
 // agent 地址套用服务器连接代理（SSH 隧道 / SOCKS5）。
 type DialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
+// ImagePullOptionsResolver 在每次镜像拉取/应用协调 RPC 发出前按镜像引用解析
+// 临时拉取配置（镜像加速、登录凭据、HTTP/跳过校验/自签 CA）。Agent 不持久化这些信息。
+type ImagePullOptionsResolver func(ctx context.Context, image string) (*agentcontract.ImagePullOptions, error)
+
 type GRPCClient struct {
-	mu        sync.RWMutex
-	tlsAssets *agentsecurity.TLSAssets
-	timeout   time.Duration
-	dialFunc  DialFunc
+	mu                       sync.RWMutex
+	tlsAssets                *agentsecurity.TLSAssets
+	timeout                  time.Duration
+	dialFunc                 DialFunc
+	imagePullOptionsResolver ImagePullOptionsResolver
 }
 
 const dockerImagePullTimeout = 15 * time.Minute
@@ -133,6 +138,23 @@ func (c *GRPCClient) SetDialFunc(dial DialFunc) {
 	c.mu.Lock()
 	c.dialFunc = dial
 	c.mu.Unlock()
+}
+
+// SetImagePullOptionsResolver 注入按镜像引用解析临时拉取参数的回调。
+func (c *GRPCClient) SetImagePullOptionsResolver(resolver ImagePullOptionsResolver) {
+	c.mu.Lock()
+	c.imagePullOptionsResolver = resolver
+	c.mu.Unlock()
+}
+
+func (c *GRPCClient) resolveImagePullOptions(ctx context.Context, image string) (*agentcontract.ImagePullOptions, error) {
+	c.mu.RLock()
+	resolver := c.imagePullOptionsResolver
+	c.mu.RUnlock()
+	if resolver == nil || strings.TrimSpace(image) == "" {
+		return nil, nil
+	}
+	return resolver(ctx, image)
 }
 
 func (c *GRPCClient) ReloadTLSAssets(tlsAssets *agentsecurity.TLSAssets) error {
@@ -348,6 +370,13 @@ func (c *GRPCClient) RuntimeWriteFiles(ctx context.Context, endpoint string, req
 func (c *GRPCClient) RuntimeReconcile(ctx context.Context, endpoint string, req agentcontract.RuntimeReconcileRequest) (agentcontract.RuntimeReconcileResponse, error) {
 	if err := c.requireExecutionEvents(ctx, endpoint); err != nil {
 		return agentcontract.RuntimeReconcileResponse{}, err
+	}
+	if req.ImagePullOptions == nil && strings.TrimSpace(req.Spec.Image) != "" {
+		opts, err := c.resolveImagePullOptions(ctx, req.Spec.Image)
+		if err != nil {
+			return agentcontract.RuntimeReconcileResponse{}, err
+		}
+		req.ImagePullOptions = opts
 	}
 	out, err := callRPC(c, ctx, endpoint, c.timeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.RuntimeReconcileResponse, error) {
 		return client.RuntimeReconcile(ctx, agentrpc.PBRuntimeReconcileRequest(req))
@@ -674,8 +703,15 @@ func (c *GRPCClient) DockerImages(ctx context.Context, endpoint string) ([]agent
 }
 
 func (c *GRPCClient) DockerImagePull(ctx context.Context, endpoint, reference string) error {
-	_, err := callRPC(c, ctx, endpoint, dockerImagePullTimeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.OKResponse, error) {
-		return client.DockerImagePull(ctx, &agentpb.DockerImagePullRequest{Reference: reference})
+	opts, err := c.resolveImagePullOptions(ctx, reference)
+	if err != nil {
+		return err
+	}
+	_, err = callRPC(c, ctx, endpoint, dockerImagePullTimeout, func(ctx context.Context, client agentpb.AgentServiceClient) (*agentpb.OKResponse, error) {
+		return client.DockerImagePull(ctx, &agentpb.DockerImagePullRequest{
+			Reference: reference,
+			Options:   agentrpc.PBImagePullOptions(opts),
+		})
 	})
 	return err
 }

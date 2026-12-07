@@ -255,7 +255,7 @@ func (h *Handler) DockerImagePull(ctx context.Context, req *agentpb.DockerImageP
 	}
 	var err error
 	_ = h.withDockerWrite(func() error {
-		err = h.runtime.PullImage(ctx, req.Reference)
+		err = h.runtime.PullImageWithOptions(ctx, req.Reference, GoImagePullOptions(req.Options))
 		return err
 	})
 	return &agentpb.OKResponse{Ok: err == nil}, remoteError(err)

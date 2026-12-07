@@ -63,22 +63,6 @@ type RuntimeAgentSettings struct {
 	TransferTimeoutSeconds int    `json:"transferTimeoutSeconds"`
 }
 
-// RuntimeImageRegistrySettings 是「镜像仓库源」分区：拉取镜像时使用的仓库
-// 地址与协议。Endpoint 为空表示官方默认仓库；非空时必须是不带 scheme 的裸
-// host[:port]，协议由 Scheme 单独表达，避免把 "https://" 混进地址参与拼接。
-type RuntimeImageRegistrySettings struct {
-	Endpoint string `json:"endpoint"`
-	Scheme   string `json:"scheme"`
-}
-
-// RuntimeImageRegistryUpdate 是 PUT /api/v1/settings/runtime/image-registry 的
-// 写入负载。字段用指针区分「省略 = 保留现值」与「显式清空」：endpoint 显式
-// 空串表示回到官方仓库。
-type RuntimeImageRegistryUpdate struct {
-	Endpoint *string `json:"endpoint"`
-	Scheme   *string `json:"scheme"`
-}
-
 // RuntimeAutoUpdateSettings 是设置页「自动更新」分区（SET-RUN-023）。前四个字段
 // 由用户编辑；lastRun*/lastAutoRun* 是只读运行态，由 autoupdate 协调任务写入，
 // 分区 PUT 不接受。
@@ -187,7 +171,6 @@ type RuntimeUpdate struct {
 	Certificates                   *RuntimeCertificateSettings   `json:"certificates"`
 	Panel                          *RuntimePanelSettings         `json:"panel"`
 	Agent                          *RuntimeAgentSettings         `json:"agent"`
-	ImageRegistry                  *RuntimeImageRegistrySettings `json:"imageRegistry"`
 	AutoUpdate                     *RuntimeAutoUpdateSettings    `json:"autoUpdate"`
 	SSHAccess                      *RuntimeSSHAccessSettings     `json:"sshAccess"`
 	Events                         *RuntimeEventsSettings        `json:"events"`
@@ -225,29 +208,28 @@ type RuntimeCertificatesUpdate struct {
 }
 
 type RuntimeSettings struct {
-	ListenAddress                  string                       `json:"listenAddress"`
-	AppDatabase                    string                       `json:"appDatabase"`
-	MetricsDatabase                string                       `json:"metricsDatabase"`
-	DataRoot                       string                       `json:"dataRoot"`
-	ContainerReportIntervalSeconds int                          `json:"containerReportIntervalSeconds"`
-	TokenExpiration                string                       `json:"tokenExpiration"`
-	Language                       string                       `json:"language"`
-	LogLevel                       string                       `json:"logLevel"`
-	RemoteCommandTimeoutSeconds    int                          `json:"remoteCommandTimeoutSeconds"`
-	LoginMaxFailuresPerHour        int                          `json:"loginMaxFailuresPerHour"`
-	ReconcileTraceEnabled          bool                         `json:"reconcileTraceEnabled"`
-	Branding                       RuntimeBrandingSettings      `json:"branding"`
-	Certificates                   RuntimeCertificateSettings   `json:"certificates"`
-	Panel                          RuntimePanelSettings         `json:"panel"`
-	Agent                          RuntimeAgentSettings         `json:"agent"`
-	ImageRegistry                  RuntimeImageRegistrySettings `json:"imageRegistry"`
-	AutoUpdate                     RuntimeAutoUpdateSettings    `json:"autoUpdate"`
-	Backup                         RuntimeBackupSettings        `json:"backup"`
-	WebDAV                         RuntimeWebDAVSettings        `json:"webdav"`
-	SSHAccess                      RuntimeSSHAccessSettings     `json:"sshAccess"`
-	Events                         RuntimeEventsSettings        `json:"events"`
-	JWTSecret                      string                       `json:"-"`
-	JWTSecretConfigured            bool                         `json:"jwtSecretConfigured"`
+	ListenAddress                  string                     `json:"listenAddress"`
+	AppDatabase                    string                     `json:"appDatabase"`
+	MetricsDatabase                string                     `json:"metricsDatabase"`
+	DataRoot                       string                     `json:"dataRoot"`
+	ContainerReportIntervalSeconds int                        `json:"containerReportIntervalSeconds"`
+	TokenExpiration                string                     `json:"tokenExpiration"`
+	Language                       string                     `json:"language"`
+	LogLevel                       string                     `json:"logLevel"`
+	RemoteCommandTimeoutSeconds    int                        `json:"remoteCommandTimeoutSeconds"`
+	LoginMaxFailuresPerHour        int                        `json:"loginMaxFailuresPerHour"`
+	ReconcileTraceEnabled          bool                       `json:"reconcileTraceEnabled"`
+	Branding                       RuntimeBrandingSettings    `json:"branding"`
+	Certificates                   RuntimeCertificateSettings `json:"certificates"`
+	Panel                          RuntimePanelSettings       `json:"panel"`
+	Agent                          RuntimeAgentSettings       `json:"agent"`
+	AutoUpdate                     RuntimeAutoUpdateSettings  `json:"autoUpdate"`
+	Backup                         RuntimeBackupSettings      `json:"backup"`
+	WebDAV                         RuntimeWebDAVSettings      `json:"webdav"`
+	SSHAccess                      RuntimeSSHAccessSettings   `json:"sshAccess"`
+	Events                         RuntimeEventsSettings      `json:"events"`
+	JWTSecret                      string                     `json:"-"`
+	JWTSecretConfigured            bool                       `json:"jwtSecretConfigured"`
 }
 
 const (
@@ -278,17 +260,8 @@ const (
 	RuntimeSettingAutoUpdateLastRunTaskID              = "autoUpdate.lastRunTaskId"
 	RuntimeSettingAutoUpdateLastAutoRunAt              = "autoUpdate.lastAutoRunAt"
 	RuntimeSettingAutoUpdateLastRunSummary             = "autoUpdate.lastRunSummary"
-	RuntimeSettingImageRegistryEndpoint                = "imageRegistry.endpoint"
-	RuntimeSettingImageRegistryScheme                  = "imageRegistry.scheme"
 	RuntimeSettingEventsNotifyMinLevel                 = "events.notifyMinLevel"
 	RuntimeSettingEventsLevelOverrides                 = "events.levelOverrides"
-
-	// 镜像仓库源协议（SET-RUN-024）。Endpoint 是裸 host[:port]，协议只允许
-	// http/https；默认 https，endpoint 为空表示官方默认仓库。
-	ImageRegistrySchemeHTTP  = "http"
-	ImageRegistrySchemeHTTPS = "https"
-
-	DefaultImageRegistryScheme = ImageRegistrySchemeHTTPS
 
 	// 自动更新软件包范围（SET-RUN-023）。仅安全范围只升级 Source 命中
 	// security 的软件包（PKG-API-011），绝不隐式退化为全部升级。
@@ -464,20 +437,6 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 			TransferTimeoutSeconds: transferTimeout,
 		}
 	}
-	// 镜像仓库源分区：endpoint 归一为小写裸 host[:port]，显式空串合法
-	// （官方仓库）；scheme 省略或空串沿用现值，其余必须是 http/https。
-	imageRegistrySettings := current.ImageRegistry
-	if input.ImageRegistry != nil {
-		endpoint, err := normalizeImageRegistryEndpoint(input.ImageRegistry.Endpoint)
-		if err != nil {
-			return RuntimeSettings{}, err
-		}
-		scheme := strings.ToLower(strings.TrimSpace(input.ImageRegistry.Scheme))
-		if scheme == "" {
-			scheme = current.ImageRegistry.Scheme
-		}
-		imageRegistrySettings = RuntimeImageRegistrySettings{Endpoint: endpoint, Scheme: scheme}
-	}
 	// 自动更新分区的写入负载是整组替换；lastRun* 只读态始终沿用内存快照，
 	// 由 RecordAutoUpdateLastRun 单独写入（不进 runtimeValues）。
 	autoUpdateSettings := current.AutoUpdate
@@ -536,7 +495,6 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 		Certificates:                   certSettings,
 		Panel:                          panelSettings,
 		Agent:                          agentSettings,
-		ImageRegistry:                  imageRegistrySettings,
 		AutoUpdate:                     autoUpdateSettings,
 		SSHAccess:                      sshAccessSettings,
 		Events:                         eventsSettings,
@@ -583,7 +541,6 @@ func (s *Service) Update(ctx context.Context, input RuntimeUpdate) (RuntimeSetti
 	s.rt.Certificates = next.Certificates
 	s.rt.Panel = next.Panel
 	s.rt.Agent = next.Agent
-	s.rt.ImageRegistry = next.ImageRegistry
 	s.rt.SSHAccess = next.SSHAccess
 	s.rt.Events = cloneEventsSettings(next.Events)
 	// 只覆盖可编辑字段：并发的 RecordAutoUpdateLastRun 可能已写入更新的
@@ -635,21 +592,6 @@ func (s *Service) UpdateCertificates(ctx context.Context, input RuntimeCertifica
 // UpdateAgent 只更新 Agent 投递分区。
 func (s *Service) UpdateAgent(ctx context.Context, input RuntimeAgentSettings) (RuntimeSettings, error) {
 	return s.Update(ctx, RuntimeUpdate{Agent: &input})
-}
-
-// UpdateImageRegistry 只更新镜像仓库源分区。省略的字段沿用当前快照；endpoint
-// 显式空串表示回到官方仓库（合法），scheme 显式空串视为省略。
-func (s *Service) UpdateImageRegistry(ctx context.Context, input RuntimeImageRegistryUpdate) (RuntimeSettings, error) {
-	next := s.Runtime().ImageRegistry
-	if input.Endpoint != nil {
-		next.Endpoint = *input.Endpoint
-	}
-	if input.Scheme != nil {
-		if scheme := strings.TrimSpace(*input.Scheme); scheme != "" {
-			next.Scheme = scheme
-		}
-	}
-	return s.Update(ctx, RuntimeUpdate{ImageRegistry: &next})
 }
 
 // UpdateEvents 只更新事件与通知分区（SET-RUN-026）。省略的字段沿用当前快照；
@@ -1035,15 +977,6 @@ func (s *Service) load(ctx context.Context) error {
 			if n, err := strconv.Atoi(value); err == nil {
 				next.Agent.TransferTimeoutSeconds = n
 			}
-		case RuntimeSettingImageRegistryEndpoint:
-			// 旧库/手工改库的非法值静默回退到官方仓库，启动不失败。
-			if endpoint, err := normalizeImageRegistryEndpoint(value); err == nil {
-				next.ImageRegistry.Endpoint = endpoint
-			}
-		case RuntimeSettingImageRegistryScheme:
-			if scheme := normalizeImageRegistryScheme(value); scheme != "" {
-				next.ImageRegistry.Scheme = scheme
-			}
 		case RuntimeSettingAutoUpdateAppsEnabled:
 			next.AutoUpdate.AppsEnabled = strings.TrimSpace(value) == "true"
 		case RuntimeSettingAutoUpdatePackagesEnabled:
@@ -1193,9 +1126,6 @@ func defaultRuntimeSettings(cfg config.Config) RuntimeSettings {
 		Agent: RuntimeAgentSettings{
 			TransferTimeoutSeconds: DefaultAgentTransferTimeoutSeconds,
 		},
-		ImageRegistry: RuntimeImageRegistrySettings{
-			Scheme: DefaultImageRegistryScheme,
-		},
 		AutoUpdate: RuntimeAutoUpdateSettings{
 			PackagesMode: AutoUpdatePackagesModeSecurity,
 			ScheduleTime: DefaultAutoUpdateScheduleTime,
@@ -1244,8 +1174,6 @@ func runtimeValues(settings RuntimeSettings, includeJWT bool) map[string]string 
 		RuntimeSettingAgentDownloadBaseURL:                 settings.Agent.DownloadBaseURL,
 		RuntimeSettingAgentDownloadVerifyTLS:               strconv.FormatBool(settings.Agent.DownloadVerifyTLS),
 		RuntimeSettingAgentTransferTimeoutSeconds:          strconv.Itoa(settings.Agent.TransferTimeoutSeconds),
-		RuntimeSettingImageRegistryEndpoint:                settings.ImageRegistry.Endpoint,
-		RuntimeSettingImageRegistryScheme:                  settings.ImageRegistry.Scheme,
 		RuntimeSettingAutoUpdateAppsEnabled:                strconv.FormatBool(settings.AutoUpdate.AppsEnabled),
 		RuntimeSettingAutoUpdatePackagesEnabled:            strconv.FormatBool(settings.AutoUpdate.PackagesEnabled),
 		RuntimeSettingAutoUpdatePackagesMode:               settings.AutoUpdate.PackagesMode,
@@ -1304,9 +1232,6 @@ func validateRuntimeSettings(settings RuntimeSettings) error {
 		return err
 	}
 	if err := validateAgentSettings(settings.Agent); err != nil {
-		return err
-	}
-	if err := validateImageRegistrySettings(settings.ImageRegistry); err != nil {
 		return err
 	}
 	if err := validateAutoUpdateSettings(settings.AutoUpdate); err != nil {
@@ -1432,141 +1357,6 @@ func normalizeAgentDownloadBaseURL(value string) (string, error) {
 		return "", panelerr.Validation("invalid_agent_download_base_url", "Agent download base URL must be a bare origin without a path, query, fragment or credentials")
 	}
 	return parsed.Scheme + "://" + parsed.Host, nil
-}
-
-// validateImageRegistrySettings 校验镜像仓库源分区：endpoint 为空或裸
-// host[:port]，scheme 仅 http/https。
-func validateImageRegistrySettings(settings RuntimeImageRegistrySettings) error {
-	if _, err := normalizeImageRegistryEndpoint(settings.Endpoint); err != nil {
-		return err
-	}
-	if normalizeImageRegistryScheme(settings.Scheme) == "" {
-		return panelerr.Validation("invalid_image_registry_scheme", "Image registry scheme must be http or https")
-	}
-	return nil
-}
-
-// normalizeImageRegistryScheme 把合法协议归一为稳定小写枚举；非法值返回空串，
-// 调用方据此决定是保留默认值（load）还是交给校验报错（Update）。
-func normalizeImageRegistryScheme(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case ImageRegistrySchemeHTTP:
-		return ImageRegistrySchemeHTTP
-	case ImageRegistrySchemeHTTPS:
-		return ImageRegistrySchemeHTTPS
-	default:
-		return ""
-	}
-}
-
-// normalizeImageRegistryEndpoint 校验并归一化镜像仓库地址。空串合法，表示使用
-// 官方默认仓库；非空值必须是裸 host[:port]：不允许携带 scheme、path、query、
-// userinfo、空白、引号或反斜杠，端口范围为 1..65535。带端口的 IPv6 字面量必须
-// 加方括号，避免与 host:port 产生歧义。
-func normalizeImageRegistryEndpoint(value string) (string, error) {
-	trimmed := strings.ToLower(strings.TrimSpace(value))
-	if trimmed == "" {
-		return "", nil
-	}
-	if strings.ContainsAny(trimmed, " \t\r\n\"'`\\/?#@") {
-		return "", invalidImageRegistryEndpoint()
-	}
-	if strings.HasPrefix(trimmed, "[") {
-		return normalizeBracketedImageRegistryEndpoint(trimmed)
-	}
-	if strings.Count(trimmed, ":") > 1 {
-		return "", invalidImageRegistryEndpoint()
-	}
-	host, port := trimmed, ""
-	hasPort := false
-	if index := strings.Index(trimmed, ":"); index >= 0 {
-		host, port, hasPort = trimmed[:index], trimmed[index+1:], true
-	}
-	if err := validateImageRegistryHost(host); err != nil {
-		return "", err
-	}
-	if !hasPort {
-		return host, nil
-	}
-	normalizedPort, err := normalizeImageRegistryPort(port)
-	if err != nil {
-		return "", err
-	}
-	return host + ":" + normalizedPort, nil
-}
-
-func normalizeBracketedImageRegistryEndpoint(value string) (string, error) {
-	closing := strings.Index(value, "]")
-	if closing < 0 {
-		return "", invalidImageRegistryEndpoint()
-	}
-	host := value[1:closing]
-	rest := value[closing+1:]
-	if net.ParseIP(host) == nil || !strings.Contains(host, ":") {
-		return "", invalidImageRegistryEndpoint()
-	}
-	normalized := "[" + host + "]"
-	if rest == "" {
-		return normalized, nil
-	}
-	if !strings.HasPrefix(rest, ":") {
-		return "", invalidImageRegistryEndpoint()
-	}
-	port, err := normalizeImageRegistryPort(rest[1:])
-	if err != nil {
-		return "", err
-	}
-	return normalized + ":" + port, nil
-}
-
-func validateImageRegistryHost(host string) error {
-	if host == "" || len(host) > 253 {
-		return invalidImageRegistryEndpoint()
-	}
-	if net.ParseIP(host) != nil {
-		return nil
-	}
-	// 解析失败的纯数字/点串（如 999.999.999.999）既不是 IP 也不是合法主机名。
-	if isNumericHost(host) {
-		return invalidImageRegistryEndpoint()
-	}
-	for _, label := range strings.Split(host, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return invalidImageRegistryEndpoint()
-		}
-		for i := 0; i < len(label); i++ {
-			ch := label[i]
-			if (ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') && ch != '-' {
-				return invalidImageRegistryEndpoint()
-			}
-		}
-	}
-	return nil
-}
-
-func isNumericHost(host string) bool {
-	if host == "" {
-		return false
-	}
-	for i := 0; i < len(host); i++ {
-		ch := host[i]
-		if (ch < '0' || ch > '9') && ch != '.' {
-			return false
-		}
-	}
-	return true
-}
-
-func normalizeImageRegistryPort(value string) (string, error) {
-	port, err := strconv.Atoi(value)
-	if err != nil || port < 1 || port > 65535 {
-		return "", invalidImageRegistryEndpoint()
-	}
-	return strconv.Itoa(port), nil
-}
-
-func invalidImageRegistryEndpoint() error {
-	return panelerr.Validation("invalid_image_registry_endpoint", "Image registry endpoint must be a bare host or host:port without a scheme, path, query, credentials or whitespace")
 }
 
 func (s *Service) validatePanelTLS(settings RuntimeSettings) error {

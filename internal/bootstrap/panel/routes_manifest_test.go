@@ -112,8 +112,11 @@ func TestAPIRouteManifest(t *testing.T) {
 	//   新增 PUT /api/v1/settings/runtime/webdav
 	// 移除概览旧接口与卡片配置（GAP-031，229 → 225）：
 	//   移除 GET /api/v1/overview、GET/PUT /api/v1/overview/cards、GET /api/v1/overview/cards/{cardId}/data
-	const wantCount = 226
-	const wantHash = "09f5bafce29b9fa7c4ed9950fba4d503069aac56b0ceb2e4c0cdc013ac6b6f68"
+	// 镜像仓库重构到应用下独立模块（226 -> 231）：
+	//   移除 PUT /api/v1/settings/runtime/image-registry
+	//   新增 GET/POST /api/v1/image-registries、GET/PUT/DELETE /api/v1/image-registries/{id}、POST /api/v1/image-registries/{id}/test
+	const wantCount = 231
+	const wantHash = "de022350f83425033a4066b718808c39c61faf4c04b4b76872892afcb3a228ed"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

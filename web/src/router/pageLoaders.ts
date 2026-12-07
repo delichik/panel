@@ -11,6 +11,7 @@ export const pageLoaders = {
   servers: () => import('@/views/servers/index.vue'),
   credentials: () => import('@/views/credentials/index.vue'),
   applications: () => import('@/views/applications/index.vue'),
+  registries: () => import('@/views/registries/index.vue'),
   dns: () => import('@/views/dns/index.vue'),
   certificates: () => import('@/views/certificates/index.vue'),
   events: () => import('@/views/events/index.vue'),
@@ -34,6 +35,7 @@ export function prefetchShellPages(): void {
     'servers',
     'credentials',
     'applications',
+    'registries',
     'dns',
     'certificates',
     'events',
@@ -57,6 +59,7 @@ export function pageLoaderForPath(path: string): (() => Promise<unknown>) | unde
   if (normalized.startsWith('/overview')) return pageLoaders.overview;
   if (normalized.startsWith('/servers')) return pageLoaders.servers;
   if (normalized.startsWith('/credentials')) return pageLoaders.credentials;
+  if (normalized.startsWith('/applications/registries') || normalized === '/settings/image-registry') return pageLoaders.registries;
   if (normalized.startsWith('/applications')) return pageLoaders.applications;
   if (normalized.startsWith('/dns')) return pageLoaders.dns;
   if (normalized.startsWith('/certificates')) return pageLoaders.certificates;

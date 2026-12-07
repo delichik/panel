@@ -19,7 +19,6 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, auth httpx.Middleware) {
 	mux.Handle("PUT /api/v1/settings/runtime/security", auth(http.HandlerFunc(h.UpdateSecurity)))
 	mux.Handle("PUT /api/v1/settings/runtime/certificates", auth(http.HandlerFunc(h.UpdateCertificates)))
 	mux.Handle("PUT /api/v1/settings/runtime/agent", auth(http.HandlerFunc(h.UpdateAgent)))
-	mux.Handle("PUT /api/v1/settings/runtime/image-registry", auth(http.HandlerFunc(h.UpdateImageRegistry)))
 	mux.Handle("PUT /api/v1/settings/runtime/events", auth(http.HandlerFunc(h.UpdateEvents)))
 	mux.Handle("PUT /api/v1/settings/runtime/branding", auth(http.HandlerFunc(h.UpdateBranding)))
 	mux.Handle("PUT /api/v1/settings/runtime/auto-update", auth(http.HandlerFunc(h.UpdateAutoUpdate)))

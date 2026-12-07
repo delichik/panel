@@ -43,7 +43,6 @@ function runtimeSettings(): RuntimeSettings {
       lastRunStatus: 'completed',
       lastRunTaskId: 'task-auto-update-1',
     },
-    imageRegistry: { endpoint: '', scheme: 'https' },
     jwtSecretConfigured: true,
   };
 }
@@ -122,7 +121,6 @@ beforeEach(() => {
   vi.spyOn(settingsApi, 'updateAgent').mockImplementation(async () => runtimeSettings());
   vi.spyOn(settingsApi, 'updateBranding').mockImplementation(async () => runtimeSettings());
   vi.spyOn(settingsApi, 'updateAutoUpdate').mockImplementation(async () => runtimeSettings());
-  vi.spyOn(settingsApi, 'updateImageRegistry').mockImplementation(async () => runtimeSettings());
   vi.spyOn(settingsApi, 'runAutoUpdate').mockResolvedValue({ taskId: 'task-auto-update-manual-1' });
   vi.spyOn(settingsApi, 'updateServerVariables').mockImplementation(async () => []);
   vi.spyOn(systemApi, 'version').mockResolvedValue({ version: '0.2.0-dev', channel: 'dev', latestVersion: '', updateAvailable: false });
@@ -220,7 +218,6 @@ describe('settings page sections use the shared WinUI SettingsCard shell', () =>
     { path: '/settings/auto-update', heading: 'settingsPage.section.autoUpdate', rows: 5 },
     { path: '/settings/system-certificates', heading: 'settingsPage.section.systemCertificates', rows: 0 },
     { path: '/settings/system', heading: 'settingsPage.section.system', rows: 4 },
-    { path: '/settings/image-registry', heading: 'settingsPage.section.imageRegistry', rows: 2 },
   ];
 
   it('renders every non-appearance section with a heading and a single surface card of rows', async () => {
@@ -632,65 +629,6 @@ describe('settings auto-update partition', () => {
   });
 });
 
-describe('settings image registry partition', () => {
-  it('backfills the registry endpoint and scheme from the runtime GET payload', async () => {
-    const { t } = useI18n();
-    vi.mocked(settingsApi.runtime).mockResolvedValue({
-      ...runtimeSettings(),
-      imageRegistry: { endpoint: 'registry.example.com:5000', scheme: 'http' },
-    });
-    const view = await render('/settings/image-registry');
-
-    const endpoint = view.find<HTMLInputElement>(`input[aria-label="${t('settingsPage.imageRegistry.endpoint')}"]`);
-    expect(endpoint.element.value).toBe('registry.example.com:5000');
-    expect(view.findComponent(Select).props('modelValue')).toBe('http');
-  });
-
-  it('autosaves only the image registry payload after normalizing a bare host:port', async () => {
-    const { t } = useI18n();
-    const view = await render('/settings/image-registry');
-    enableAutoSaveTimers();
-
-    const endpoint = view.find<HTMLInputElement>(`input[aria-label="${t('settingsPage.imageRegistry.endpoint')}"]`);
-    await endpoint.setValue(' Registry.Example.COM:5000 ');
-    view.findComponent(Select).vm.$emit('update:modelValue', 'http');
-    await advanceAutoSave();
-
-    expect(vi.mocked(settingsApi.updateImageRegistry).mock.calls[0]![0]).toEqual({
-      endpoint: 'registry.example.com:5000',
-      scheme: 'http',
-    });
-    expect(settingsApi.updateGeneral).not.toHaveBeenCalled();
-    expect(view.find('[data-autosave-status]').attributes('data-autosave-state')).toBe('saved');
-  });
-
-  it('blocks an endpoint with a scheme, path, query, userinfo, whitespace, quote, backslash or invalid port locally', async () => {
-    const { t } = useI18n();
-    const view = await render('/settings/image-registry');
-    enableAutoSaveTimers();
-
-    const endpoint = view.find<HTMLInputElement>(`input[aria-label="${t('settingsPage.imageRegistry.endpoint')}"]`);
-    const invalidEndpoints = [
-      'https://registry.example.com',
-      'registry.example.com/v2',
-      'registry.example.com?x=1',
-      'user@registry.example.com',
-      'registry example.com',
-      '"registry.example.com"',
-      'registry\\example.com',
-      'registry.example.com:0',
-      'registry.example.com:65536',
-    ];
-    for (const invalid of invalidEndpoints) {
-      await endpoint.setValue(invalid);
-      await advanceAutoSave();
-      expect(settingsApi.updateImageRegistry, invalid).not.toHaveBeenCalled();
-      expect(view.find('[data-autosave-status]').attributes('data-autosave-state')).toBe('invalid');
-    }
-    expect(view.text()).toContain(t('settingsPage.validationImageRegistryEndpoint'));
-  });
-});
-
 describe('settings page section navigation', () => {
   it('uses one horizontal WinUI tab strip instead of a second sidebar', async () => {
     const { t } = useI18n();
@@ -704,13 +642,11 @@ describe('settings page section navigation', () => {
     expect(tablist.classes()).toContain('overflow-y-hidden');
 
     const tabs = view.findAll('[role="tab"]');
-    expect(tabs).toHaveLength(10);
+    expect(tabs).toHaveLength(9);
     expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.events'));
     expect(tabs.map((tab) => tab.text())).not.toContain(t('settingsPage.section.backups'));
     expect(tabs.map((tab) => tab.text())).not.toContain(t('settingsPage.section.webdav'));
-    expect(tabs.map((tab) => tab.text())).toContain(t('settingsPage.section.imageRegistry'));
-    // 镜像仓库是第 10 个分区。
-    expect(tabs[9]!.text()).toBe(t('settingsPage.section.imageRegistry'));
+    expect(tabs.map((tab) => tab.text())).not.toContain(t('settingsPage.section.imageRegistry'));
     const selected = view.find('[role="tab"][aria-selected="true"]');
     expect(selected.text()).toBe(t('settingsPage.section.security'));
   });

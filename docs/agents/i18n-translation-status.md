@@ -159,3 +159,4 @@
 - 摘要以稳定英文存储、前端按当前语言渲染翻译，不要把展示语言耦合进摘要写入逻辑。
 - 修改用户可见文案后，按需同步更新本文档与 [i18n-guide.md](i18n-guide.md)。
 - 2026-11-17 探测结果折线图与服务器概览延迟/丢包：新增 `applicationsPage.networkProbeTarget*`、`serversPage.probe.latencyHistory`、`serversPage.probe.packetLossHistory`、`serversPage.probe.noHistory`、`serversPage.probe.source`、`serversPage.probe.sourceHint`、`serversPage.probe.sourceSelf`、`serversPage.probe.noProbeSource`、`serversPage.probe.noProbeSourceHint`、`serversPage.probe.resultUnavailable`、`serversPage.probe.historyTitle` 等 en/zh 词条；两端 key 集合保持一致。
+- 2026-12-06 镜像仓库重构：新增 `routes.registries.title`、`permissions.registries.{view,manage}.label`、`registriesPage.*`、`common.{saved,deleted,updated,failed,saveFailed,deleteFailed}` 与后端 `image_registry_*` 10 个错误码中文翻译；en/zh-CN 已同步。

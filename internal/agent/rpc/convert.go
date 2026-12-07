@@ -497,6 +497,50 @@ func GoUFWDeleteRequest(in *agentpb.UFWDeleteRequest) agentcontract.UFWDeleteReq
 }
 func GoUFWStatus(in *agentpb.UFWStatusResponse) remoteops.UFWStatus { return goUFWStatus(in) }
 func PBSpec(in appruntime.Spec) *agentpb.RuntimeSpec { return pbSpec(in) }
+func PBImagePullOptions(in *agentcontract.ImagePullOptions) *agentpb.ImagePullOptions {
+	if in == nil {
+		return nil
+	}
+	return &agentpb.ImagePullOptions{
+		PullReference:              in.PullReference,
+		Scheme:                     in.Scheme,
+		InsecureSkipVerify:         in.InsecureSkipVerify,
+		CaCertPem:                  in.CACertPEM,
+		AuthUsername:               in.AuthUsername,
+		AuthPassword:               in.AuthPassword,
+		AuthServerAddress:          in.AuthServerAddress,
+		FallbackDirect:             in.FallbackDirect,
+		FallbackScheme:             in.FallbackScheme,
+		FallbackInsecureSkipVerify: in.FallbackInsecureSkipVerify,
+		FallbackCaCertPem:          in.FallbackCACertPEM,
+		FallbackAuthUsername:       in.FallbackAuthUsername,
+		FallbackAuthPassword:       in.FallbackAuthPassword,
+		FallbackAuthServerAddress:  in.FallbackAuthServerAddress,
+	}
+}
+
+func GoImagePullOptions(in *agentpb.ImagePullOptions) *agentcontract.ImagePullOptions {
+	if in == nil {
+		return nil
+	}
+	return &agentcontract.ImagePullOptions{
+		PullReference:              in.PullReference,
+		Scheme:                     in.Scheme,
+		InsecureSkipVerify:         in.InsecureSkipVerify,
+		CACertPEM:                  in.CaCertPem,
+		AuthUsername:               in.AuthUsername,
+		AuthPassword:               in.AuthPassword,
+		AuthServerAddress:          in.AuthServerAddress,
+		FallbackDirect:             in.FallbackDirect,
+		FallbackScheme:             in.FallbackScheme,
+		FallbackInsecureSkipVerify: in.FallbackInsecureSkipVerify,
+		FallbackCACertPEM:          in.FallbackCaCertPem,
+		FallbackAuthUsername:       in.FallbackAuthUsername,
+		FallbackAuthPassword:       in.FallbackAuthPassword,
+		FallbackAuthServerAddress:  in.FallbackAuthServerAddress,
+	}
+}
+
 func PBRuntimeReconcileRequest(in agentcontract.RuntimeReconcileRequest) *agentpb.RuntimeReconcileRequest {
 	return &agentpb.RuntimeReconcileRequest{
 		OperationId: in.OperationID, RunId: in.RunID,
@@ -505,6 +549,7 @@ func PBRuntimeReconcileRequest(in agentcontract.RuntimeReconcileRequest) *agentp
 		DesiredRevisionId: in.DesiredRevisionID, Spec: pbSpec(in.Spec), RemoveData: in.RemoveData, PreviousContainerName: in.PreviousContainerName, SshPort: int32(in.SSHPort), AgentPort: int32(in.AgentPort),
 		ImagePreflightCommand: append([]string(nil), in.ImagePreflightCommand...),
 		ImageVersionCommand:   append([]string(nil), in.ImageVersionCommand...),
+		ImagePullOptions:      PBImagePullOptions(in.ImagePullOptions),
 	}
 }
 
@@ -518,6 +563,7 @@ func GoRuntimeReconcileRequest(in *agentpb.RuntimeReconcileRequest) agentcontrac
 		DesiredRevisionID: in.DesiredRevisionId, Spec: goSpec(in.Spec), RemoveData: in.RemoveData, PreviousContainerName: in.PreviousContainerName, SSHPort: int(in.SshPort), AgentPort: int(in.AgentPort),
 		ImagePreflightCommand: append([]string(nil), in.ImagePreflightCommand...),
 		ImageVersionCommand:   append([]string(nil), in.ImageVersionCommand...),
+		ImagePullOptions:      GoImagePullOptions(in.ImagePullOptions),
 	}
 }
 

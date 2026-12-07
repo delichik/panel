@@ -638,7 +638,68 @@ func appMigrationSteps() []orm.Step {
 			}
 			return nil
 		}},
+		{ID: "migrate_image_registries", Run: func(ctx context.Context, tx *sql.Tx) error {
+			return migrateImageRegistriesOn(ctx, tx)
+		}},
 	}
+}
+
+func migrateImageRegistriesOn(ctx context.Context, q migrationExecutor) error {
+	exists, err := tableExistsOn(ctx, q, "image_registries")
+	if err != nil || !exists {
+		return err
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var mirrorEndpoint string
+	mirrorScheme := "https"
+	if rtExists, rtErr := tableExistsOn(ctx, q, "runtime_settings"); rtErr == nil && rtExists {
+		var rawEndpoint string
+		if err := q.QueryRowContext(ctx, `SELECT value FROM runtime_settings WHERE key = 'imageRegistry.endpoint'`).Scan(&rawEndpoint); err == nil {
+			cleaned := strings.TrimSpace(rawEndpoint)
+			if cleaned != "" && !strings.ContainsAny(cleaned, "/?#@\\ \t\r\n") {
+				mirrorEndpoint = strings.ToLower(cleaned)
+			}
+		}
+		var rawScheme string
+		if err := q.QueryRowContext(ctx, `SELECT value FROM runtime_settings WHERE key = 'imageRegistry.scheme'`).Scan(&rawScheme); err == nil {
+			switch strings.ToLower(strings.TrimSpace(rawScheme)) {
+			case "http":
+				mirrorScheme = "http"
+			case "https":
+				mirrorScheme = "https"
+			}
+		}
+		if _, err := q.ExecContext(ctx, `DELETE FROM runtime_settings WHERE key IN ('imageRegistry.endpoint', 'imageRegistry.scheme')`); err != nil {
+			return err
+		}
+	}
+	if _, err := q.ExecContext(ctx, `INSERT OR IGNORE INTO image_registries(
+		id, name, prefix, is_default, scheme, insecure_skip_verify, ca_cert_pem, credential_id,
+		mirror_endpoint, mirror_scheme, mirror_insecure_skip_verify, mirror_ca_cert_pem, mirror_credential_id,
+		created_at, updated_at
+	) VALUES('reg_docker_io', 'Docker Hub', 'docker.io', 1, 'https', 0, '', NULL, ?, ?, 0, '', NULL, ?, ?)`,
+		mirrorEndpoint, mirrorScheme, now, now); err != nil {
+		return err
+	}
+	if mirrorEndpoint != "" {
+		if _, err := q.ExecContext(ctx, `UPDATE image_registries SET mirror_endpoint = ?, mirror_scheme = ?, updated_at = ? WHERE prefix = 'docker.io' AND TRIM(COALESCE(mirror_endpoint, '')) = ''`,
+			mirrorEndpoint, mirrorScheme, now); err != nil {
+			return err
+		}
+	}
+	if rpExists, rpErr := tableExistsOn(ctx, q, "role_permissions"); rpErr == nil && rpExists {
+		for _, stmt := range []string{
+			`INSERT OR IGNORE INTO role_permissions(role_id, permission_key)
+			 SELECT role_id, 'registries.view' FROM role_permissions WHERE permission_key IN ('applications.view', 'settings.view', 'settings.manage')`,
+			`INSERT OR IGNORE INTO role_permissions(role_id, permission_key)
+			 SELECT role_id, 'registries.manage' FROM role_permissions WHERE permission_key IN ('applications.edit', 'settings.manage')`,
+		} {
+			if _, err := q.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // backfillApplicationImageReferenceOn fills empty applications.image_reference

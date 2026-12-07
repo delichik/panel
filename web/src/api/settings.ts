@@ -13,7 +13,6 @@ import type {
   RuntimeCertificatesUpdate,
   RuntimeEventsUpdate,
   RuntimeGeneralUpdate,
-  RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
   RuntimeSettings,
   RuntimeWebDAVUpdate,
@@ -54,9 +53,6 @@ export const settingsApi = {
   },
   updateWebDAV(input: RuntimeWebDAVUpdate) {
     return apiClient.put<RuntimeSettings>('/settings/runtime/webdav', input);
-  },
-  updateImageRegistry(input: RuntimeImageRegistryUpdate) {
-    return apiClient.put<RuntimeSettings>('/settings/runtime/image-registry', input);
   },
   /** 事件与通知分区：PUT /settings/runtime/events（指针语义，省略=保留）。 */
   updateEvents(input: RuntimeEventsUpdate) {

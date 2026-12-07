@@ -332,62 +332,57 @@ describe('domain mock routes', () => {
     expect((await (await fetch('/api/v1/facility-apps/reverse-proxy')).json()).data.image).toMatchObject({ status: 'up_to_date', pinned: false });
   });
 
-  it('serves image registry settings with pointer semantics and validation', async () => {
-    const initial = await (await fetch('/api/v1/settings/runtime')).json();
-    expect(initial.data.imageRegistry).toEqual({ endpoint: '', scheme: 'https' });
+  it('serves image registries CRUD, default mirror config, and connectivity test', async () => {
+    const listResp = await (await fetch('/api/v1/image-registries')).json();
+    expect(listResp.data.items.some((item: { id: string; isDefault: boolean }) => item.id === 'reg_docker_io' && item.isDefault)).toBe(true);
 
-    const endpointOnly = await fetch('/api/v1/settings/runtime/image-registry', {
+    const updatedDefault = await fetch('/api/v1/image-registries/reg_docker_io', {
       method: 'PUT',
-      body: JSON.stringify({ endpoint: 'Registry.Example.COM:5000' }),
+      body: JSON.stringify({
+        name: 'Docker Hub',
+        prefix: 'docker.io',
+        scheme: 'https',
+        insecureSkipVerify: false,
+        caCertPem: '',
+        credentialId: '',
+        mirrorEndpoint: 'mirror.example.com',
+        mirrorScheme: 'https',
+        mirrorInsecureSkipVerify: false,
+        mirrorCaCertPem: '',
+        mirrorCredentialId: '',
+      }),
     });
-    const endpointEnvelope = await endpointOnly.json();
-    expect(endpointOnly.status).toBe(200);
-    // 省略 scheme = 保留当前值；endpoint 规范化为主机小写 + 端口。
-    expect(endpointEnvelope.data.imageRegistry).toEqual({ endpoint: 'registry.example.com:5000', scheme: 'https' });
+    expect(updatedDefault.status).toBe(200);
+    expect((await updatedDefault.json()).data.mirrorEndpoint).toBe('mirror.example.com');
 
-    const schemeOnly = await (await fetch('/api/v1/settings/runtime/image-registry', {
-      method: 'PUT',
-      body: JSON.stringify({ scheme: 'http' }),
-    })).json();
-    expect(schemeOnly.data.imageRegistry).toEqual({ endpoint: 'registry.example.com:5000', scheme: 'http' });
+    const delDefault = await fetch('/api/v1/image-registries/reg_docker_io', { method: 'DELETE' });
+    expect(delDefault.status).toBe(409);
 
-    // 显式空串 endpoint = 恢复官方仓库，且不省略字段。
-    const official = await (await fetch('/api/v1/settings/runtime/image-registry', {
-      method: 'PUT',
-      body: JSON.stringify({ endpoint: '' }),
-    })).json();
-    expect(official.data.imageRegistry).toEqual({ endpoint: '', scheme: 'http' });
-
-    const invalidEndpoints = [
-      'https://registry.example.com',
-      'registry.example.com/v2',
-      'registry.example.com?x=1',
-      'user@registry.example.com',
-      'registry example.com',
-      '"registry.example.com"',
-      'registry\\example.com',
-      'registry.example.com:0',
-      'registry.example.com:65536',
-    ];
-    for (const endpoint of invalidEndpoints) {
-      const response = await fetch('/api/v1/settings/runtime/image-registry', {
-        method: 'PUT',
-        body: JSON.stringify({ endpoint }),
-      });
-      expect(response.status, endpoint).toBe(422);
-      expect((await response.json()).error.code, endpoint).toBe('invalid_image_registry_endpoint');
-    }
-
-    const invalidScheme = await fetch('/api/v1/settings/runtime/image-registry', {
-      method: 'PUT',
-      body: JSON.stringify({ scheme: 'ftp' }),
+    const created = await fetch('/api/v1/image-registries', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Internal Harbor',
+        prefix: 'harbor.local:5000/team',
+        scheme: 'http',
+        insecureSkipVerify: false,
+        caCertPem: '',
+        credentialId: '',
+        mirrorEndpoint: '',
+        mirrorScheme: 'https',
+        mirrorInsecureSkipVerify: false,
+        mirrorCaCertPem: '',
+        mirrorCredentialId: '',
+      }),
     });
-    expect(invalidScheme.status).toBe(422);
-    expect((await invalidScheme.json()).error.code).toBe('invalid_image_registry_scheme');
+    expect(created.status).toBe(201);
+    const createdItem = (await created.json()).data;
 
-    // 失败整笔不生效：仍是上一次成功的显式官方仓库 + http。
-    const persisted = await (await fetch('/api/v1/settings/runtime')).json();
-    expect(persisted.data.imageRegistry).toEqual({ endpoint: '', scheme: 'http' });
+    const testResp = await fetch(`/api/v1/image-registries/${createdItem.id}/test`, { method: 'POST' });
+    expect(testResp.status).toBe(200);
+    expect((await testResp.json()).data.ok).toBe(true);
+
+    const delCustom = await fetch(`/api/v1/image-registries/${createdItem.id}`, { method: 'DELETE' });
+    expect(delCustom.status).toBe(200);
   });
 
   it('serves facility reverse proxy edit session preview on real routes', async () => {

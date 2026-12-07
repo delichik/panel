@@ -133,7 +133,8 @@ import { acceptedAgentDeployment, completedTask, mockTasks, mockTaskLogs, mockTa
 import { resolveMockExecution } from './activity';
 import { mockEventsRoute } from './events';
 import { isNotificationsRoute, mockNotificationsRoute } from './notifications';
-import { confirmRestore, MockEventsSettingsError, MockImageRegistryError, MockWebDAVSettingsError, mockRuntimeSettings, mockServerVariables, restorePreflight, runRuntimeAutoUpdate, saveRuntimeAgent, saveRuntimeAutoUpdate, saveRuntimeBranding, saveRuntimeCertificates, saveRuntimeEvents, saveRuntimeGeneral, saveRuntimeImageRegistry, saveRuntimeSecurity, saveRuntimeWebDAV, saveServerVariables, settleMockRuntimeAutoUpdate, startExport } from './settings';
+import { confirmRestore, MockEventsSettingsError, MockWebDAVSettingsError, mockRuntimeSettings, mockServerVariables, restorePreflight, runRuntimeAutoUpdate, saveRuntimeAgent, saveRuntimeAutoUpdate, saveRuntimeBranding, saveRuntimeCertificates, saveRuntimeEvents, saveRuntimeGeneral, saveRuntimeSecurity, saveRuntimeWebDAV, saveServerVariables, settleMockRuntimeAutoUpdate, startExport } from './settings';
+import { createMockImageRegistry, deleteMockImageRegistry, getMockImageRegistry, listMockImageRegistries, testMockImageRegistry, updateMockImageRegistry } from './registries';
 import {
   mockAppearance,
   mockBackgroundBlob,
@@ -143,7 +144,8 @@ import {
   uploadMockBackground,
 } from './appearance';
 import type { AppearanceUpdate } from '@/types/appearance';
-import type { RuntimeAgentUpdate, RuntimeAutoUpdateUpdate, RuntimeBrandingUpdate, RuntimeCertificatesUpdate, RuntimeEventsUpdate, RuntimeGeneralUpdate, RuntimeImageRegistryUpdate, RuntimeSecurityUpdate, RuntimeWebDAVUpdate } from '@/types/settings';
+import type { ImageRegistrySaveInput } from '@/types/registries';
+import type { RuntimeAgentUpdate, RuntimeAutoUpdateUpdate, RuntimeBrandingUpdate, RuntimeCertificatesUpdate, RuntimeEventsUpdate, RuntimeGeneralUpdate, RuntimeSecurityUpdate, RuntimeWebDAVUpdate } from '@/types/settings';
 import { advanceExport, exportStatus, resetExport, restoreStatus } from './maintenance';
 import { debugClearRuntimeDataStatus, debugDatabases, debugPprofStatus, debugRuntime, debugTasks, setDebugPprof, startDebugClearRuntimeData } from './debug';
 
@@ -152,6 +154,7 @@ const mockAuthToken = 'panel_mock_admin_token';
 const mockPermissions = [
   'overview.view', 'servers.view', 'servers.manage', 'servers.execute', 'credentials.view', 'credentials.manage',
   'containers.view', 'containers.manage', 'applications.view', 'applications.edit', 'applications.deploy',
+  'registries.view', 'registries.manage',
   'facilities.view', 'facilities.manage', 'dns.view', 'dns.manage', 'certificates.view', 'certificates.manage',
   'keyassets.view', 'keyassets.manage', 'keyassets.export', 'events.view', 'events.export', 'events.manage',
   'tasks.view', 'tasks.manage', 'backups.export', 'backups.restore', 'settings.view', 'settings.manage',
@@ -1122,13 +1125,33 @@ export function installMockApi() {
     if (url.pathname === '/api/v1/settings/runtime/agent' && method(init) === 'PUT') return json(saveRuntimeAgent(await body<RuntimeAgentUpdate>(init)));
     if (url.pathname === '/api/v1/settings/runtime/branding' && method(init) === 'PUT') return json(saveRuntimeBranding(await body<RuntimeBrandingUpdate>(init)));
     if (url.pathname === '/api/v1/settings/runtime/auto-update' && method(init) === 'PUT') return json(saveRuntimeAutoUpdate(await body<RuntimeAutoUpdateUpdate>(init)));
-    if (url.pathname === '/api/v1/settings/runtime/image-registry' && method(init) === 'PUT') {
-      try {
-        return json(saveRuntimeImageRegistry(await body<RuntimeImageRegistryUpdate>(init)));
-      } catch (err) {
-        if (err instanceof MockImageRegistryError) return error(err.code, err.message, 422);
-        throw err;
-      }
+    if (url.pathname === '/api/v1/image-registries' && method(init) === 'GET') {
+      return json(listPage(listMockImageRegistries(), url, (item, q) => includesText(q, item.name, item.prefix, item.mirrorEndpoint, item.id)));
+    }
+    if (url.pathname === '/api/v1/image-registries' && method(init) === 'POST') {
+      const input = await body<ImageRegistrySaveInput>(init);
+      if (!input.name?.trim()) return error('image_registry_name_required', 'Registry name is required.', 422);
+      if (!input.prefix?.trim() || input.prefix.includes('://')) return error('image_registry_prefix_invalid', 'Registry prefix is invalid.', 422);
+      return json(createMockImageRegistry(input), 201);
+    }
+    const registryTestMatch = url.pathname.match(/^\/api\/v1\/image-registries\/([^/]+)\/test$/);
+    if (registryTestMatch && method(init) === 'POST') {
+      const res = testMockImageRegistry(decodeURIComponent(registryTestMatch[1]));
+      return res ? json(res) : error('image_registry_not_found', 'Image registry was not found.', 404);
+    }
+    const registryMatch = url.pathname.match(/^\/api\/v1\/image-registries\/([^/]+)$/);
+    if (registryMatch && method(init) === 'GET') {
+      const found = getMockImageRegistry(decodeURIComponent(registryMatch[1]));
+      return found ? json(found) : error('image_registry_not_found', 'Image registry was not found.', 404);
+    }
+    if (registryMatch && method(init) === 'PUT') {
+      const saved = updateMockImageRegistry(decodeURIComponent(registryMatch[1]), await body<ImageRegistrySaveInput>(init));
+      return saved ? json(saved) : error('image_registry_not_found', 'Image registry was not found.', 404);
+    }
+    if (registryMatch && method(init) === 'DELETE') {
+      const status = deleteMockImageRegistry(decodeURIComponent(registryMatch[1]));
+      if (status === 'default') return error('image_registry_default_immutable', 'Default Docker Hub registry cannot be deleted.', 409);
+      return status === 'deleted' ? json({ deleted: true }) : error('image_registry_not_found', 'Image registry was not found.', 404);
     }
     if (url.pathname === '/api/v1/settings/runtime/events' && method(init) === 'PUT') {
       try {

@@ -42,6 +42,7 @@ export const router = createRouter({
         { path: 'applications/facility-apps', component: lazyPage(pageLoaders.applications), meta: { titleKey: 'routes.facilityApps.title', permission: 'facilities.view' } },
         { path: 'applications/facility-apps/:facilityKind/config', component: lazyPage(pageLoaders.applications), meta: { titleKey: 'routes.facilityApps.title', permission: 'facilities.view' } },
         { path: 'applications/facility-apps/:facilityKind', component: lazyPage(pageLoaders.applications), meta: { titleKey: 'routes.facilityApps.title', permission: 'facilities.view' } },
+        { path: 'applications/registries', component: lazyPage(pageLoaders.registries), meta: { titleKey: 'routes.registries.title', permission: 'registries.view' } },
         { path: 'dns/domains', component: lazyPage(pageLoaders.dns), meta: { titleKey: 'routes.dns.title', permission: 'dns.view' } },
         { path: 'certificates/domains', component: lazyPage(pageLoaders.certificates), meta: { titleKey: 'routes.certificates.title', pageKey: 'certificates', permission: 'certificates.view' } },
         { path: 'certificates/self-signed', component: lazyPage(pageLoaders.certificates), meta: { titleKey: 'routes.certificates.title', pageKey: 'certificates', permission: 'certificates.view' } },
@@ -58,6 +59,7 @@ export const router = createRouter({
         { path: 'settings', redirect: '/settings/general' },
         { path: 'settings/backups', redirect: '/backups' },
         { path: 'settings/webdav', redirect: '/webdav' },
+        { path: 'settings/image-registry', redirect: '/applications/registries' },
         {
           path: 'settings/:section',
           name: 'settings',

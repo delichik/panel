@@ -93,6 +93,8 @@ var permissions = []Permission{
 	p("applications.view", "applications", ModeRead, "normal", "servers.view"),
 	p("applications.edit", "applications", ModeWrite, "sensitive", "applications.view", "servers.manage"),
 	p("applications.deploy", "applications", ModeWrite, "sensitive", "applications.edit", "servers.execute"),
+	p("registries.view", "applications", ModeRead, "normal"),
+	p("registries.manage", "applications", ModeWrite, "sensitive", "registries.view", "credentials.view"),
 
 	p("facilities.view", "facilities", ModeRead, "normal", "servers.view"),
 	p("facilities.manage", "facilities", ModeWrite, "sensitive", "facilities.view", "servers.manage"),
@@ -142,6 +144,8 @@ var uiTargets = map[string][]UITarget{
 	"applications.view":         {{Page: "applications", Kind: "nav", Target: "layout.nav.applications", Effect: "hide"}},
 	"applications.edit":         {{Page: "applications", Kind: "button", Target: "common.create", Anchor: "applications.edit.create", Effect: "hide"}},
 	"applications.deploy":       {{Page: "applications", Kind: "button", Target: "applicationsPage.sync", Anchor: "applications.deploy.sync", Effect: "hide"}},
+	"registries.view":           {{Page: "registries", Kind: "nav", Target: "routes.registries.title", Effect: "hide"}},
+	"registries.manage":         {{Page: "registries", Kind: "button", Target: "common.add", Anchor: "registries.manage.create", Effect: "hide"}},
 	"facilities.view":           {{Page: "facilities", Kind: "nav", Target: "layout.nav.facilityApps", Effect: "hide"}},
 	"facilities.manage":         {{Page: "facilities", Kind: "button", Target: "common.addPath", Anchor: "facilities.manage.pathAdd", Effect: "hide"}},
 	"dns.view":                  {{Page: "dns", Kind: "nav", Target: "layout.nav.dns", Effect: "hide"}},

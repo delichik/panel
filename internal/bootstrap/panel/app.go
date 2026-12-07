@@ -27,6 +27,7 @@ import (
 	"panel/internal/modules/observability/metrics"
 	"panel/internal/modules/observability/metricsfacility"
 	"panel/internal/modules/packages"
+	"panel/internal/modules/registries"
 	"panel/internal/modules/servers"
 	"panel/internal/modules/servers/credential"
 	"panel/internal/modules/settings"
@@ -207,12 +208,14 @@ func New(cfg config.Config) (*App, error) {
 	// 连接；解析器依赖 servers 服务本身，因此必须在构造完成后注入。
 	executor.SetProxyResolver(serverSvc)
 	agentClient.SetDialFunc(serverSvc.DialContext)
-	// Panel 侧的镜像 digest 解析器：读取设置页「镜像仓库源」的 endpoint/scheme，
-	// 支持受限网络下经镜像/私有仓库解析；provider 每次解析读取热更新设置。
-	imageResolver := applications.NewRegistryImageResolverWithConfig(func() applications.ImageRegistryConfig {
-		registry := settingsSvc.Runtime().ImageRegistry
-		return applications.ImageRegistryConfig{Endpoint: registry.Endpoint, Scheme: registry.Scheme}
-	})
+	registriesSvc := registries.NewService(store.AppDB(), credSvc)
+	if err := registriesSvc.EnsureDefault(context.Background()); err != nil {
+		_ = store.Close()
+		return nil, err
+	}
+	agentClient.SetImagePullOptionsResolver(registriesSvc.ResolvePullOptions)
+	// Panel 侧的镜像 digest 解析器：按镜像前缀匹配已配置的镜像仓库（含认证、自签 CA 与默认加速）。
+	imageResolver := applications.NewRegistryImageResolverWithMatcher(registriesSvc.ResolveForImage)
 	applicationSvc := applications.NewServiceWithOptions(store.AppDB(), agentClient, taskSvc, applications.Config{
 		SaveSessionDir: applicationSaveSessionDir(cfg),
 		DataRoot:       cfg.DataRoot,
@@ -424,7 +427,7 @@ func New(cfg config.Config) (*App, error) {
 		Enabled:    func() bool { return settingsSvc.WebDAVMountEnabled(settings.WebDAVMountBackups) },
 	})
 	webdavH.SetStyleProvider(&webdavPageStyleBridge{appearance: appearanceSvc, settings: settingsSvc})
-	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), webdavH, sshaccess.NewHandler(sshAccessSvc))
+	a.routes(auth.NewHandler(authSvc), credential.NewHandler(credSvc), registries.NewHandler(registriesSvc), dns.NewHandler(dnsSvc), certs.NewHandler(certSvc), keyassets.NewHandler(keyAssetSvc), server.NewHandler(serverSvc), taskHandler, metrics.NewHandler(metricsSvc), packages.NewHandler(packageSvc), modevents.NewHandler(eventsSvc), applications.NewHandler(applicationSvc), containerization.NewHandler(containerSvc), facilityapps.NewHandler(facilitySvc), networkprobe.NewHandler(probeSvc), metricsfacility.NewHandler(metricsFacility), settings.NewHandler(settingsSvc), appearance.NewHandler(appearanceSvc), systeminfo.NewHandler(systemSvc), diagnostics.NewHandler(diagnosticsSvc), backups.NewHandler(backupSvc), webdavH, sshaccess.NewHandler(sshAccessSvc))
 	logging.From(initCtx).Info("application initialized")
 	keepAsyncEvents = true
 	keepCache = true
@@ -519,7 +522,7 @@ func applicationSaveSessionDir(cfg config.Config) string {
 	return filepath.Join(cfg.DataRoot, "tmp", "application-save-sessions")
 }
 
-func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, webdavH *modwebdav.Handler, sshAccessH *sshaccess.Handler) {
+func (a *App) routes(authH *auth.Handler, credH *credential.Handler, registriesH *registries.Handler, dnsH *dns.Handler, certH *certs.Handler, keyAssetH *keyassets.Handler, serverH *server.Handler, taskH *tasks.Handler, metricsH *metrics.Handler, packageH *packages.Handler, eventsH *modevents.Handler, applicationH *applications.Handler, containerH *containerization.Handler, facilityH *facilityapps.Handler, probeH *networkprobe.Handler, metricsFacilityH *metricsfacility.Handler, settingsH *settings.Handler, appearanceH *appearance.Handler, systemH *systeminfo.Handler, diagnosticsH *diagnostics.Handler, backupH *backups.Handler, webdavH *modwebdav.Handler, sshAccessH *sshaccess.Handler) {
 	a.mux.HandleFunc("GET /api/v1/setup/status", authH.SetupStatus)
 	a.mux.HandleFunc("POST /api/v1/setup", authH.Setup)
 	a.mux.HandleFunc("POST /api/v1/auth/login", authH.Login)
@@ -534,6 +537,7 @@ func (a *App) routes(authH *auth.Handler, credH *credential.Handler, dnsH *dns.H
 	appearanceH.RegisterPublicRoutes(a.mux)
 	backupH.RegisterRoutes(a.mux, authenticated)
 	credH.RegisterRoutes(a.mux, authenticated)
+	registriesH.RegisterRoutes(a.mux, authenticated)
 	dnsH.RegisterRoutes(a.mux, authenticated)
 	certH.RegisterRoutes(a.mux, authenticated)
 	keyAssetH.RegisterRoutes(a.mux, authenticated)

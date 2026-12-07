@@ -33,21 +33,18 @@ import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import type { KeyAssetDto, SystemCertificateDto } from '@/types/keyAssets';
 import type {
-  ImageRegistryScheme,
   RestorePreflightResponse,
   RuntimeAgentUpdate,
   RuntimeAutoUpdateUpdate,
   RuntimeBrandingUpdate,
   RuntimeCertificatesUpdate,
   RuntimeGeneralUpdate,
-  RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
   RuntimeSettings,
   ServerVariableDefinition,
 } from '@/types/settings';
 import { createLatestRequestGuard } from '@/views/_shared/requestState';
 import { browserTimeZoneLabel, formatDateTime, localTimeOfDayToUtc, utcTimeOfDayToLocal } from '@/utils/datetime';
-import { normalizeImageRegistryEndpoint, normalizeImageRegistryScheme } from '@/utils/imageRegistry';
 import AppearanceSectionSkeleton from './AppearanceSectionSkeleton.vue';
 import EventsSection from './EventsSection.vue';
 import RuntimeSectionSkeleton from './RuntimeSectionSkeleton.vue';
@@ -56,8 +53,8 @@ const { t, locale, setLocale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-/** 10 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
-const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system', 'image-registry'] as const;
+/** 9 个设置分区；顺序即顶部 Tabs 顺序（默认落点 general 必须在第一位）。 */
+const sectionKeys = ['general', 'appearance', 'events', 'security', 'certificates', 'agent', 'auto-update', 'system-certificates', 'system'] as const;
 type SectionKey = (typeof sectionKeys)[number];
 
 function isSectionKey(value: string): value is SectionKey {
@@ -146,8 +143,6 @@ const form = reactive({
   autoUpdatePackagesEnabled: false,
   autoUpdatePackagesMode: 'security',
   autoUpdateScheduleTime: '04:00',
-  imageRegistryEndpoint: '',
-  imageRegistryScheme: 'https' as ImageRegistryScheme,
   variablesText: '',
   exportEncrypt: true,
   exportPassword: '',
@@ -165,7 +160,6 @@ const allSections: Array<{ key: SectionKey; label: string; permission?: string }
   { key: 'auto-update', label: t('settingsPage.section.autoUpdate'), permission: 'settings.manage' },
   { key: 'system-certificates', label: t('settingsPage.section.systemCertificates'), permission: 'settings.security' },
   { key: 'system', label: t('settingsPage.section.system'), permission: 'settings.manage' },
-  { key: 'image-registry', label: t('settingsPage.section.imageRegistry'), permission: 'settings.manage' },
 ];
 const sections = computed(() =>
   allSections.filter((section) => {
@@ -312,10 +306,6 @@ const autoUpdatePackagesModeOptions = computed(() => [
   { label: t('settingsPage.autoUpdate.packagesMode.security'), value: 'security' },
   { label: t('settingsPage.autoUpdate.packagesMode.all'), value: 'all' },
 ]);
-const imageRegistrySchemeOptions = computed(() => [
-  { label: t('settingsPage.imageRegistry.scheme.https'), value: 'https' },
-  { label: t('settingsPage.imageRegistry.scheme.http'), value: 'http' },
-]);
 /** 最近一次自动更新只读投影（来自 `autoUpdate.lastRun*`，不进入自动保存载荷）。 */
 const autoUpdateLastRun = computed(() => runtime.value?.autoUpdate ?? null);
 const autoUpdateRunPending = computed(() => pending.value === 'auto-update-run');
@@ -455,7 +445,6 @@ const fieldErrors = computed<Record<string, string>>(() => {
   if ([...form.loginTitle.trim()].length > loginTitleMaxLength) errors.loginTitle = 'settingsPage.validationMaxLength';
   if ([...form.loginSubtitle.trim()].length > loginSubtitleMaxLength) errors.loginSubtitle = 'settingsPage.validationMaxLength';
   if (!isValidScheduleTime(form.autoUpdateScheduleTime)) errors.autoUpdateScheduleTime = 'settingsPage.validationAutoUpdateScheduleTime';
-  if (normalizeImageRegistryEndpoint(form.imageRegistryEndpoint) === null) errors.imageRegistryEndpoint = 'settingsPage.validationImageRegistryEndpoint';
   return errors;
 });
 const parsedServerVariables = computed(() => parseServerVariables(form.variablesText));
@@ -573,16 +562,6 @@ function collectAutoUpdatePayload(): RuntimeAutoUpdateUpdate | null {
   };
 }
 
-/**
- * 镜像仓库分区：只提交本分区两个字段；endpoint 空串是合法值（官方仓库），
- * 不能被指针省略语义吃掉，所以始终显式提交。
- */
-function collectImageRegistryPayload(): RuntimeImageRegistryUpdate | null {
-  const endpoint = normalizeImageRegistryEndpoint(form.imageRegistryEndpoint);
-  if (endpoint === null) return null;
-  return { endpoint, scheme: normalizeImageRegistryScheme(form.imageRegistryScheme) };
-}
-
 function collectVariablesPayload(): ServerVariableDefinition[] | null {
   const parsed = parsedServerVariables.value;
   return parsed.invalid ? null : parsed.definitions;
@@ -628,12 +607,6 @@ function refillAutoUpdate(settings: RuntimeSettings) {
   form.autoUpdatePackagesEnabled = autoUpdate?.packagesEnabled ?? false;
   form.autoUpdatePackagesMode = autoUpdate?.packagesMode === 'all' ? 'all' : 'security';
   form.autoUpdateScheduleTime = utcTimeOfDayToLocal(autoUpdate?.scheduleTime || '04:00');
-}
-
-function refillImageRegistry(settings: RuntimeSettings) {
-  const imageRegistry = settings.imageRegistry;
-  form.imageRegistryEndpoint = imageRegistry?.endpoint ?? '';
-  form.imageRegistryScheme = normalizeImageRegistryScheme(imageRegistry?.scheme);
 }
 
 function refillVariables(definitions: ServerVariableDefinition[]) {
@@ -691,10 +664,6 @@ const autoUpdateAutoSave = partitionAutoSave<RuntimeAutoUpdateUpdate>(
   (payload) => settingsApi.updateAutoUpdate(payload),
   refillAutoUpdate,
 );
-const imageRegistryAutoSave = partitionAutoSave<RuntimeImageRegistryUpdate>(
-  (payload) => settingsApi.updateImageRegistry(payload),
-  refillImageRegistry,
-);
 const variablesAutoSave = useDebouncedAutoSave<ServerVariableDefinition[], ServerVariableDefinition[]>({
   save: (definitions) => settingsApi.updateServerVariables(definitions),
   onSaved(result, _payload, meta) {
@@ -710,7 +679,6 @@ const certificatesStatus = certificatesAutoSave.status;
 const agentStatus = agentAutoSave.status;
 const brandingStatus = brandingAutoSave.status;
 const autoUpdateStatus = autoUpdateAutoSave.status;
-const imageRegistryStatus = imageRegistryAutoSave.status;
 const variablesStatus = variablesAutoSave.status;
 
 const autoSaveControllers = [
@@ -720,7 +688,6 @@ const autoSaveControllers = [
   agentAutoSave,
   brandingAutoSave,
   autoUpdateAutoSave,
-  imageRegistryAutoSave,
   variablesAutoSave,
 ];
 
@@ -770,8 +737,6 @@ watch(() => form.autoUpdateAppsEnabled, () => scheduleAutoSave(autoUpdateAutoSav
 watch(() => form.autoUpdatePackagesEnabled, () => scheduleAutoSave(autoUpdateAutoSave, collectAutoUpdatePayload), syncWatch);
 watch(() => form.autoUpdatePackagesMode, () => scheduleAutoSave(autoUpdateAutoSave, collectAutoUpdatePayload), syncWatch);
 watch(() => form.autoUpdateScheduleTime, () => scheduleAutoSave(autoUpdateAutoSave, collectAutoUpdatePayload), syncWatch);
-watch(() => form.imageRegistryEndpoint, () => scheduleAutoSave(imageRegistryAutoSave, collectImageRegistryPayload), syncWatch);
-watch(() => form.imageRegistryScheme, () => scheduleAutoSave(imageRegistryAutoSave, collectImageRegistryPayload), syncWatch);
 watch(() => form.variablesText, () => scheduleAutoSave(variablesAutoSave, collectVariablesPayload), syncWatch);
 
 /**
@@ -869,8 +834,6 @@ function hydrate(settings: RuntimeSettings, variables: ServerVariableDefinition[
       autoUpdatePackagesEnabled: settings.autoUpdate?.packagesEnabled ?? false,
       autoUpdatePackagesMode: settings.autoUpdate?.packagesMode === 'all' ? 'all' : 'security',
       autoUpdateScheduleTime: utcTimeOfDayToLocal(settings.autoUpdate?.scheduleTime || '04:00'),
-      imageRegistryEndpoint: settings.imageRegistry?.endpoint ?? '',
-      imageRegistryScheme: normalizeImageRegistryScheme(settings.imageRegistry?.scheme),
       variablesText: formatServerVariables(variables),
     });
   });
@@ -1534,44 +1497,6 @@ onBeforeUnmount(() => {
             :status-labels="autoSaveLabels"
             @updated="(next) => { runtime = next; }"
           />
-
-          <SettingsSection v-else-if="activeSection === 'image-registry'" :description="t('settingsPage.imageRegistry.hint')">
-            <template #actions>
-              <AutoSaveStatus :status="imageRegistryStatus" :labels="autoSaveLabels" @retry="imageRegistryAutoSave.flush()" />
-            </template>
-
-            <SettingsCard
-              :title="t('settingsPage.imageRegistry.endpoint')"
-              :description="t('settingsPage.imageRegistry.endpointHint')"
-              :invalid="Boolean(fieldErrors.imageRegistryEndpoint)"
-            >
-              <template #control>
-                <Input
-                  id="settings-image-registry-endpoint"
-                  v-model="form.imageRegistryEndpoint"
-                  :aria-label="t('settingsPage.imageRegistry.endpoint')"
-                  :aria-describedby="fieldErrors.imageRegistryEndpoint ? 'settings-image-registry-endpoint-error' : undefined"
-                  class="w-full sm:w-72"
-                  :invalid="Boolean(fieldErrors.imageRegistryEndpoint)"
-                  :placeholder="t('settingsPage.imageRegistry.endpointPlaceholder')"
-                />
-              </template>
-              <template v-if="fieldErrors.imageRegistryEndpoint" #hint>
-                <span id="settings-image-registry-endpoint-error" class="text-danger">{{ t(fieldErrors.imageRegistryEndpoint) }}</span>
-              </template>
-            </SettingsCard>
-
-            <SettingsCard :title="t('settingsPage.imageRegistry.scheme')">
-              <template #control>
-                <Select
-                  v-model="form.imageRegistryScheme"
-                  :aria-label="t('settingsPage.imageRegistry.scheme')"
-                  class="w-full sm:w-64"
-                  :options="imageRegistrySchemeOptions"
-                />
-              </template>
-            </SettingsCard>
-          </SettingsSection>
         </div>
       </div>
     </Tabs>

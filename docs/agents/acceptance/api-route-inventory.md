@@ -208,7 +208,7 @@
 | 200 | `POST` | `/api/v1/facility-apps/reverse-proxy/image/rollback` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-014` |
 | 201 | `POST` | `/api/v1/facility-apps/reverse-proxy/image/resume` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-014` |
 | 202 | `POST` | `/api/v1/settings/runtime/auto-update/run` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-023` |
-| 203 | `PUT` | `/api/v1/settings/runtime/image-registry` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-024` |
+| 203 | `GET` | `/api/v1/image-registries` | [前端页面验收](ui-pages.md) `UI-SET-016` |
 | 224 | `PUT` | `/api/v1/settings/runtime/events` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-026` |
 | 204 | `GET` | `/api/v1/setup/status` | [身份、设置与系统](identity-settings-system.md) `ID-SETUP-001` |
 | 205 | `POST` | `/api/v1/setup` | [身份、设置与系统](identity-settings-system.md) `ID-SETUP-002` |
@@ -229,8 +229,12 @@
 | 220 | `POST` | `/api/v1/access-credentials` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-002` |
 | 221 | `GET` | `/api/v1/access-credentials/{id}/token` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-003` |
 | 222 | `DELETE` | `/api/v1/access-credentials/{id}` | [身份、设置与系统](identity-settings-system.md) `ID-CRED-003` |
-
-| 222 | `GET` | `/api/v1/servers/{id}/ssh-access/sessions` | [服务器、安全与软件包](servers-security-packages.md) `SRV-SESS-004` |
-| 223 | `GET` | `/api/v1/servers/{id}/ssh-access/attempts` | [服务器、安全与软件包](servers-security-packages.md) `SRV-SESS-004` |
-| 224 | `PUT` | `/api/v1/settings/runtime/backups` | [备份、恢复与诊断](backup-restore-diagnostics.md) `BKP-API-008` |
-| 225 | `PUT` | `/api/v1/settings/runtime/webdav` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-027` |
+| 223 | `GET` | `/api/v1/servers/{id}/ssh-access/sessions` | [服务器、安全与软件包](servers-security-packages.md) `SRV-SESS-004` |
+| 224 | `GET` | `/api/v1/servers/{id}/ssh-access/attempts` | [服务器、安全与软件包](servers-security-packages.md) `SRV-SESS-004` |
+| 225 | `PUT` | `/api/v1/settings/runtime/backups` | [备份、恢复与诊断](backup-restore-diagnostics.md) `BKP-API-008` |
+| 226 | `PUT` | `/api/v1/settings/runtime/webdav` | [身份、设置与系统](identity-settings-system.md) `SET-RUN-027` |
+| 227 | `POST` | `/api/v1/image-registries` | [前端页面验收](ui-pages.md) `UI-SET-016` |
+| 228 | `GET` | `/api/v1/image-registries/{id}` | [前端页面验收](ui-pages.md) `UI-SET-016` |
+| 229 | `PUT` | `/api/v1/image-registries/{id}` | [前端页面验收](ui-pages.md) `UI-SET-016` |
+| 230 | `DELETE` | `/api/v1/image-registries/{id}` | [前端页面验收](ui-pages.md) `UI-SET-016` |
+| 231 | `POST` | `/api/v1/image-registries/{id}/test` | [前端页面验收](ui-pages.md) `UI-SET-016` |

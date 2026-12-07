@@ -28,6 +28,35 @@ func (*Credential) TableConstraints() []string {
 	return []string{"CHECK(type IN ('password','private_key'))"}
 }
 
+// ImageRegistry 对应 image_registries。
+// 按前缀匹配镜像仓库（含内置默认 docker.io 及其镜像加速配置）。
+type ImageRegistry struct {
+	ID                       string    `orm:"primary_key"`
+	Name                     string    `orm:"not_null"`
+	Prefix                   string    `orm:"unique;not_null"`
+	IsDefault                bool      `orm:"not_null;default:0;column:is_default"`
+	Scheme                   string    `orm:"not_null;default:'https'"`
+	InsecureSkipVerify       bool      `orm:"not_null;default:0;column:insecure_skip_verify"`
+	CACertPEM                string    `orm:"not_null;default:'';column:ca_cert_pem"`
+	CredentialID             *string   `orm:"references:credentials(id);column:credential_id"`
+	MirrorEndpoint           string    `orm:"not_null;default:'';column:mirror_endpoint"`
+	MirrorScheme             string    `orm:"not_null;default:'https';column:mirror_scheme"`
+	MirrorInsecureSkipVerify bool      `orm:"not_null;default:0;column:mirror_insecure_skip_verify"`
+	MirrorCACertPEM          string    `orm:"not_null;default:'';column:mirror_ca_cert_pem"`
+	MirrorCredentialID       *string   `orm:"references:credentials(id);column:mirror_credential_id"`
+	CreatedAt                time.Time `orm:"not_null"`
+	UpdatedAt                time.Time `orm:"not_null"`
+}
+
+func (*ImageRegistry) TableName() string { return "image_registries" }
+
+func (*ImageRegistry) TableConstraints() []string {
+	return []string{
+		"CHECK(scheme IN ('http','https'))",
+		"CHECK(mirror_scheme IN ('http','https'))",
+	}
+}
+
 // Server 对应 servers。
 type Server struct {
 	ID                     string         `orm:"primary_key"`

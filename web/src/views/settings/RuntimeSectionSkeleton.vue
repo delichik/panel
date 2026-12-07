@@ -184,14 +184,5 @@ const { t } = useI18n();
         <template #control><Skeleton class="h-44 w-full" /></template>
       </SettingsCard>
     </SettingsSection>
-
-    <SettingsSection v-else :description="t('settingsPage.imageRegistry.hint')">
-      <SettingsCard :title="t('settingsPage.imageRegistry.endpoint')" :description="t('settingsPage.imageRegistry.endpointHint')">
-        <template #control><Skeleton class="h-8 w-full sm:w-72" /></template>
-      </SettingsCard>
-      <SettingsCard :title="t('settingsPage.imageRegistry.scheme')">
-        <template #control><Skeleton class="h-8 w-full sm:w-64" /></template>
-      </SettingsCard>
-    </SettingsSection>
   </div>
 </template>

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"panel/internal/modules/registries"
 	panelerr "panel/internal/platform/errors"
 )
 
@@ -34,26 +35,17 @@ type ImageRegistryConfig struct {
 	Scheme   string
 }
 
-// RegistryImageResolver resolves an image tag to its manifest digest through
-// the Docker Registry HTTP API.
-//
-// Host overrides the registry host (host[:port]) taken from the image
-// reference; when empty the reference's own registry is used. Overriding only
-// swaps the host: the /v2/<repository>/manifests/<tag> path, repository and tag
-// stay unchanged. Scheme selects http or https (default https). The bearer
-// challenge flow is unaffected by either override.
-//
-// When constructed with NewRegistryImageResolverWithConfig, every Resolve call
-// re-reads the provider, so callers may hot-reload the endpoint. The single
-// http.Client is cached for the resolver's lifetime: changing the endpoint must
-// not rebuild it or in-flight keep-alive connections leak. Fields must not be
-// mutated after the resolver is first used; use the provider for changes.
+// ImageRegistryMatcher resolves per-image endpoint/auth/TLS/mirror settings.
+type ImageRegistryMatcher func(ctx context.Context, image string) (registries.ResolvedImageConfig, error)
+
 type RegistryImageResolver struct {
 	Client *http.Client
 	Scheme string
 	Host   string
 	// configProvider, when non-nil, supplies per-call Endpoint/Scheme values.
 	configProvider func() ImageRegistryConfig
+	// matcher, when non-nil, resolves per-image prefix/auth/TLS/mirror rules.
+	matcher ImageRegistryMatcher
 }
 
 func NewRegistryImageResolver() *RegistryImageResolver {
@@ -69,6 +61,15 @@ func NewRegistryImageResolver() *RegistryImageResolver {
 func NewRegistryImageResolverWithConfig(provider func() ImageRegistryConfig) *RegistryImageResolver {
 	resolver := NewRegistryImageResolver()
 	resolver.configProvider = provider
+	return resolver
+}
+
+// NewRegistryImageResolverWithMatcher builds a resolver backed by the
+// prefix-matched image registries service (supporting auth, custom CA,
+// insecureSkipVerify, HTTP, and default Docker Hub mirror fallback).
+func NewRegistryImageResolverWithMatcher(matcher ImageRegistryMatcher) *RegistryImageResolver {
+	resolver := NewRegistryImageResolver()
+	resolver.matcher = matcher
 	return resolver
 }
 
@@ -142,12 +143,137 @@ func (r *RegistryImageResolver) Resolve(ctx context.Context, image string) (Imag
 	if ref.Pinned {
 		return ref, nil
 	}
+	if r.matcher != nil {
+		digest, err := r.resolveViaMatcher(ctx, image, ref)
+		if err != nil {
+			return ImageDigestResult{}, err
+		}
+		ref.Digest = digest
+		return ref, nil
+	}
 	digest, err := r.manifestDigest(ctx, ref, "")
 	if err != nil {
 		return ImageDigestResult{}, err
 	}
 	ref.Digest = digest
 	return ref, nil
+}
+
+func (r *RegistryImageResolver) resolveViaMatcher(ctx context.Context, image string, ref ImageDigestResult) (string, error) {
+	matched, err := r.matcher(ctx, image)
+	if err != nil {
+		return "", err
+	}
+	digest, err := r.manifestDigestWithConfig(ctx, ref, matched.Primary)
+	if err == nil {
+		return digest, nil
+	}
+	if matched.Fallback != nil {
+		if fallbackDigest, fallbackErr := r.manifestDigestWithConfig(ctx, ref, *matched.Fallback); fallbackErr == nil {
+			return fallbackDigest, nil
+		}
+	}
+	return "", err
+}
+
+func (r *RegistryImageResolver) manifestDigestWithConfig(ctx context.Context, ref ImageDigestResult, cfg registries.EndpointAuthConfig) (string, error) {
+	var client *http.Client
+	var closeIdle bool
+	if cfg.InsecureSkipVerify || strings.TrimSpace(cfg.CACertPEM) != "" {
+		var err error
+		client, err = registries.BuildHTTPClient(cfg, 12*time.Second)
+		if err != nil {
+			return "", err
+		}
+		closeIdle = true
+	} else {
+		client = r.Client
+		if client == nil {
+			client = http.DefaultClient
+		}
+	}
+	if closeIdle {
+		defer client.CloseIdleConnections()
+	}
+	scheme := normalizeRegistryScheme(cfg.Scheme)
+	host := strings.TrimSpace(cfg.Host)
+	if host == "" {
+		host = ref.Registry
+	}
+	manifestURL := fmt.Sprintf("%s://%s/v2/%s/manifests/%s", scheme, host, ref.Repository, url.PathEscape(ref.Tag))
+	return r.fetchManifestDigestWithAuth(ctx, client, manifestURL, ref, cfg.Username, cfg.Password, "", false)
+}
+
+func (r *RegistryImageResolver) fetchManifestDigestWithAuth(ctx context.Context, client *http.Client, manifestURL string, ref ImageDigestResult, username, password, bearerToken string, useBasic bool) (string, error) {
+	doReq := func(method string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, method, manifestURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", manifestAcceptHeader)
+		if bearerToken != "" {
+			req.Header.Set("Authorization", "Bearer "+bearerToken)
+		} else if useBasic && (username != "" || password != "") {
+			req.SetBasicAuth(username, password)
+		}
+		return client.Do(req)
+	}
+
+	resp, err := doReq(http.MethodHead)
+	if err != nil {
+		return "", panelerr.BadGateway("image_registry_unreachable", err.Error())
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusUnauthorized && bearerToken == "" && !useBasic {
+		challenge := resp.Header.Get("WWW-Authenticate")
+		lower := strings.ToLower(strings.TrimSpace(challenge))
+		switch {
+		case strings.HasPrefix(lower, "bearer "):
+			token, tErr := registries.FetchBearerToken(ctx, client, challenge, username, password)
+			if tErr != nil {
+				return "", panelerr.BadGateway("image_registry_auth_error", tErr.Error())
+			}
+			return r.fetchManifestDigestWithAuth(ctx, client, manifestURL, ref, username, password, token, false)
+		case strings.HasPrefix(lower, "basic") && (username != "" || password != ""):
+			return r.fetchManifestDigestWithAuth(ctx, client, manifestURL, ref, username, password, "", true)
+		default:
+			return "", panelerr.BadGateway("image_registry_auth_error", "registry requires authentication")
+		}
+	}
+
+	if resp.StatusCode == http.StatusMethodNotAllowed || (resp.StatusCode >= 200 && resp.StatusCode < 300 && resp.Header.Get("Docker-Content-Digest") == "") {
+		getResp, gErr := doReq(http.MethodGet)
+		if gErr != nil {
+			return "", panelerr.BadGateway("image_registry_unreachable", gErr.Error())
+		}
+		defer getResp.Body.Close()
+		if getResp.StatusCode == http.StatusUnauthorized && bearerToken == "" && !useBasic {
+			challenge := getResp.Header.Get("WWW-Authenticate")
+			lower := strings.ToLower(strings.TrimSpace(challenge))
+			if strings.HasPrefix(lower, "bearer ") {
+				token, tErr := registries.FetchBearerToken(ctx, client, challenge, username, password)
+				if tErr != nil {
+					return "", panelerr.BadGateway("image_registry_auth_error", tErr.Error())
+				}
+				return r.fetchManifestDigestWithAuth(ctx, client, manifestURL, ref, username, password, token, false)
+			}
+		}
+		if getResp.StatusCode < 200 || getResp.StatusCode >= 300 {
+			return "", panelerr.BadGateway("image_registry_error", fmt.Sprintf("registry returned %s for %s", getResp.Status, ref.Reference))
+		}
+		digest := getResp.Header.Get("Docker-Content-Digest")
+		if digest == "" {
+			return "", panelerr.BadGateway("image_registry_missing_digest", "registry response did not include Docker-Content-Digest")
+		}
+		_, _ = io.Copy(io.Discard, getResp.Body)
+		return digest, nil
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", panelerr.BadGateway("image_registry_error", fmt.Sprintf("registry returned %s for %s", resp.Status, ref.Reference))
+	}
+	return resp.Header.Get("Docker-Content-Digest"), nil
 }
 
 func (r *RegistryImageResolver) manifestDigest(ctx context.Context, ref ImageDigestResult, token string) (string, error) {

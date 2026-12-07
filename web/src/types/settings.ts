@@ -19,27 +19,6 @@ export interface RuntimeAgentSettings {
   transferTimeoutSeconds: number;
 }
 
-/** Scheme used by Panel when it resolves image digests against a registry host. */
-export type ImageRegistryScheme = 'https' | 'http';
-
-/**
- * Runtime settings for the "Image registry" partition (SET-RUN-024).
- * `endpoint` is a bare `host[:port]`; an empty value means the official registry.
- */
-export interface RuntimeImageRegistrySettings {
-  endpoint: string;
-  scheme: ImageRegistryScheme;
-}
-
-/**
- * PUT /settings/runtime/image-registry：指针语义，省略字段保留当前值，
- * 显式空串 `endpoint: ""` 表示恢复官方仓库。
- */
-export interface RuntimeImageRegistryUpdate {
-  endpoint?: string;
-  scheme?: ImageRegistryScheme;
-}
-
 /** Packaging scope for software package updates. */
 export type AutoUpdatePackagesMode = 'security' | 'all';
 
@@ -220,8 +199,6 @@ export interface RuntimeSettings {
   backup?: RuntimeBackupSettings;
   /** Independent read-only WebDAV partition; optional so older payloads/tests stay valid. */
   webdav?: RuntimeWebDAVSettings;
-  /** Image registry partition; optional so older payloads/tests stay valid. */
-  imageRegistry?: RuntimeImageRegistrySettings;
   /** Events & notifications partition; optional so older payloads/tests stay valid. */
   events?: RuntimeEventsSettings;
   jwtSecretConfigured: boolean;

@@ -11,7 +11,7 @@ func AllModels() []any {
 // 各 edit_sessions）先于引用它们的子表。
 func AppModels() []any {
 	return []any{
-		&Credential{}, &Server{}, &PackageUpdate{}, &PackageRefresh{},
+		&Credential{}, &ImageRegistry{}, &Server{}, &PackageUpdate{}, &PackageRefresh{},
 		&ImageUpdate{}, &ImageRefresh{}, &Application{}, &ApplicationPersistentLocation{},
 		&ApplicationReconcileState{}, &ContainerObservation{}, &DockerResourceSnapshot{},
 		&ApplicationRevisionV3{},

@@ -939,7 +939,9 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 	// new image is available locally may the replace path stop/remove it. First
 	// installs (no container yet) naturally pull before create, and stop/purge
 	// requests never reach this point.
-	if err := recorder.do("ensure_image", func(stepctx context.Context) error { return r.client.pullImage(stepctx, spec.Image) }); err != nil {
+	if err := recorder.do("ensure_image", func(stepctx context.Context) error {
+		return r.client.pullImageWithOptions(stepctx, spec.Image, req.ImagePullOptions)
+	}); err != nil {
 		return fail("image_pull_failed", "registry_unavailable", err)
 	}
 	// Optional image preflight: validate the freshly pulled image against the
@@ -1198,7 +1200,11 @@ func (r *LocalRuntime) Images(ctx context.Context) ([]agentcontract.DockerImage,
 }
 
 func (r *LocalRuntime) PullImage(ctx context.Context, reference string) error {
-	return r.client.pullImage(ctx, reference)
+	return r.client.pullImageWithOptions(ctx, reference, nil)
+}
+
+func (r *LocalRuntime) PullImageWithOptions(ctx context.Context, reference string, opts *agentcontract.ImagePullOptions) error {
+	return r.client.pullImageWithOptions(ctx, reference, opts)
 }
 
 func (r *LocalRuntime) DeleteImage(ctx context.Context, id string) error {
@@ -2669,54 +2675,7 @@ func (c *dockerAPIClient) ping(ctx context.Context) error {
 }
 
 func (c *dockerAPIClient) pullImage(ctx context.Context, image string) error {
-	query := dockerPullImageQuery(image)
-	req, err := c.newRequest(ctx, http.MethodPost, "/images/create?"+query.Encode(), nil)
-	if err != nil {
-		return err
-	}
-	res, err := c.pullClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return dockerError(res, "pull image")
-	}
-	// Docker reports pull errors inside successful HTTP responses. Decode each
-	// progress message and durably forward only its public progress fields.
-	// Downsample layer progress: emit on status/id change or every 20th line.
-	decoder := json.NewDecoder(res.Body)
-	chunkN := 0
-	lastKey := ""
-	for {
-		var progress struct {
-			Status   string `json:"status"`
-			ID       string `json:"id"`
-			Progress string `json:"progress"`
-			Error    string `json:"error"`
-		}
-		if err := decoder.Decode(&progress); err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			return err
-		}
-		text := strings.TrimSpace(strings.Join([]string{progress.ID, progress.Status, progress.Progress, progress.Error}, " "))
-		if sink := agentcontract.ExecutionEventSinkFromContext(ctx); sink != nil && text != "" {
-			key := progress.ID + "|" + progress.Status
-			chunkN++
-			if progress.Error != "" || key != lastKey || chunkN%20 == 1 {
-				lastKey = key
-				stepID, _ := ctx.Value(executionStepKey{}).(string)
-				if err := sink.Append(ctx, agentcontract.ExecutionEvent{EventType: "output.chunk", StepID: stepID, Stream: "system", Text: text}); err != nil {
-					return &agentcontract.EventPersistenceError{Stage: "output", Err: err}
-				}
-			}
-		}
-		if progress.Error != "" {
-			return errors.New(progress.Error)
-		}
-	}
+	return c.pullImageWithAuth(ctx, image, "", "", "")
 }
 
 func dockerPullImageQuery(image string) url.Values {

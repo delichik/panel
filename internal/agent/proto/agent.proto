@@ -472,6 +472,9 @@ message RuntimeReconcileRequest {
   // 后于另一个一次性临时容器中执行，输出通过 image_version 回传；Panel 用它做
   // 版本线（major.minor）校验。它属于观测信息，执行失败不阻断 apply。
   repeated string image_version_command = 18;
+  // image_pull_options 为每次调用临时下发的镜像拉取/认证/TLS/镜像加速参数；
+  // Agent 仅在本次拉取期间内存使用，绝不持久化到磁盘或事件库。
+  ImagePullOptions image_pull_options = 19;
 }
 
 message RuntimeReconcileStep {
@@ -780,8 +783,29 @@ message DockerImagesResponse {
   repeated DockerImage items = 1;
 }
 
+message ImagePullOptions {
+  // pull_reference 为使用镜像加速时的改写后拉取地址（空则拉取原始 reference）。
+  string pull_reference = 1;
+  // scheme 为 https（默认）或 http。
+  string scheme = 2;
+  bool insecure_skip_verify = 3;
+  string ca_cert_pem = 4;
+  string auth_username = 5;
+  string auth_password = 6;
+  string auth_server_address = 7;
+  // fallback_direct 为 true 时，若镜像加速拉取失败则回退到原始地址直连拉取。
+  bool fallback_direct = 8;
+  string fallback_scheme = 9;
+  bool fallback_insecure_skip_verify = 10;
+  string fallback_ca_cert_pem = 11;
+  string fallback_auth_username = 12;
+  string fallback_auth_password = 13;
+  string fallback_auth_server_address = 14;
+}
+
 message DockerImagePullRequest {
   string reference = 1;
+  ImagePullOptions options = 2;
 }
 
 message DockerImageDeleteRequest {

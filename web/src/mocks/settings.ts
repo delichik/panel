@@ -12,21 +12,11 @@ import type {
   RuntimeCertificatesUpdate,
   RuntimeEventsUpdate,
   RuntimeGeneralUpdate,
-  RuntimeImageRegistryUpdate,
   RuntimeSecurityUpdate,
   RuntimeSettings,
   RuntimeWebDAVUpdate,
   ServerVariableDefinition,
 } from '@/types/settings';
-import { isImageRegistryScheme, normalizeImageRegistryEndpoint } from '@/utils/imageRegistry';
-
-/** 镜像仓库 mock 校验失败：由 browser.ts 转换成契约错误码响应。 */
-export class MockImageRegistryError extends Error {
-  constructor(readonly code: string, message: string) {
-    super(message);
-    this.name = 'MockImageRegistryError';
-  }
-}
 
 /** 事件与通知 mock 校验失败：由 browser.ts 转换成契约错误码响应。 */
 export class MockEventsSettingsError extends Error {
@@ -105,7 +95,6 @@ export let mockRuntimeSettings: RuntimeSettings = {
     lastRunSummary: 'Mock coordinator completed: 1 application updated, 0 software packages upgraded.',
     lastRunTaskId: 'task-auto-update-1',
   },
-  imageRegistry: { endpoint: '', scheme: 'https' },
   webdav: {
     enabled: false,
     endpoint: '/webdav/',
@@ -176,31 +165,6 @@ export function saveRuntimeAutoUpdate(input: RuntimeAutoUpdateUpdate): RuntimeSe
     scheduleTime: '04:00',
   };
   mockRuntimeSettings = { ...mockRuntimeSettings, autoUpdate: { ...current, ...input } };
-  return mockRuntimeSettings;
-}
-
-/**
- * 镜像仓库分区：指针语义，省略字段保留当前值，显式空串 endpoint 表示官方仓库。
- * endpoint 必须是裸 host[:port]，scheme 只能是 http/https；失败整笔不生效。
- */
-export function saveRuntimeImageRegistry(input: RuntimeImageRegistryUpdate): RuntimeSettings {
-  const current = mockRuntimeSettings.imageRegistry ?? { endpoint: '', scheme: 'https' };
-  let endpoint = current.endpoint;
-  let scheme = current.scheme;
-  if (input.endpoint !== undefined) {
-    const normalized = normalizeImageRegistryEndpoint(input.endpoint);
-    if (normalized === null) {
-      throw new MockImageRegistryError('invalid_image_registry_endpoint', 'Image registry endpoint must be a bare host or host:port with port 1-65535.');
-    }
-    endpoint = normalized;
-  }
-  if (input.scheme !== undefined) {
-    if (!isImageRegistryScheme(input.scheme)) {
-      throw new MockImageRegistryError('invalid_image_registry_scheme', 'Image registry scheme must be http or https.');
-    }
-    scheme = input.scheme;
-  }
-  mockRuntimeSettings = { ...mockRuntimeSettings, imageRegistry: { endpoint, scheme } };
   return mockRuntimeSettings;
 }
 

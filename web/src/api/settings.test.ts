@@ -17,7 +17,6 @@ const current: RuntimeSettings = {
   certificates: { email: 'admin@example.com', dnsPropagationDelaySeconds: 30 },
   panel: { domain: 'panel.example.com', tlsCertificateId: 'tls-1' },
   agent: { downloadBaseUrl: 'https://panel.example.com', downloadVerifyTls: true, transferTimeoutSeconds: 180 },
-  imageRegistry: { endpoint: '', scheme: 'https' },
   jwtSecretConfigured: true,
 };
 
@@ -49,8 +48,6 @@ describe('settings partition endpoints', () => {
     await settingsApi.updateAgent({ downloadBaseUrl: '', downloadVerifyTls: false, transferTimeoutSeconds: 120 });
     await settingsApi.updateBranding({ loginTitle: 'Ops', loginSubtitle: 'Control plane' });
     await settingsApi.updateAutoUpdate({ appsEnabled: true, packagesEnabled: true, packagesMode: 'security', scheduleTime: '04:30' });
-    await settingsApi.updateImageRegistry({ endpoint: 'registry.example.com:5000', scheme: 'http' });
-    await settingsApi.updateImageRegistry({ endpoint: '' });
     await settingsApi.updateEvents({ notifyMinLevel: 'warn', levelOverrides: { server_agent_check: 'info' } });
     await settingsApi.updateBackup({ systemEnabled: true, retentionCount: 14 });
     await settingsApi.updateWebDAV({ enabled: true, username: 'webdav', mounts: [{ id: 'backups', enabled: true }] });
@@ -63,8 +60,6 @@ describe('settings partition endpoints', () => {
       '/api/v1/settings/runtime/agent',
       '/api/v1/settings/runtime/branding',
       '/api/v1/settings/runtime/auto-update',
-      '/api/v1/settings/runtime/image-registry',
-      '/api/v1/settings/runtime/image-registry',
       '/api/v1/settings/runtime/events',
       '/api/v1/settings/runtime/backups',
       '/api/v1/settings/runtime/webdav',
@@ -79,12 +74,9 @@ describe('settings partition endpoints', () => {
     expect(bodyOf(calls[3]!)).toEqual({ downloadBaseUrl: '', downloadVerifyTls: false, transferTimeoutSeconds: 120 });
     expect(bodyOf(calls[4]!)).toEqual({ loginTitle: 'Ops', loginSubtitle: 'Control plane' });
     expect(bodyOf(calls[5]!)).toEqual({ appsEnabled: true, packagesEnabled: true, packagesMode: 'security', scheduleTime: '04:30' });
-    expect(bodyOf(calls[6]!)).toEqual({ endpoint: 'registry.example.com:5000', scheme: 'http' });
-    // 指针语义：显式空串表示官方仓库，省略字段表示保留；两者都必须原样送达。
-    expect(bodyOf(calls[7]!)).toEqual({ endpoint: '' });
-    expect(bodyOf(calls[8]!)).toEqual({ notifyMinLevel: 'warn', levelOverrides: { server_agent_check: 'info' } });
-    expect(bodyOf(calls[9]!)).toEqual({ systemEnabled: true, retentionCount: 14 });
-    expect(bodyOf(calls[10]!)).toEqual({ enabled: true, username: 'webdav', mounts: [{ id: 'backups', enabled: true }] });
+    expect(bodyOf(calls[6]!)).toEqual({ notifyMinLevel: 'warn', levelOverrides: { server_agent_check: 'info' } });
+    expect(bodyOf(calls[7]!)).toEqual({ systemEnabled: true, retentionCount: 14 });
+    expect(bodyOf(calls[8]!)).toEqual({ enabled: true, username: 'webdav', mounts: [{ id: 'backups', enabled: true }] });
     // 已删除的整体 runtime PUT 不再被调用。
     expect(calls.some((call) => call[0] === '/api/v1/settings/runtime' && call[1].method === 'PUT')).toBe(false);
   });

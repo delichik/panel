@@ -12,7 +12,9 @@ describe('navModel system and observability entries', () => {
     expect(items.find(item => item.key === 'credentials')).toMatchObject({ titleKey: 'routes.credentials.title', to: '/credentials' });
     expect(items.find(item => item.key === 'backups')).toMatchObject({ titleKey: 'routes.backups.title', to: '/backups' });
     expect(items.find(item => item.key === 'webdav')).toMatchObject({ titleKey: 'routes.webdav.title', to: '/webdav' });
+    expect(items.find(item => item.key === 'registries')).toMatchObject({ titleKey: 'routes.registries.title', to: '/applications/registries', permission: 'registries.view' });
     expect(items.some(item => ['operations', 'tasks'].includes(item.key))).toBe(false);
+    expect(activeNavKey('/applications/registries')).toBe('registries');
     expect(activeNavKey('/events')).toBe('events');
     expect(activeNavKey('/logs')).toBe('logs');
     expect(activeNavKey('/backups')).toBe('backups');

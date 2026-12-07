@@ -8,6 +8,7 @@ import {
   Globe,
   History,
   KeyRound,
+  Package,
   Server,
   Settings,
   ShieldCheck,
@@ -47,6 +48,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { key: 'applications', titleKey: 'routes.applications.title', to: '/applications/apps', icon: AppWindow, permission: 'applications.view' },
       { key: 'facility-apps', titleKey: 'routes.facilityApps.title', to: '/applications/facility-apps', icon: FolderKanban, permission: 'facilities.view' },
+      { key: 'registries', titleKey: 'routes.registries.title', to: '/applications/registries', icon: Package, permission: 'registries.view' },
     ],
   },
   {

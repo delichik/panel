@@ -245,6 +245,9 @@ type RuntimeReconcileRequest struct {
 	// ImageVersionCommand 非空时，Agent 在预检成功后于一次性临时容器中执行，
 	// 输出写入 RuntimeReconcileResponse.ImageVersion 供 Panel 做版本线校验。
 	ImageVersionCommand []string `json:"imageVersionCommand,omitempty"`
+	// ImagePullOptions 为单次 RPC 临时下发的镜像拉取/认证/TLS/镜像加速参数，
+	// 使用 json:"-" 保证永不落盘或进入执行请求哈希。
+	ImagePullOptions *ImagePullOptions `json:"-"`
 }
 
 type RuntimeReconcileStep struct {
@@ -472,8 +475,26 @@ type DockerVolumesResponse struct {
 	Items []DockerVolume `json:"items"`
 }
 
+type ImagePullOptions struct {
+	PullReference              string `json:"pullReference,omitempty"`
+	Scheme                     string `json:"scheme,omitempty"`
+	InsecureSkipVerify         bool   `json:"insecureSkipVerify,omitempty"`
+	CACertPEM                  string `json:"caCertPem,omitempty"`
+	AuthUsername               string `json:"authUsername,omitempty"`
+	AuthPassword               string `json:"authPassword,omitempty"`
+	AuthServerAddress          string `json:"authServerAddress,omitempty"`
+	FallbackDirect             bool   `json:"fallbackDirect,omitempty"`
+	FallbackScheme             string `json:"fallbackScheme,omitempty"`
+	FallbackInsecureSkipVerify bool   `json:"fallbackInsecureSkipVerify,omitempty"`
+	FallbackCACertPEM          string `json:"fallbackCaCertPem,omitempty"`
+	FallbackAuthUsername       string `json:"fallbackAuthUsername,omitempty"`
+	FallbackAuthPassword       string `json:"fallbackAuthPassword,omitempty"`
+	FallbackAuthServerAddress  string `json:"fallbackAuthServerAddress,omitempty"`
+}
+
 type DockerImagePullRequest struct {
-	Reference string `json:"reference"`
+	Reference string            `json:"reference"`
+	Options   *ImagePullOptions `json:"-"`
 }
 
 type RuntimeStatusRequest struct {

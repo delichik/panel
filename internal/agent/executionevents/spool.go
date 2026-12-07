@@ -444,6 +444,14 @@ func requestSecrets(req contract.RuntimeReconcileRequest) []string {
 			secrets = append(secrets, string(v.Content))
 		}
 	}
+	if opts := req.ImagePullOptions; opts != nil {
+		if opts.AuthPassword != "" {
+			secrets = append(secrets, opts.AuthPassword)
+		}
+		if opts.FallbackAuthPassword != "" {
+			secrets = append(secrets, opts.FallbackAuthPassword)
+		}
+	}
 	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
 	return secrets
 }

@@ -119,6 +119,15 @@ func (s *Service) Update(ctx context.Context, credentialID string, req UpdateReq
 			return Credential{}, panelerr.Conflict("credential_usage_in_use", "SSH usage cannot be removed while referenced by servers")
 		}
 	}
+	if !containsUsage(usages, UsageImageRegistry) {
+		registryCount, err := s.countImageRegistryRefs(ctx, credentialID)
+		if err != nil {
+			return Credential{}, err
+		}
+		if registryCount > 0 {
+			return Credential{}, panelerr.Conflict("credential_usage_in_use", "Image registry usage cannot be removed while referenced by image registries")
+		}
+	}
 	if old.Type != req.Type {
 		if req.Type == TypePassword && req.Password == "" {
 			return Credential{}, panelerr.Validation("credential_password_required", "Password credential requires a password when changing type")
@@ -229,6 +238,13 @@ func (s *Service) Delete(ctx context.Context, credentialID string) error {
 	if count > 0 {
 		return panelerr.Conflict("credential_in_use", "Credential is still used by one or more servers")
 	}
+	registryCount, err := s.countImageRegistryRefs(ctx, credentialID)
+	if err != nil {
+		return err
+	}
+	if registryCount > 0 {
+		return panelerr.Conflict("credential_in_use", "Credential is still used by one or more image registries")
+	}
 	res, err := orm.RawExec(ctx, s.db, `DELETE FROM credentials WHERE id=?`, credentialID)
 	if err != nil {
 		return err
@@ -238,6 +254,15 @@ func (s *Service) Delete(ctx context.Context, credentialID string) error {
 		return panelerr.NotFound("credential")
 	}
 	return nil
+}
+
+func (s *Service) countImageRegistryRefs(ctx context.Context, credentialID string) (int64, error) {
+	var count int64
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM image_registries WHERE credential_id = ? OR mirror_credential_id = ?`, credentialID, credentialID).Scan(&count)
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no such table") {
+		return 0, nil
+	}
+	return count, err
 }
 
 func (s *Service) EnsureLegacySecretsMigrated(ctx context.Context) error {

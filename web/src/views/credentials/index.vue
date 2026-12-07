@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Cable, Eye, KeyRound, MoreHorizontal, Plus, RefreshCcw, Trash2, Wrench } from '@/icons';
 import { credentialsApi } from '@/api/credentials';
+import { registriesApi } from '@/api/registries';
 import { serversApi } from '@/api/servers';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
@@ -35,6 +36,7 @@ import { emptyCredentialInput, normalizeCredentialUsages, secretPayload, validat
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import type { CredentialDetailDto, CredentialDto, CredentialInput, CredentialType, CredentialUsage } from '@/types/credentials';
+import type { ImageRegistryDto } from '@/types/registries';
 import type { ServerDto } from '@/types/servers';
 import { formatDateTime } from '@/utils/datetime';
 import { credentialReferences } from '@/views/servers/model';
@@ -50,6 +52,7 @@ const notifySuccess = useSuccessToast();
 const pageSize = 50;
 const credentials = ref<CredentialDto[]>([]);
 const servers = ref<ServerDto[]>([]);
+const registries = ref<ImageRegistryDto[]>([]);
 const selectedId = ref(String(route.query.credential ?? ''));
 const credentialDetail = ref<CredentialDetailDto | null>(null);
 const detailLoading = ref(false);
@@ -75,12 +78,22 @@ const deleting = ref(false);
 
 const form = ref<CredentialInput>(emptyCredentialInput());
 
+function registryReferencesFor(credentialId: string) {
+  return registries.value
+    .filter((reg) => reg.credentialId === credentialId || reg.mirrorCredentialId === credentialId)
+    .map((reg) => ({ id: reg.id, name: reg.name, host: reg.prefix }));
+}
+
+function allReferencesFor(credentialId: string) {
+  return [...credentialReferences(credentialId, servers.value), ...registryReferencesFor(credentialId)];
+}
+
 const selectedCredential = computed(() => credentials.value.find((item) => item.id === selectedId.value)
   ?? (credentialDetail.value?.id === selectedId.value ? credentialDetail.value : null));
 const detailOpen = computed(() => Boolean(selectedId.value));
-const references = computed(() => selectedCredential.value ? credentialReferences(selectedCredential.value.id, servers.value) : []);
+const references = computed(() => selectedCredential.value ? allReferencesFor(selectedCredential.value.id) : []);
 const testReferences = computed(() => testTarget.value ? credentialReferences(testTarget.value.id, servers.value) : []);
-const deleteReferences = computed(() => deleteTarget.value ? credentialReferences(deleteTarget.value.id, servers.value) : []);
+const deleteReferences = computed(() => deleteTarget.value ? allReferencesFor(deleteTarget.value.id) : []);
 const keySummarySkeletonItems = computed(() => [
   { key: 'keyName', label: t('credentialsPage.keyName'), skeletonWidth: 'w-32' },
   { key: 'algorithm', label: t('credentialsPage.algorithm'), skeletonWidth: 'w-24' },
@@ -176,7 +189,7 @@ function toggleFormUsage(usage: CredentialUsage, checked: boolean) {
 }
 
 function referenceLabel(credential: CredentialDto) {
-  return t('credentialsPage.referenceCount', { count: credentialReferences(credential.id, servers.value).length });
+  return t('credentialsPage.referenceCount', { count: allReferencesFor(credential.id).length });
 }
 
 function openDetail(credential: CredentialDto) {
@@ -202,10 +215,12 @@ async function load() {
   loading.value = true;
   error.value = '';
   const canViewServers = !session.ready || session.can('servers.view');
+  const canViewRegistries = session.ready && session.can('registries.view');
   try {
-    const [credentialsResult, serversResult] = await Promise.allSettled([
+    const [credentialsResult, serversResult, registriesResult] = await Promise.allSettled([
       credentialsApi.listPage({ page: page.value, pageSize, q: search.value.trim() || undefined }),
       canViewServers ? serversApi.list() : Promise.resolve([] as ServerDto[]),
+      canViewRegistries ? registriesApi.list().catch(() => [] as ImageRegistryDto[]) : Promise.resolve([] as ImageRegistryDto[]),
     ]);
     if (!listGuard.isCurrent(requestId)) return;
     let firstError = '';
@@ -222,6 +237,9 @@ async function load() {
       servers.value = serversResult.value;
     } else if (!firstError) {
       firstError = serversResult.reason instanceof Error ? serversResult.reason.message : t('credentialsPage.loadFailed');
+    }
+    if (registriesResult.status === 'fulfilled') {
+      registries.value = registriesResult.value;
     }
     if (firstError) {
       error.value = firstError;

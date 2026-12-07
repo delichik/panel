@@ -98,7 +98,6 @@ func assertCompleteRuntimeSettings(t *testing.T, settings RuntimeSettings) {
 		"certificates",
 		"panel",
 		"agent",
-		"imageRegistry",
 		"autoUpdate",
 		"jwtSecretConfigured",
 	} {
@@ -330,7 +329,6 @@ func TestRuntimePartitionRoutesRegistered(t *testing.T) {
 		"/api/v1/settings/runtime/security",
 		"/api/v1/settings/runtime/certificates",
 		"/api/v1/settings/runtime/agent",
-		"/api/v1/settings/runtime/image-registry",
 		"/api/v1/settings/runtime/branding",
 		"/api/v1/settings/runtime/auto-update",
 	} {
