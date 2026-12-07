@@ -326,3 +326,88 @@ func TestCredentialDetailOmitsKeySummaryWhenDecryptFails(t *testing.T) {
 		t.Fatalf("expected key summary to be omitted, got %#v", detail.KeySummary)
 	}
 }
+
+func TestCredentialUsagesFilterAndValidation(t *testing.T) {
+	svc, store := newCredentialService(t)
+	ctx := context.Background()
+
+	// Default usage is ["ssh"].
+	defCred, err := svc.Create(ctx, CreateRequest{Name: "default-ssh", Type: TypePassword, Username: "ops", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(defCred.Usages) != 1 || defCred.Usages[0] != UsageSSH {
+		t.Fatalf("default usages = %v, want [ssh]", defCred.Usages)
+	}
+
+	// Password credential can select both ssh and image_registry.
+	bothCred, err := svc.Create(ctx, CreateRequest{
+		Name: "both", Type: TypePassword, Username: "bot", Password: "secret",
+		Usages: []string{UsageImageRegistry, UsageSSH, UsageImageRegistry},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bothCred.Usages) != 2 || bothCred.Usages[0] != UsageSSH || bothCred.Usages[1] != UsageImageRegistry {
+		t.Fatalf("normalized usages = %v, want [ssh image_registry]", bothCred.Usages)
+	}
+
+	// Password credential can select only image_registry.
+	regOnly, err := svc.Create(ctx, CreateRequest{
+		Name: "registry-only", Type: TypePassword, Username: "harbor", Password: "secret",
+		Usages: []string{UsageImageRegistry},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Private key cannot include image_registry.
+	if _, err := svc.Create(ctx, CreateRequest{
+		Name: "bad-key", Type: TypePrivateKey, Username: "root", PrivateKey: "key",
+		Usages: []string{UsageSSH, UsageImageRegistry},
+	}); err == nil {
+		t.Fatal("expected private_key + image_registry to be rejected")
+	}
+
+	// Invalid usage is rejected.
+	if _, err := svc.Create(ctx, CreateRequest{
+		Name: "bad-usage", Type: TypePassword, Username: "ops", Password: "secret",
+		Usages: []string{"unknown"},
+	}); err == nil {
+		t.Fatal("expected unknown usage to be rejected")
+	}
+
+	// Filter by usage=image_registry returns only matching credentials.
+	regPage, err := svc.ListPage(ctx, 1, 50, "", UsageImageRegistry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regPage.Total != 2 {
+		t.Fatalf("image_registry total = %d, want 2", regPage.Total)
+	}
+	sshPage, err := svc.ListPage(ctx, 1, 50, "", UsageSSH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sshPage.Total != 2 {
+		t.Fatalf("ssh total = %d, want 2", sshPage.Total)
+	}
+
+	// Removing ssh usage while referenced by a server must fail with conflict.
+	if _, err := store.AppDB().Exec(`INSERT INTO servers(id,name,host,port,ssh_username,credential_id,created_at,updated_at) VALUES('srv_u1','s','127.0.0.1',22,'bot',?,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, bothCred.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Update(ctx, bothCred.ID, UpdateRequest{
+		Name: "both", Type: TypePassword, Username: "bot",
+		Usages: []string{UsageImageRegistry},
+	}); err == nil {
+		t.Fatal("expected removing ssh usage while referenced by server to fail")
+	}
+	// Keeping ssh usage while updating name succeeds.
+	if _, err := svc.Update(ctx, regOnly.ID, UpdateRequest{
+		Name: "registry-only-2", Type: TypePassword, Username: "harbor",
+		Usages: []string{UsageImageRegistry},
+	}); err != nil {
+		t.Fatalf("unexpected update error: %v", err)
+	}
+}

@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { Cable, Eye, KeyRound, MoreHorizontal, Plus, RefreshCcw, Trash2, Wrench } from '@/icons';
 import { credentialsApi } from '@/api/credentials';
 import { serversApi } from '@/api/servers';
+import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
+import Checkbox from '@/components/ui/Checkbox.vue';
 import CodeEditor from '@/components/ui/CodeEditor.vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
 import Dialog from '@/components/ui/Dialog.vue';
@@ -29,9 +31,10 @@ import InfoBar from '@/components/patterns/InfoBar.vue';
 import ListCommandBar from '@/components/patterns/ListCommandBar.vue';
 import PropertyList from '@/components/patterns/PropertyList.vue';
 import TableDetailName from '@/components/patterns/TableDetailName.vue';
-import { emptyCredentialInput, secretPayload, validateCredentialInput, type CredentialFormLabels } from '@/components/patterns/credentialForm';
+import { emptyCredentialInput, normalizeCredentialUsages, secretPayload, validateCredentialInput, type CredentialFormLabels } from '@/components/patterns/credentialForm';
 import { useI18n } from '@/i18n';
-import type { CredentialDetailDto, CredentialDto, CredentialInput, CredentialType } from '@/types/credentials';
+import { useSessionStore } from '@/stores/session';
+import type { CredentialDetailDto, CredentialDto, CredentialInput, CredentialType, CredentialUsage } from '@/types/credentials';
 import type { ServerDto } from '@/types/servers';
 import { formatDateTime } from '@/utils/datetime';
 import { credentialReferences } from '@/views/servers/model';
@@ -40,6 +43,7 @@ import { createLatestRequestGuard, isAbortError, normalizePage } from '@/views/_
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const session = useSessionStore();
 const notifyError = useErrorDialog();
 const notifySuccess = useSuccessToast();
 
@@ -125,6 +129,7 @@ const credentialFormLabels = computed<CredentialFormLabels>(() => ({
   leaveSecretBlank: t('credentialsPage.leaveSecretBlank'),
   typeChangedRequiresSecret: t('credentialsPage.typeChangedRequiresSecret'),
   blankSecretKeepsCurrent: t('credentialsPage.blankSecretKeepsCurrent'),
+  usages: t('credentialsPage.usages'),
 }));
 const typeOptions = computed(() => [
   { value: 'password', label: t('credentialsPage.password') },
@@ -132,6 +137,7 @@ const typeOptions = computed(() => [
 ]);
 const columns = computed(() => [
   { key: 'name', label: t('common.name'), width: 'w-72' },
+  { key: 'usages', label: t('credentialsPage.usages'), nowrap: true, hideBelow: 'md' as const },
   { key: 'summary', label: t('credentialsPage.username'), hideBelow: 'wide' as const },
   { key: 'references', label: t('credentialsPage.references'), nowrap: true, hideBelow: 'lg' as const },
   { key: 'updatedAt', label: t('credentialsPage.updatedAtColumn'), nowrap: true, width: 'w-36', hideBelow: 'wide' as const },
@@ -148,6 +154,25 @@ const listState = computed<'ready' | 'loading' | 'error' | 'empty'>(() => {
 
 function typeLabel(type: CredentialType) {
   return type === 'private_key' ? t('credentialsPage.privateKey') : t('credentialsPage.password');
+}
+
+function credentialUsages(credential: CredentialDto): CredentialUsage[] {
+  return credential.usages?.length ? credential.usages : ['ssh'];
+}
+
+function usageLabel(usage: CredentialUsage) {
+  return usage === 'image_registry' ? t('credentialsPage.usage.imageRegistry') : t('credentialsPage.usage.ssh');
+}
+
+function hasFormUsage(usage: CredentialUsage) {
+  return (form.value.usages ?? []).includes(usage);
+}
+
+function toggleFormUsage(usage: CredentialUsage, checked: boolean) {
+  const current = new Set<CredentialUsage>(form.value.usages ?? []);
+  if (checked) current.add(usage);
+  else current.delete(usage);
+  form.value.usages = Array.from(current);
 }
 
 function referenceLabel(credential: CredentialDto) {
@@ -176,10 +201,11 @@ async function load() {
   const requestId = listGuard.begin();
   loading.value = true;
   error.value = '';
+  const canViewServers = !session.ready || session.can('servers.view');
   try {
     const [credentialsResult, serversResult] = await Promise.allSettled([
       credentialsApi.listPage({ page: page.value, pageSize, q: search.value.trim() || undefined }),
-      serversApi.list(),
+      canViewServers ? serversApi.list() : Promise.resolve([] as ServerDto[]),
     ]);
     if (!listGuard.isCurrent(requestId)) return;
     let firstError = '';
@@ -237,24 +263,39 @@ async function loadDetail(id: string) {
 }
 
 function setCredentialType(value: string) {
-  form.value.type = value as CredentialType;
+  const nextType = value as CredentialType;
+  form.value.type = nextType;
+  if (nextType === 'private_key') {
+    form.value.usages = ['ssh'];
+  }
 }
 
 function openCreate() {
   editing.value = null;
-  form.value = emptyCredentialInput();
+  form.value = emptyCredentialInput(['ssh']);
   actionError.value = '';
   dialogOpen.value = true;
 }
 
 function openEdit(credential: CredentialDto) {
   editing.value = credential;
-  form.value = { name: credential.name, type: credential.type, username: credential.username, password: '', privateKey: '', passphrase: '' };
+  form.value = {
+    name: credential.name,
+    type: credential.type,
+    username: credential.username,
+    usages: normalizeCredentialUsages(credential.type, credential.usages),
+    password: '',
+    privateKey: '',
+    passphrase: '',
+  };
   actionError.value = '';
   dialogOpen.value = true;
 }
 
 watch(() => form.value.type, (next, previous) => {
+  if (next === 'private_key') {
+    form.value.usages = ['ssh'];
+  }
   if (dialogOpen.value && editing.value && next !== previous) {
     form.value.password = '';
     form.value.privateKey = '';
@@ -356,7 +397,7 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
               <template #actions>
                 <div class="flex w-full flex-nowrap items-center gap-2 overflow-x-auto sm:w-auto sm:flex-wrap sm:justify-end">
                   <Button size="sm" :loading="loading" @click="load"><RefreshCcw />{{ t('common.refresh') }}</Button>
-                  <Button v-permission="'servers.credentials.manage'" data-perm-anchor="credentials.manage.create" size="sm" variant="primary" @click="openCreate"><Plus />{{ t('common.add') }}</Button>
+                  <Button v-permission="'credentials.manage'" data-perm-anchor="credentials.manage.create" size="sm" variant="primary" @click="openCreate"><Plus />{{ t('common.add') }}</Button>
                 </div>
               </template>
             </ListCommandBar>
@@ -397,6 +438,11 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
               <TableDetailName class="max-w-64" :name="row.name" :label="t('common.openDetails', { name: row.name })" @click="openDetail(row)" />
               <span class="block text-xs text-muted-foreground">{{ typeLabel(row.type) }}</span>
             </template>
+            <template #usages="{ row }">
+              <div class="flex flex-wrap gap-1">
+                <Badge v-for="u in credentialUsages(row)" :key="u" tone="neutral">{{ usageLabel(u) }}</Badge>
+              </div>
+            </template>
             <template #summary="{ row }">
               <span class="block max-w-48 truncate text-muted-foreground" :title="row.username">{{ row.username }}</span>
             </template>
@@ -414,9 +460,9 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
                   <template #trigger>
                     <IconButton size="sm" :label="t('common.moreActions')"><MoreHorizontal /></IconButton>
                   </template>
-                  <DropdownItem v-permission="'servers.credentials.manage'" @click="openEdit(row)"><Wrench />{{ t('common.edit') }}</DropdownItem>
+                  <DropdownItem v-permission="'credentials.manage'" @click="openEdit(row)"><Wrench />{{ t('common.edit') }}</DropdownItem>
                   <DropdownItem :disabled="credentialReferences(row.id, servers).length === 0" @click="openTest(row)"><Cable />{{ t('credentialsPage.test') }}</DropdownItem>
-                  <DropdownItem v-permission="'servers.credentials.manage'" tone="danger" @click="askDelete(row)"><Trash2 />{{ t('common.delete') }}</DropdownItem>
+                  <DropdownItem v-permission="'credentials.manage'" tone="danger" @click="askDelete(row)"><Trash2 />{{ t('common.delete') }}</DropdownItem>
                 </Dropdown>
               </div>
             </template>
@@ -439,10 +485,14 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
     <template #detail>
       <ConsolePage width="content" :title="detailTitle" :description="selectedCredential?.username || ''" :breadcrumbs="breadcrumbs" :back-label="t('common.backToList')" :body-scroll="false" @back="closeDetail">
         <template v-if="selectedCredential" #actions>
-          <Button v-permission="'servers.credentials.manage'" size="sm" variant="secondary" @click="openEdit(selectedCredential)"><Wrench />{{ t('common.edit') }}</Button>
+          <Button v-permission="'credentials.manage'" size="sm" variant="secondary" @click="openEdit(selectedCredential)"><Wrench />{{ t('common.edit') }}</Button>
         </template>
         <div class="grid h-full min-h-0 content-start gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
           <DetailSection :title="t('credentialsPage.keySummary')">
+            <div v-if="selectedCredential" class="flex flex-wrap items-center gap-1.5 px-4 pt-3">
+              <span class="text-caption text-muted-foreground">{{ t('credentialsPage.usages') }}:</span>
+              <Badge v-for="u in credentialUsages(selectedCredential)" :key="u" tone="neutral">{{ usageLabel(u) }}</Badge>
+            </div>
             <PropertyList v-if="detailLoading" :items="keySummarySkeletonItems" :columns="1" loading />
             <EmptyState v-else-if="detailError" variant="inset" :title="t('common.loadFailed')" :description="detailError">
               <template #actions>
@@ -492,6 +542,21 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer); });
           </template>
         </FormField>
       </div>
+      <FormField :label="t('credentialsPage.usages')" required :error="validation.usages ? t(validation.usages) : ''">
+        <div class="flex flex-wrap gap-4 pt-1">
+          <Checkbox
+            :model-value="hasFormUsage('ssh')"
+            :label="t('credentialsPage.usage.ssh')"
+            @update:model-value="toggleFormUsage('ssh', $event)"
+          />
+          <Checkbox
+            :model-value="hasFormUsage('image_registry')"
+            :disabled="form.type === 'private_key'"
+            :label="t('credentialsPage.usage.imageRegistry')"
+            @update:model-value="toggleFormUsage('image_registry', $event)"
+          />
+        </div>
+      </FormField>
       <FormField v-if="form.type === 'private_key'" :label="credentialFormLabels.privateKey" :error="validation.privateKey ? t(validation.privateKey) : ''" class="min-h-0 grid-rows-page">
         <CodeEditor :model-value="form.privateKey ?? ''" language="plain" :editor-label="credentialFormLabels.privateKey" :invalid="Boolean(validation.privateKey)" @update:model-value="form.privateKey = $event" />
       </FormField>

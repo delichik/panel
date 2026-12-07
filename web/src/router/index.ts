@@ -33,7 +33,7 @@ export const router = createRouter({
         { path: '', redirect: () => defaultLandingPath((permission) => useSessionStore().can(permission)) },
         { path: 'overview', component: lazyPage(pageLoaders.overview), meta: { titleKey: 'routes.overview.title', permission: 'overview.view' } },
         { path: 'servers', component: lazyPage(pageLoaders.servers), meta: { titleKey: 'routes.servers.title', permission: 'servers.view' } },
-        { path: 'credentials', component: lazyPage(pageLoaders.credentials), meta: { titleKey: 'routes.credentials.title', permission: 'servers.view' } },
+        { path: 'credentials', component: lazyPage(pageLoaders.credentials), meta: { titleKey: 'routes.credentials.title', permission: 'credentials.view' } },
         { path: 'applications', redirect: '/applications/apps' },
         { path: 'applications/apps', component: lazyPage(pageLoaders.applications), meta: { titleKey: 'routes.applications.title', permission: 'applications.view' } },
         { path: 'applications/apps/create', component: lazyPage(pageLoaders.applications), meta: { titleKey: 'routes.applications.title', permission: 'applications.edit' } },

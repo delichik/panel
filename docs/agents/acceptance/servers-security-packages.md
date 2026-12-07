@@ -2,16 +2,16 @@
 
 本文约束 SSH 凭据、服务器登记、主机信任、系统探测、Panel Agent、UFW、fail2ban 和 APT 软件包维护。异步操作的 2xx 仅代表任务可靠创建或复用，不代表远端动作已完成。
 
-## 1. SSH 凭据
+## 1. 通用凭据（SSH / 镜像仓库）
 
-- `CRED-API-001`：认证用户调用 `GET /api/v1/credentials` 时，只接受 `page`、`pageSize`、`q`，按创建时间倒序和 ID 稳定分页；行只含 ID、名称、类型、用户名和时间，不得选择或返回任何密文、密码、私钥或口令。
-- `CRED-API-002`：`q` 必须只匹配名称或用户名并转义 LIKE 元字符；空结果返回合法 `ListPage`，越界或非法分页按通用分页合同处理。
-- `CRED-API-003`：创建凭据必须要求非空名称、用户名及 `password|private_key` 类型；password 必须提供密码，private_key 必须提供私钥；验证失败不得写入记录。
+- `CRED-API-001`：持有 `credentials.view` 的用户调用 `GET /api/v1/credentials` 时，接受 `page`、`pageSize`、`q`、`usage`（可选 `ssh|image_registry`），按创建时间倒序和 ID 稳定分页；行含 ID、名称、类型、用户名、适用场景 `usages` 和时间，不得选择或返回任何密文、密码、私钥或口令。
+- `CRED-API-002`：`q` 必须只匹配名称或用户名并转义 LIKE 元字符；`usage` 非空时只返回包含该适用场景的凭据，非法值返回 `400 credential_usage_invalid`；空结果返回合法 `ListPage`，越界或非法分页按通用分页合同处理。
+- `CRED-API-003`：创建/编辑凭据需 `credentials.manage`，必须要求非空名称、用户名、`password|private_key` 类型及合法非空 `usages`（缺省为 `["ssh"]`，合法值 `ssh`/`image_registry`，支持多选；`private_key` 不可包含 `image_registry`，否则返回 `400 credential_usage_incompatible`）；password 必须提供密码，private_key 必须提供私钥；验证失败不得写入记录。
 - `CRED-API-004`：创建成功必须仅在 `credentials.secret_ciphertext` 保存经 secret store 加密的秘密 JSON；API、任务参数、日志和旧 `password_secret/private_key_path/passphrase_secret` 不得出现新明文。
-- `CRED-API-005`：编辑同类型凭据时空 secret 表示保留旧秘密；非空 secret 才替换。切换类型时必须提供新类型必需秘密，并清除旧类型不再适用的秘密。
+- `CRED-API-005`：编辑同类型凭据时空 secret 表示保留旧秘密；非空 secret 才替换。切换类型时必须提供新类型必需秘密，并清除旧类型不再适用的秘密。凭据被服务器引用时不得移除 `ssh` 适用场景（返回 `409 credential_usage_in_use`）。
 - `CRED-API-006`：`GET /credentials/{id}` 对私钥可返回算法、位数、SHA256 指纹和注释摘要；解密或摘要解析失败只省略摘要，仍不得返回私钥；不存在返回 404。
 - `CRED-API-007`：删除未引用凭据成功后记录不可再读；被任一服务器引用时必须返回 409 `credential_in_use` 且保留凭据和引用。
-- `CRED-MIG-001`：启动迁移旧秘密时必须先写入密文并验证可解密，再删除旧私钥文件，最后清空旧字段；任一步失败必须拒绝启动，重复执行不得丢失秘密。
+- `CRED-MIG-001`：启动迁移旧秘密时必须先写入密文并验证可解密，再删除旧私钥文件，最后清空旧字段；任一步失败必须拒绝启动，重复执行不得丢失秘密；存量空 `usages_json` 自动回填 `["ssh"]`，存量自定义角色中的 `servers.credentials.manage` 自动迁移至 `credentials.manage` + `credentials.view`。
 
 ## 2. 服务器列表、登记与删除
 

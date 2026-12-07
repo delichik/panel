@@ -619,6 +619,25 @@ func appMigrationSteps() []orm.Step {
 			_, err = tx.ExecContext(ctx, `DELETE FROM runtime_settings WHERE key = 'runtimeEventDetailRetentionDays'`)
 			return err
 		}},
+		{ID: "migrate_credential_permissions", Run: func(ctx context.Context, tx *sql.Tx) error {
+			exists, err := tableExistsOn(ctx, tx, "role_permissions")
+			if err != nil || !exists {
+				return err
+			}
+			stmts := []string{
+				`INSERT OR IGNORE INTO role_permissions(role_id, permission_key)
+				 SELECT role_id, 'credentials.manage' FROM role_permissions WHERE permission_key = 'servers.credentials.manage'`,
+				`INSERT OR IGNORE INTO role_permissions(role_id, permission_key)
+				 SELECT role_id, 'credentials.view' FROM role_permissions WHERE permission_key IN ('servers.credentials.manage', 'servers.manage', 'servers.view')`,
+				`DELETE FROM role_permissions WHERE permission_key = 'servers.credentials.manage'`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.ExecContext(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		}},
 	}
 }
 
@@ -1166,6 +1185,7 @@ func normalizeAppDefaultsOn(ctx context.Context, q migrationExecutor) error {
 			name=COALESCE(name, ''),
 			type=CASE WHEN type IN ('password','private_key') THEN type ELSE 'password' END,
 			username=COALESCE(username, ''),
+			usages_json=CASE WHEN TRIM(COALESCE(usages_json, '')) IN ('', '[]', 'null') THEN '["ssh"]' ELSE usages_json END,
 			secret_ciphertext=COALESCE(secret_ciphertext, ''),
 			password_secret=COALESCE(password_secret, ''),
 			private_key_path=COALESCE(private_key_path, ''),

@@ -7,21 +7,29 @@ describe('credential form model', () => {
       name: 'deploy',
       type: 'password',
       username: 'root',
+      usages: ['ssh'],
     });
-    expect(secretPayload({ name: 'deploy', type: 'private_key', username: 'root', password: 'hidden', privateKey: '', passphrase: '' }, true)).toEqual({
+    expect(secretPayload({ name: 'deploy', type: 'private_key', username: 'root', usages: ['ssh', 'image_registry'], password: 'hidden', privateKey: '', passphrase: '' }, true)).toEqual({
       name: 'deploy',
       type: 'private_key',
       username: 'root',
+      usages: ['ssh'],
     });
   });
 
-  it('requires a secret when creating credentials', () => {
+  it('requires a secret when creating credentials and validates usages', () => {
     expect(validateCredentialInput({ name: 'deploy', type: 'private_key', username: 'root', privateKey: '' }, false)).toMatchObject({
       privateKey: 'credentialsPage.validationPrivateKey',
     });
+    expect(validateCredentialInput({ name: 'reg', type: 'password', username: 'u', password: 'p', usages: [] }, false)).toMatchObject({
+      usages: 'credentialsPage.validationUsages',
+    });
+    expect(validateCredentialInput({ name: 'bad', type: 'private_key', username: 'u', privateKey: 'k', usages: ['image_registry'] }, false)).toMatchObject({
+      usages: 'credentialsPage.validationUsagesIncompatible',
+    });
   });
 
-  it('starts from an empty password credential', () => {
-    expect(emptyCredentialInput()).toEqual({ name: '', type: 'password', username: '', password: '', privateKey: '', passphrase: '' });
+  it('starts from an empty password credential with ssh usage', () => {
+    expect(emptyCredentialInput()).toEqual({ name: '', type: 'password', username: '', usages: ['ssh'], password: '', privateKey: '', passphrase: '' });
   });
 });

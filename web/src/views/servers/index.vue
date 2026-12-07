@@ -400,7 +400,7 @@ async function load() {
   try {
     const [serversResult, credentialsResult] = await Promise.allSettled([
       serversApi.listPage({ page: page.value, pageSize, q: search.value.trim() || undefined }),
-      credentialsApi.list(),
+      credentialsApi.list({ usage: 'ssh' }),
     ]);
     if (!listGuard.isCurrent(requestId)) return;
     if (serversResult.status === 'fulfilled') {
@@ -492,7 +492,7 @@ async function handleSaved(saved: ServerDto) {
 
 async function loadCredentials() {
   try {
-    credentials.value = await credentialsApi.list();
+    credentials.value = await credentialsApi.list({ usage: 'ssh' });
     credentialError.value = '';
   } catch (err) {
     credentials.value = [];

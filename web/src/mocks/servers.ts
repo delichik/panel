@@ -9,21 +9,21 @@ const mockSocks5Secrets = new Map<string, string>();
 let mockServerSequence = 0;
 
 export let mockCredentials: CredentialDto[] = [
-  { id: 'cred-root-key', name: 'Root deploy key', type: 'private_key', username: 'root', createdAt: '2026-07-20T10:00:00.000Z', updatedAt: '2026-07-20T10:00:00.000Z' },
-  { id: 'cred-ops-password', name: 'Ops password fallback', type: 'password', username: 'ops', createdAt: '2026-07-19T08:00:00.000Z', updatedAt: '2026-07-19T08:00:00.000Z' },
-  { id: 'cred-empty-long', name: 'Long audit credential with rotation note', type: 'private_key', username: 'deploy-audit', createdAt: '2026-07-18T08:00:00.000Z', updatedAt: '2026-07-18T08:00:00.000Z' },
-  { id: 'cred-readonly', name: 'Read-only breakglass', type: 'password', username: 'readonly', createdAt: '2026-07-17T08:00:00.000Z', updatedAt: '2026-07-20T08:00:00.000Z' },
-  { id: 'cred-ci-runner', name: 'CI runner deploy key', type: 'private_key', username: 'deploy', createdAt: '2026-07-16T08:00:00.000Z', updatedAt: '2026-07-20T09:00:00.000Z' },
-  { id: 'cred-legacy-sudo', name: 'Legacy sudo password', type: 'password', username: 'ubuntu', createdAt: '2026-07-14T08:00:00.000Z', updatedAt: '2026-07-18T09:00:00.000Z' },
-  { id: 'cred-db-admin', name: 'Database admin key', type: 'private_key', username: 'postgres-admin', createdAt: '2026-07-13T08:00:00.000Z', updatedAt: '2026-07-20T09:30:00.000Z' },
-  { id: 'cred-cache-ops', name: 'Cache operations password', type: 'password', username: 'cacheops', createdAt: '2026-07-12T08:00:00.000Z', updatedAt: '2026-07-19T09:00:00.000Z' },
-  { id: 'cred-observability', name: 'Observability collector key', type: 'private_key', username: 'collector', createdAt: '2026-07-11T08:00:00.000Z', updatedAt: '2026-07-18T09:00:00.000Z' },
-  { id: 'cred-staging', name: 'Staging shared password', type: 'password', username: 'staging', createdAt: '2026-07-10T08:00:00.000Z', updatedAt: '2026-07-17T09:00:00.000Z' },
-  { id: 'cred-unused-imported', name: 'Imported unused key pending review', type: 'private_key', username: 'imported', createdAt: '2026-07-09T08:00:00.000Z', updatedAt: '2026-07-16T09:00:00.000Z' },
-  { id: 'cred-rotating-long-name', name: 'Rotating credential with intentionally long display name', type: 'password', username: 'rotation-user', createdAt: '2026-07-08T08:00:00.000Z', updatedAt: '2026-07-15T09:00:00.000Z' },
-  { id: 'cred-gpu-lab', name: 'GPU lab deploy key', type: 'private_key', username: 'render', createdAt: '2026-07-07T08:00:00.000Z', updatedAt: '2026-07-30T09:00:00.000Z' },
-  { id: 'cred-backup-vault', name: 'Backup vault key', type: 'private_key', username: 'backup', createdAt: '2026-07-06T08:00:00.000Z', updatedAt: '2026-07-29T09:00:00.000Z' },
-  { id: 'cred-edge-lax', name: 'LAX edge password', type: 'password', username: 'edge', createdAt: '2026-07-05T08:00:00.000Z', updatedAt: '2026-07-28T09:00:00.000Z' },
+  { id: 'cred-root-key', name: 'Root deploy key', type: 'private_key', username: 'root', usages: ['ssh'], createdAt: '2026-07-20T10:00:00.000Z', updatedAt: '2026-07-20T10:00:00.000Z' },
+  { id: 'cred-ops-password', name: 'Ops password fallback', type: 'password', username: 'ops', usages: ['ssh', 'image_registry'], createdAt: '2026-07-19T08:00:00.000Z', updatedAt: '2026-07-19T08:00:00.000Z' },
+  { id: 'cred-empty-long', name: 'Long audit credential with rotation note', type: 'private_key', username: 'deploy-audit', usages: ['ssh'], createdAt: '2026-07-18T08:00:00.000Z', updatedAt: '2026-07-18T08:00:00.000Z' },
+  { id: 'cred-readonly', name: 'Read-only breakglass', type: 'password', username: 'readonly', usages: ['ssh'], createdAt: '2026-07-17T08:00:00.000Z', updatedAt: '2026-07-20T08:00:00.000Z' },
+  { id: 'cred-ci-runner', name: 'CI runner deploy key', type: 'private_key', username: 'deploy', usages: ['ssh'], createdAt: '2026-07-16T08:00:00.000Z', updatedAt: '2026-07-20T09:00:00.000Z' },
+  { id: 'cred-legacy-sudo', name: 'Legacy sudo password', type: 'password', username: 'ubuntu', usages: ['ssh'], createdAt: '2026-07-14T08:00:00.000Z', updatedAt: '2026-07-18T09:00:00.000Z' },
+  { id: 'cred-db-admin', name: 'Database admin key', type: 'private_key', username: 'postgres-admin', usages: ['ssh'], createdAt: '2026-07-13T08:00:00.000Z', updatedAt: '2026-07-20T09:30:00.000Z' },
+  { id: 'cred-cache-ops', name: 'Cache operations password', type: 'password', username: 'cacheops', usages: ['ssh'], createdAt: '2026-07-12T08:00:00.000Z', updatedAt: '2026-07-19T09:00:00.000Z' },
+  { id: 'cred-observability', name: 'Observability collector key', type: 'private_key', username: 'collector', usages: ['ssh'], createdAt: '2026-07-11T08:00:00.000Z', updatedAt: '2026-07-18T09:00:00.000Z' },
+  { id: 'cred-staging', name: 'Staging shared password', type: 'password', username: 'staging', usages: ['ssh', 'image_registry'], createdAt: '2026-07-10T08:00:00.000Z', updatedAt: '2026-07-17T09:00:00.000Z' },
+  { id: 'cred-unused-imported', name: 'Imported unused key pending review', type: 'private_key', username: 'imported', usages: ['ssh'], createdAt: '2026-07-09T08:00:00.000Z', updatedAt: '2026-07-16T09:00:00.000Z' },
+  { id: 'cred-rotating-long-name', name: 'Rotating credential with intentionally long display name', type: 'password', username: 'rotation-user', usages: ['ssh'], createdAt: '2026-07-08T08:00:00.000Z', updatedAt: '2026-07-15T09:00:00.000Z' },
+  { id: 'cred-gpu-lab', name: 'GPU lab deploy key', type: 'private_key', username: 'render', usages: ['ssh'], createdAt: '2026-07-07T08:00:00.000Z', updatedAt: '2026-07-30T09:00:00.000Z' },
+  { id: 'cred-backup-vault', name: 'Backup vault key', type: 'private_key', username: 'backup', usages: ['ssh'], createdAt: '2026-07-06T08:00:00.000Z', updatedAt: '2026-07-29T09:00:00.000Z' },
+  { id: 'cred-edge-lax', name: 'LAX edge password', type: 'password', username: 'edge', usages: ['ssh'], createdAt: '2026-07-05T08:00:00.000Z', updatedAt: '2026-07-28T09:00:00.000Z' },
 ];
 
 export let mockServers: ServerDto[] = refreshProxyDerived([

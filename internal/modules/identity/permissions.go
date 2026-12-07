@@ -119,9 +119,9 @@ func RequiredPermission(method, path string) (string, bool) {
 
 	if path == "/api/v1/credentials" || strings.HasPrefix(path, "/api/v1/credentials/") {
 		if method == "GET" {
-			return "servers.view", true
+			return "credentials.view", true
 		}
-		return "servers.credentials.manage", true
+		return "credentials.manage", true
 	}
 
 	if strings.HasPrefix(path, "/api/v1/dns/") {

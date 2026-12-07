@@ -9,6 +9,9 @@ import (
 const (
 	TypePassword   = sshx.CredentialTypePassword
 	TypePrivateKey = sshx.CredentialTypePrivateKey
+
+	UsageSSH           = "ssh"
+	UsageImageRegistry = "image_registry"
 )
 
 type Credential struct {
@@ -16,6 +19,7 @@ type Credential struct {
 	Name      string    `json:"name"`
 	Type      string    `json:"type"`
 	Username  string    `json:"username"`
+	Usages    []string  `json:"usages"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -32,12 +36,13 @@ type CredentialDetail struct {
 }
 
 type CreateRequest struct {
-	Name       string `json:"name"`
-	Type       string `json:"type"`
-	Username   string `json:"username"`
-	Password   string `json:"password"`
-	PrivateKey string `json:"privateKey"`
-	Passphrase string `json:"passphrase"`
+	Name       string   `json:"name"`
+	Type       string   `json:"type"`
+	Username   string   `json:"username"`
+	Usages     []string `json:"usages,omitempty"`
+	Password   string   `json:"password"`
+	PrivateKey string   `json:"privateKey"`
+	Passphrase string   `json:"passphrase"`
 }
 
 type UpdateRequest = CreateRequest

@@ -103,11 +103,12 @@ describe('credentials detail migration', () => {
     expect(commandBar.text()).toContain(useI18n().t('common.refresh'));
     expect(commandBar.text()).toContain(useI18n().t('common.add'));
 
-    // 列表列精简为 5 列：名称(+类型副行) / 摘要 / 引用数 / 更新时间 / 操作。
+    // 列表列：名称(+类型副行) / 适用场景 / 摘要 / 引用数 / 更新时间 / 操作。
     const headers = view.findAll('table thead th').map((item) => item.text());
-    expect(headers).toHaveLength(5);
+    expect(headers).toHaveLength(6);
     expect(headers).toEqual([
       useI18n().t('common.name'),
+      useI18n().t('credentialsPage.usages'),
       useI18n().t('credentialsPage.username'),
       useI18n().t('credentialsPage.references'),
       useI18n().t('credentialsPage.updatedAtColumn'),

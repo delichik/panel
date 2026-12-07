@@ -22,6 +22,9 @@ func (s *Service) Create(ctx context.Context, req SaveRequest) (Server, error) {
 	if err := validateSave(req); err != nil {
 		return Server{}, err
 	}
+	if err := s.validateServerCredentialUsage(ctx, req.CredentialID); err != nil {
+		return Server{}, err
+	}
 	serverID := id.New("srv")
 	proxy, err := s.validateProxySave(ctx, serverID, req, nil)
 	if err != nil {
@@ -69,8 +72,35 @@ func (s *Service) Create(ctx context.Context, req SaveRequest) (Server, error) {
 	return srv, nil
 }
 
+func (s *Service) validateServerCredentialUsage(ctx context.Context, credentialID string) error {
+	if s.db == nil {
+		return nil
+	}
+	var usagesRaw string
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(usages_json, ''), '["ssh"]') FROM credentials WHERE id = ?`, strings.TrimSpace(credentialID)).Scan(&usagesRaw)
+	if err == sql.ErrNoRows {
+		return nil // let FK or credential lookup handle missing ID if tests use fake repos
+	}
+	if err != nil {
+		return err
+	}
+	var usages []string
+	if err := json.Unmarshal([]byte(usagesRaw), &usages); err != nil || len(usages) == 0 {
+		return nil
+	}
+	for _, u := range usages {
+		if u == "ssh" {
+			return nil
+		}
+	}
+	return panelerr.Validation("credential_usage_incompatible", "Selected credential is not enabled for SSH access")
+}
+
 func (s *Service) Update(ctx context.Context, serverID string, req SaveRequest) (Server, error) {
 	if err := validateSave(req); err != nil {
+		return Server{}, err
+	}
+	if err := s.validateServerCredentialUsage(ctx, req.CredentialID); err != nil {
 		return Server{}, err
 	}
 	current, err := s.Get(ctx, serverID)

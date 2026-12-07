@@ -16,12 +16,12 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	page, pageSize, err := httpx.ParseListPage(r, "q")
+	page, pageSize, err := httpx.ParseListPage(r, "q", "usage")
 	if err != nil {
 		httpx.Error(w, err)
 		return
 	}
-	creds, err := h.service.ListPage(r.Context(), page, pageSize, strings.TrimSpace(r.URL.Query().Get("q")))
+	creds, err := h.service.ListPage(r.Context(), page, pageSize, strings.TrimSpace(r.URL.Query().Get("q")), strings.TrimSpace(r.URL.Query().Get("usage")))
 	if err != nil {
 		httpx.Error(w, err)
 		return

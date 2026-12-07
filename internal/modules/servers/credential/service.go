@@ -39,8 +39,12 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Credential, er
 	if err := validateSave(req.Name, req.Type, req.Username, req.Password, req.PrivateKey, true); err != nil {
 		return Credential{}, err
 	}
+	usages, err := normalizeUsages(req.Type, req.Usages)
+	if err != nil {
+		return Credential{}, err
+	}
 	now := time.Now().UTC()
-	cred := Credential{ID: id.New("cred"), Name: req.Name, Type: req.Type, Username: req.Username, CreatedAt: now, UpdatedAt: now}
+	cred := Credential{ID: id.New("cred"), Name: req.Name, Type: req.Type, Username: req.Username, Usages: usages, CreatedAt: now, UpdatedAt: now}
 	ciphertext, err := s.encrypt(cred.ID, cred.Type, storedSecret{
 		Password: req.Password, PrivateKey: req.PrivateKey, Passphrase: req.Passphrase,
 	})
@@ -49,7 +53,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Credential, er
 	}
 	err = orm.New(s.db).Insert(ctx, &models.Credential{
 		ID: cred.ID, Name: cred.Name, Type: cred.Type, Username: cred.Username,
-		SecretCiphertext: ciphertext, CreatedAt: now, UpdatedAt: now,
+		UsagesJSON: usages, SecretCiphertext: ciphertext, CreatedAt: now, UpdatedAt: now,
 	})
 	return cred, err
 }
@@ -66,11 +70,18 @@ func (s *Service) List(ctx context.Context) ([]Credential, error) {
 	return out, nil
 }
 
-func (s *Service) ListPage(ctx context.Context, page, pageSize int, query string) (httpx.ListPage[Credential], error) {
+func (s *Service) ListPage(ctx context.Context, page, pageSize int, query, usage string) (httpx.ListPage[Credential], error) {
+	usage = strings.TrimSpace(usage)
+	if usage != "" && !isValidUsage(usage) {
+		return httpx.ListPage[Credential]{}, panelerr.Validation("credential_usage_invalid", "Credential usage must be ssh or image_registry")
+	}
 	q := orm.New(s.db).From("credentials")
 	if query != "" {
 		term := orm.LikeEscaped(query)
 		q.AndLike("name", term).OrLike("username", term)
+	}
+	if usage != "" {
+		q.Where(`EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(usages_json, ''), '["ssh"]')) WHERE value = ?)`, usage)
 	}
 	total, err := q.Count(ctx)
 	if err != nil {
@@ -91,9 +102,22 @@ func (s *Service) Update(ctx context.Context, credentialID string, req UpdateReq
 	if err := validateSave(req.Name, req.Type, req.Username, req.Password, req.PrivateKey, false); err != nil {
 		return Credential{}, err
 	}
+	usages, err := normalizeUsages(req.Type, req.Usages)
+	if err != nil {
+		return Credential{}, err
+	}
 	old, err := s.Resolve(ctx, credentialID)
 	if err != nil {
 		return Credential{}, err
+	}
+	if !containsUsage(usages, UsageSSH) {
+		serverCount, err := orm.New(s.db).From("servers").Where("credential_id=?", credentialID).Count(ctx)
+		if err != nil {
+			return Credential{}, err
+		}
+		if serverCount > 0 {
+			return Credential{}, panelerr.Conflict("credential_usage_in_use", "SSH usage cannot be removed while referenced by servers")
+		}
 	}
 	if old.Type != req.Type {
 		if req.Type == TypePassword && req.Password == "" {
@@ -126,8 +150,12 @@ func (s *Service) Update(ctx context.Context, credentialID string, req UpdateReq
 	if err != nil {
 		return Credential{}, err
 	}
-	res, err := orm.RawExec(ctx, s.db, `UPDATE credentials SET name=?,type=?,username=?,secret_ciphertext=?,password_secret='',private_key_path='',passphrase_secret='',updated_at=? WHERE id=?`,
-		req.Name, req.Type, req.Username, ciphertext, now.Format(time.RFC3339Nano), credentialID)
+	usagesRaw, err := json.Marshal(usages)
+	if err != nil {
+		return Credential{}, err
+	}
+	res, err := orm.RawExec(ctx, s.db, `UPDATE credentials SET name=?,type=?,username=?,usages_json=?,secret_ciphertext=?,password_secret='',private_key_path='',passphrase_secret='',updated_at=? WHERE id=?`,
+		req.Name, req.Type, req.Username, string(usagesRaw), ciphertext, now.Format(time.RFC3339Nano), credentialID)
 	if err != nil {
 		return Credential{}, err
 	}
@@ -314,6 +342,63 @@ func validateSave(name, typ, username, password, privateKey string, requireSecre
 	return nil
 }
 
+func (s *Service) HasUsage(ctx context.Context, credentialID, usage string) (bool, error) {
+	cred, err := s.Get(ctx, credentialID)
+	if err != nil {
+		return false, err
+	}
+	return containsUsage(cred.Usages, usage), nil
+}
+
+func isValidUsage(usage string) bool {
+	return usage == UsageSSH || usage == UsageImageRegistry
+}
+
+func containsUsage(usages []string, target string) bool {
+	for _, u := range usages {
+		if u == target {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeUsages(typ string, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return []string{UsageSSH}, nil
+	}
+	seen := make(map[string]bool, len(raw))
+	for _, item := range raw {
+		u := strings.TrimSpace(item)
+		if !isValidUsage(u) {
+			return nil, panelerr.Validation("credential_usage_invalid", "Credential usage must be ssh or image_registry")
+		}
+		if typ == TypePrivateKey && u == UsageImageRegistry {
+			return nil, panelerr.Validation("credential_usage_incompatible", "Private key credentials cannot be used for image registries")
+		}
+		seen[u] = true
+	}
+	out := make([]string, 0, len(seen))
+	for _, candidate := range []string{UsageSSH, UsageImageRegistry} {
+		if seen[candidate] {
+			out = append(out, candidate)
+		}
+	}
+	if len(out) == 0 {
+		return nil, panelerr.Validation("credential_usage_invalid", "At least one credential usage is required")
+	}
+	return out, nil
+}
+
 func toDomainCredential(m models.Credential) Credential {
-	return Credential{ID: m.ID, Name: m.Name, Type: m.Type, Username: m.Username, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
+	usages := m.UsagesJSON
+	if len(usages) == 0 {
+		usages = []string{UsageSSH}
+	}
+	outUsages := make([]string, len(usages))
+	copy(outUsages, usages)
+	return Credential{
+		ID: m.ID, Name: m.Name, Type: m.Type, Username: m.Username,
+		Usages: outUsages, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
+	}
 }

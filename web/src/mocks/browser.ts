@@ -150,7 +150,7 @@ import { debugClearRuntimeDataStatus, debugDatabases, debugPprofStatus, debugRun
 const nativeFetch = window.fetch.bind(window);
 const mockAuthToken = 'panel_mock_admin_token';
 const mockPermissions = [
-  'overview.view', 'servers.view', 'servers.manage', 'servers.execute', 'servers.credentials.manage',
+  'overview.view', 'servers.view', 'servers.manage', 'servers.execute', 'credentials.view', 'credentials.manage',
   'containers.view', 'containers.manage', 'applications.view', 'applications.edit', 'applications.deploy',
   'facilities.view', 'facilities.manage', 'dns.view', 'dns.manage', 'certificates.view', 'certificates.manage',
   'keyassets.view', 'keyassets.manage', 'keyassets.export', 'events.view', 'events.export', 'events.manage',
@@ -401,11 +401,14 @@ export function installMockApi() {
     }
 
     if (url.pathname === '/api/v1/credentials' && method(init) === 'GET') {
-      return json(listPage(mockCredentials, url, (item, q) => includesText(q, item.name, item.username, item.id)));
+      const usage = url.searchParams.get('usage')?.trim() ?? '';
+      const filtered = usage ? mockCredentials.filter((item) => (item.usages ?? ['ssh']).includes(usage as 'ssh' | 'image_registry')) : mockCredentials;
+      return json(listPage(filtered, url, (item, q) => includesText(q, item.name, item.username, item.id)));
     }
     if (url.pathname === '/api/v1/credentials' && method(init) === 'POST') {
       const input = await body<CredentialInput>(init);
-      return json(createCredential({ id: `cred-${Date.now()}`, name: input.name, type: input.type, username: input.username, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }), 201);
+      const usages: ('ssh' | 'image_registry')[] = input.usages?.length ? input.usages : ['ssh'];
+      return json(createCredential({ id: `cred-${Date.now()}`, name: input.name, type: input.type, username: input.username, usages, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }), 201);
     }
     const credentialMatch = url.pathname.match(/^\/api\/v1\/credentials\/([^/]+)$/);
     if (credentialMatch && method(init) === 'GET') {
@@ -417,7 +420,8 @@ export function installMockApi() {
     }
     if (credentialMatch && method(init) === 'PUT') {
       const input = await body<CredentialInput>(init);
-      const saved = updateCredential(decodeURIComponent(credentialMatch[1]), { name: input.name, type: input.type, username: input.username, createdAt: '', updatedAt: new Date().toISOString() });
+      const usages: ('ssh' | 'image_registry')[] = input.usages?.length ? input.usages : ['ssh'];
+      const saved = updateCredential(decodeURIComponent(credentialMatch[1]), { name: input.name, type: input.type, username: input.username, usages, createdAt: '', updatedAt: new Date().toISOString() });
       return saved ? json(saved) : error('credential_not_found', 'Credential was not found.', 404);
     }
     if (credentialMatch && method(init) === 'DELETE') {
@@ -1205,6 +1209,7 @@ export function installMockApi() {
         groups: [
           { key: 'overview', labelKey: 'permissions.group.overview', order: 10 },
           { key: 'servers', labelKey: 'permissions.group.servers', order: 20 },
+          { key: 'credentials', labelKey: 'permissions.group.credentials', order: 25 },
           { key: 'containers', labelKey: 'permissions.group.containers', order: 30 },
           { key: 'applications', labelKey: 'permissions.group.applications', order: 40 },
           { key: 'facilities', labelKey: 'permissions.group.facilities', order: 50 },

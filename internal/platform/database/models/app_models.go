@@ -12,6 +12,7 @@ type Credential struct {
 	Name             string    `orm:"not_null"`
 	Type             string    `orm:"not_null"`
 	Username         string    `orm:"not_null"`
+	UsagesJSON       []string  `orm:"json;not_null;default:'[\"ssh\"]';column:usages_json"`
 	SecretCiphertext string    `orm:"not_null;default:''"`
 	PasswordSecret   string    `orm:"not_null;default:''"`
 	PrivateKeyPath   string    `orm:"not_null;default:''"`

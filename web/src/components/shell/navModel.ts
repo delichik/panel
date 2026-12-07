@@ -37,7 +37,6 @@ export const navGroups: NavGroup[] = [
     titleKey: 'layout.nav.assets',
     items: [
       { key: 'servers', titleKey: 'routes.servers.title', to: '/servers', icon: Server, permission: 'servers.view' },
-      { key: 'credentials', titleKey: 'routes.credentials.title', to: '/credentials', icon: KeyRound, permission: 'servers.view' },
       { key: 'certificates', titleKey: 'routes.certificates.title', to: '/certificates/domains', icon: ShieldCheck, permission: 'certificates.view' },
       { key: 'dns', titleKey: 'routes.dns.title', to: '/dns/domains', icon: Globe, permission: 'dns.view' },
     ],
@@ -56,6 +55,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { key: 'events', titleKey: 'routes.events.title', to: '/events', icon: History, permission: 'events.view' },
       { key: 'logs', titleKey: 'routes.logs.title', to: '/logs', icon: FileText, permission: 'events.view' },
+      { key: 'credentials', titleKey: 'routes.credentials.title', to: '/credentials', icon: KeyRound, permission: 'credentials.view' },
       { key: 'backups', titleKey: 'routes.backups.title', to: '/backups', icon: DatabaseBackup, anyPermissions: ['backups.export', 'backups.restore', 'settings.manage'] },
       { key: 'webdav', titleKey: 'routes.webdav.title', to: '/webdav', icon: Cloud, permission: 'settings.manage' },
       { key: 'access', titleKey: 'routes.access.title', to: '/access/users', icon: Users, permission: 'access.users.manage' },
