@@ -127,13 +127,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD wget 
 FROM runtime-base AS runtime-from-artifacts
 ARG TARGETOS
 ARG TARGETARCH
-COPY release-artifacts/panel/${TARGETOS}-${TARGETARCH}/panel /app/panel
-COPY release-artifacts/panel-init/${TARGETOS}-${TARGETARCH}/panel-init /app/panel-init
-COPY release-artifacts/panel-agents /app/panel-agents
-COPY release-artifacts/web-dist /app/web/dist
-COPY config.example.json /app/config.example.json
-RUN chmod +x /app/panel /app/panel-init \
-  && chown -R panel:panel /app
+COPY --chown=panel:panel --chmod=0755 release-artifacts/panel/${TARGETOS}-${TARGETARCH}/panel /app/panel
+COPY --chown=panel:panel --chmod=0755 release-artifacts/panel-init/${TARGETOS}-${TARGETARCH}/panel-init /app/panel-init
+COPY --chown=panel:panel release-artifacts/panel-agents /app/panel-agents
+COPY --chown=panel:panel release-artifacts/web-dist /app/web/dist
+COPY --chown=panel:panel config.example.json /app/config.example.json
 
 # ENG-BUILD-009：panel-init 会把 --maintenance-mode、--init-control-socket、
 # --init-control-token 原样传给 panel 子进程；任一参数未被 panel 注册都会让容器启动
@@ -150,11 +148,11 @@ USER panel
 ENTRYPOINT ["/app/panel-init"]
 
 FROM runtime-base AS runtime
-COPY --from=target-binaries-build /out/panel /app/panel
-COPY --from=target-binaries-build /out/panel-init /app/panel-init
-COPY --from=agent-bundle-build /out/panel-agents /app/panel-agents
-COPY --from=web-build /src/web/dist /app/web/dist
-COPY config.example.json /app/config.example.json
+COPY --from=target-binaries-build --chown=panel:panel --chmod=0755 /out/panel /app/panel
+COPY --from=target-binaries-build --chown=panel:panel --chmod=0755 /out/panel-init /app/panel-init
+COPY --from=agent-bundle-build --chown=panel:panel /out/panel-agents /app/panel-agents
+COPY --from=web-build --chown=panel:panel /src/web/dist /app/web/dist
+COPY --chown=panel:panel config.example.json /app/config.example.json
 
 # 与 runtime-from-artifacts 一致：构建期校验 panel 接受全部监督参数（ENG-BUILD-009）。
 RUN /app/panel \

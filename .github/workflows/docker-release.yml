@@ -106,7 +106,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  prepare-go-cache:
+  build-agent-bundle:
     runs-on: ubuntu-24.04
     needs: generate-version
 
@@ -115,29 +115,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
-      - name: Download Go modules
-        run: go mod download
-
-  build-agent-bundle:
-    runs-on: ubuntu-24.04
-    needs:
-      - generate-version
-      - prepare-go-cache
-
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - name: Restore Go module cache
+        uses: actions/cache/restore@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+
+      - name: Cache Go build cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.setup-go.outputs.go-version }}-agent-${{ hashFiles('go.mod', 'go.sum') }}
 
       - name: Build agent bundle
         shell: bash
@@ -189,9 +183,7 @@ jobs:
 
   build-target-binary:
     runs-on: ubuntu-24.04
-    needs:
-      - generate-version
-      - prepare-go-cache
+    needs: generate-version
     strategy:
       fail-fast: false
       matrix:
@@ -208,10 +200,36 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      - name: Cache Go module cache
+        id: go-mod-cache
+        if: matrix.artifact_platform == 'linux-amd64'
+        uses: actions/cache@v6
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+
+      - name: Restore Go module cache
+        if: matrix.artifact_platform != 'linux-amd64'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+
+      - name: Download Go modules
+        if: matrix.artifact_platform == 'linux-amd64' && steps.go-mod-cache.outputs.cache-hit != 'true'
+        run: go mod download
+
+      - name: Cache Go build cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.setup-go.outputs.go-version }}-panel-${{ matrix.artifact_platform }}-${{ hashFiles('go.mod', 'go.sum') }}
 
       - name: Build panel binaries for ${{ matrix.target_os }}/${{ matrix.target_arch }}
         shell: bash
@@ -280,12 +298,10 @@ jobs:
           - platform: linux/amd64
             artifact_platform: linux-amd64
             runner: ubuntu-24.04
-            cache_scope: package-linux-amd64
             digest_name: digests-linux-amd64
           - platform: linux/arm64
             artifact_platform: linux-arm64
             runner: ubuntu-24.04-arm
-            cache_scope: package-linux-arm64
             digest_name: digests-linux-arm64
     runs-on: ${{ matrix.runner }}
 
@@ -347,8 +363,6 @@ jobs:
           target: runtime-from-artifacts
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ env.IMAGE_NAME }},name-canonical=true,push-by-digest=true,push=true
-          cache-from: type=gha,scope=${{ matrix.cache_scope }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.cache_scope }}
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Export image digest

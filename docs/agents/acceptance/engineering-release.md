@@ -71,7 +71,7 @@
 ## 5. 发布流水线
 
 - `REL-CI-001`：`main` 分支由 `push` 自动触发发布，非 `main` 分支仅允许通过 `workflow_dispatch` 手动触发编译发布，不再由 `push` 自动触发；不得改为依赖人工 GitHub Release 或 release event 才构建镜像。
-- `REL-CI-002`：Web、Go module cache、Agent bundle、amd64/arm64 Panel 与 panel-init 可并行构建；任一必需 artifact 缺失必须使发布失败。
+- `REL-CI-002`：Web、Agent bundle、amd64/arm64 Panel 与 panel-init 直接并行构建（不再设置串行阻塞的 `prepare-go-cache` job）；Go 模块缓存（`GOMODCACHE`）由 `go.sum` 键共享且仅由 `build-target-binary` 的 `linux-amd64` 单写者回写，Go 编译缓存（`GOCACHE`）按 Go 版本与 `go.mod`/`go.sum` 分目标缓存；`package-image`（`runtime-from-artifacts`）不导出 Buildx `type=gha` 缓存；任一必需 artifact 缺失必须使发布失败。
 - `REL-CI-003`：每个目标架构分别打包并按 digest 推送，只有全部架构成功后才创建多架构 manifest。
 - `REL-CI-004`：main 发布标签必须包括版本、`latest` 和 commit sha；非 main 分支（dev 通道）只能更新 `dev`，不得创建正式版本、sha、`latest` 标签、Git tag 或 GitHub Release。
 - `REL-CI-005`：manifest 创建后必须 inspect 对应通道标签；inspect 失败不得继续创建正式 Release或执行会掩盖失败的清理。
