@@ -143,6 +143,10 @@ type AnyAccessConfig struct {
 	// Application reverse-proxy rules resolve the origin set from the global
 	// gateway nodes, so the client only provides this ordering.
 	OriginPriority []string `json:"originPriority,omitempty"`
+	// OriginNoServe, when true while AnyAccess is enabled, excludes origin
+	// server IPs from the domain's managed DNS records so public traffic enters
+	// only through relay gateways (origin servers still serve relay upstreams).
+	OriginNoServe bool `json:"originNoServe,omitempty"`
 }
 
 type ReverseProxyPath struct {

@@ -45,10 +45,19 @@ func NormalizeAnyAccessConfig(in AnyAccessConfig, originServerIDs []string) (Any
 		priority = nil
 	}
 	relay := uniqueSortedStrings(in.RelayServerIDs)
+	originNoServe := in.OriginNoServe
 	if !in.Enabled {
 		relay = nil
+		originNoServe = false
 	}
-	return AnyAccessConfig{Enabled: in.Enabled, Strategy: strategy, PrimaryOriginServerID: primary, RelayServerIDs: relay, OriginPriority: priority}, nil
+	return AnyAccessConfig{
+		Enabled:               in.Enabled,
+		Strategy:              strategy,
+		PrimaryOriginServerID: primary,
+		RelayServerIDs:        relay,
+		OriginPriority:        priority,
+		OriginNoServe:         originNoServe,
+	}, nil
 }
 
 // normalizeOriginPriority projects the user-arranged priority onto the current

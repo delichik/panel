@@ -539,7 +539,7 @@
 - **动作**：触发 `dns_proxy_records_sync`（`ConcurrencyPolicy=resource_queue`，同资源串行排队而非复用活跃任务）；设施记录改名时同时将旧域名与新域名加入本次同步；手动重试/接管走 `POST /api/v1/facility-apps/reverse-proxy/dns-sync`；设施 DNS 页对 `pending`/`failed`/`skipped`/`unknown` 均提供重试。
 - **结果**：全部当前设施域名与应用反向代理域名及需清理旧域名进入 pending；任务读取并合并数据库中所有 pending（接管请求除外）；只在期望 A/AAAA 与实际不同时增删改，已改名或删除的旧域名会清理托管记录并从 `dns_sync_json` 移除；每域名持久化 pending/synced/failed/skipped；任务成功完成后若仍有 pending（同步过程中新写入），必须再触发 `pending_drain`，不得长期停在「DNS 同步中」。
 - **失败**：服务器列表读取失败或 `servers` 依赖未装配使任务失败且域名保留 pending，不得按“无服务器”误删；无 IPv4/IPv6 的域名 skipped 并带提示；接管缺少确认返回校验错误。
-- **不变量**：anyAccess 关闭目标=origins，开启目标=全局 gateways；活跃/排队任务期间新增 pending 不得因旧 params 或任务复用遗漏；应用域名与设施域名共用同一同步状态与托管 comment。
+- **不变量**：anyAccess 关闭目标=origins，开启目标=全局 gateways（当 `anyAccess.originNoServe=true` 时排除 origins，仅注册非源站中继网关：指定 `relayServerIds` 取指定中继，否则取全部非源站网关）；活跃/排队任务期间新增 pending 不得因旧 params 或任务复用遗漏；应用域名与设施域名共用同一同步状态与托管 comment。
 - **验证**：dns sync all-current/merge-pending/pending-drain/application-domain/server-error/status/takeover tests；同值非托管记录见 `DNS-SYNC-001/004`。
 
 ### FAC-RP-012 设施逐节点部署诊断

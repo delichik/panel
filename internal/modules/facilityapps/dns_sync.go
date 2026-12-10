@@ -110,7 +110,7 @@ func domainDNSSignature(domain FacilityRouteDomain) string {
 }
 
 func anyAccessDNSSignature(config applications.AnyAccessConfig) string {
-	return fmt.Sprintf("%v|%s|%s", config.Enabled, config.Strategy, config.PrimaryOriginServerID)
+	return fmt.Sprintf("%v|%s|%s|%v|%s", config.Enabled, config.Strategy, config.PrimaryOriginServerID, config.OriginNoServe, strings.Join(uniqueSorted(config.RelayServerIDs), ","))
 }
 
 func normalizeDNSName(value string) string {
@@ -119,7 +119,26 @@ func normalizeDNSName(value string) string {
 
 func domainDNSServers(cfg ReverseProxyConfig, domain FacilityRouteDomain) []string {
 	if domain.AnyAccess.Enabled {
-		return cfg.DeploymentServers
+		if !domain.AnyAccess.OriginNoServe {
+			return cfg.DeploymentServers
+		}
+		originSet := stringSetValues(domain.OriginServerIDs)
+		gatewaySet := stringSetValues(cfg.DeploymentServers)
+		candidates := cfg.DeploymentServers
+		if len(domain.AnyAccess.RelayServerIDs) > 0 {
+			candidates = domain.AnyAccess.RelayServerIDs
+		}
+		out := make([]string, 0, len(candidates))
+		for _, id := range uniqueSorted(candidates) {
+			if _, isGateway := gatewaySet[id]; !isGateway {
+				continue
+			}
+			if _, isOrigin := originSet[id]; isOrigin {
+				continue
+			}
+			out = append(out, id)
+		}
+		return out
 	}
 	return domain.OriginServerIDs
 }

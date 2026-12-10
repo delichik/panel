@@ -115,14 +115,43 @@ func TestDNSSyncDomainsOnSaveIncludesApplicationRoutes(t *testing.T) {
 }
 
 func TestDomainDNSServersUsesAnyAccessDeploymentServers(t *testing.T) {
-	cfg := ReverseProxyConfig{DeploymentServers: []string{"srv-a", "srv-b"}}
+	cfg := ReverseProxyConfig{DeploymentServers: []string{"srv-a", "srv-b", "srv-c"}}
 	domain := FacilityRouteDomain{OriginServerIDs: []string{"srv-a"}}
 	if got := domainDNSServers(cfg, domain); len(got) != 1 || got[0] != "srv-a" {
 		t.Fatalf("origins = %#v", got)
 	}
 	domain.AnyAccess = applications.AnyAccessConfig{Enabled: true}
-	if got := domainDNSServers(cfg, domain); len(got) != 2 {
+	if got := domainDNSServers(cfg, domain); len(got) != 3 {
 		t.Fatalf("any access servers = %#v", got)
+	}
+	domain.AnyAccess = applications.AnyAccessConfig{Enabled: true, OriginNoServe: true}
+	if got := domainDNSServers(cfg, domain); len(got) != 2 || got[0] != "srv-b" || got[1] != "srv-c" {
+		t.Fatalf("any access originNoServe all relays = %#v", got)
+	}
+	domain.AnyAccess = applications.AnyAccessConfig{Enabled: true, OriginNoServe: true, RelayServerIDs: []string{"srv-b"}}
+	if got := domainDNSServers(cfg, domain); len(got) != 1 || got[0] != "srv-b" {
+		t.Fatalf("any access originNoServe selected relay = %#v", got)
+	}
+}
+
+func TestAffectedFacilityDomainsTracksOriginNoServeChanges(t *testing.T) {
+	previous := ReverseProxyConfig{
+		Domains: []FacilityRouteDomain{{
+			Domain:          "app.example.test",
+			OriginServerIDs: []string{"srv-a"},
+			AnyAccess:       applications.AnyAccessConfig{Enabled: true, Strategy: applications.AnyAccessStrategyRoundRobin},
+		}},
+	}
+	next := ReverseProxyConfig{
+		Domains: []FacilityRouteDomain{{
+			Domain:          "app.example.test",
+			OriginServerIDs: []string{"srv-a"},
+			AnyAccess:       applications.AnyAccessConfig{Enabled: true, Strategy: applications.AnyAccessStrategyRoundRobin, OriginNoServe: true},
+		}},
+	}
+	affected := affectedFacilityDomains(previous, next)
+	if len(affected) != 1 || affected[0] != "app.example.test" {
+		t.Fatalf("affected = %#v", affected)
 	}
 }
 
@@ -515,5 +544,60 @@ func TestRunDNSSyncIncludesApplicationDomains(t *testing.T) {
 	}
 	if len(syncer.targets) != 1 || len(syncer.targets[0].Records) != 1 || syncer.targets[0].Records[0].Value != "203.0.113.10" {
 		t.Fatalf("targets = %#v", syncer.targets)
+	}
+}
+
+func TestRunDNSSyncExcludesOriginIPsWhenOriginNoServeEnabled(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataRoot = filepath.Join(dir, "data")
+	cfg.AppDatabase = filepath.Join(dir, "app.db")
+	cfg.MetricsDatabase = filepath.Join(dir, "metrics.db")
+	cfg.CoordinationDatabase = filepath.Join(dir, "coordination.db")
+	cfg.LogDatabase = filepath.Join(dir, "log.db")
+	store, err := storage.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	apps := facilityTestAppsWithRoutes{routes: []applications.ApplicationReverseProxyConfig{{
+		ApplicationID: "app-1",
+		Routes: []applications.ReverseProxyRoute{{
+			Domain:          "user.example.test",
+			OriginServerIDs: []string{"srv-a"},
+			AnyAccess:       applications.AnyAccessConfig{Enabled: true, Strategy: applications.AnyAccessStrategyRoundRobin, OriginNoServe: true},
+		}},
+	}}}
+	svc := NewService(store.AppDB(), nil, facilityTestServers{items: map[string]server.Server{
+		"srv-a": {ID: "srv-a", IPv4: "203.0.113.10"},
+		"srv-b": {ID: "srv-b", IPv4: "203.0.113.20"},
+	}}, apps, WithDataRoot(cfg.DataRoot))
+	syncer := &fakeDNSProxySyncer{
+		zones:   []dns.Domain{{Name: "example.test"}},
+		results: []dns.ProxyZoneResult{{Zone: "example.test"}},
+	}
+	svc.dns = syncer
+	ctx := context.Background()
+	if err := svc.saveConfig(ctx, ReverseProxyConfig{
+		DeploymentServers: []string{"srv-a", "srv-b"},
+		Domains: []FacilityRouteDomain{{
+			Domain:          "ingress.example.test",
+			OriginServerIDs: []string{"srv-a"},
+			AnyAccess:       applications.AnyAccessConfig{Enabled: true, Strategy: applications.AnyAccessStrategyRoundRobin, OriginNoServe: true},
+			Paths:           []FacilityRoutePath{{Path: "/", RuleType: StaticRuleRedirect, RedirectURL: "https://target.example.test"}},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.runDNSSync(ctx, []string{"user.example.test", "ingress.example.test"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(syncer.targets) != 1 || len(syncer.targets[0].Records) != 2 {
+		t.Fatalf("expected 2 relay-only records, got %#v", syncer.targets)
+	}
+	for _, rec := range syncer.targets[0].Records {
+		if rec.Value != "203.0.113.20" {
+			t.Fatalf("expected only relay IP 203.0.113.20, got %#v", rec)
+		}
 	}
 }

@@ -951,4 +951,26 @@ describe('per-domain transport switches and custom nginx directives', () => {
     expect(isValidNginxClientMaxBodySize('1.5m')).toBe(false);
     expect(isValidNginxClientMaxBodySize('')).toBe(false);
   });
+
+  it('defaults AnyAccess originNoServe to false and preserves it when cloning rules and facility domains', () => {
+    expect(makeProxyRule().anyAccess.originNoServe).toBe(false);
+    expect(makeFacilityDomain().anyAccess.originNoServe).toBe(false);
+
+    const clonedRules = cloneProxyRules([{
+      domain: 'relay.example.test',
+      targetPort: 8080,
+      originServerIds: ['srv-1'],
+      anyAccess: { enabled: true, strategy: 'round_robin', originNoServe: true },
+      paths: [{ path: '/' }],
+    }]);
+    expect(clonedRules[0].anyAccess.originNoServe).toBe(true);
+
+    const clonedDomain = cloneFacilityDomain({
+      domain: 'ingress.example.test',
+      originServerIds: ['srv-1'],
+      anyAccess: { enabled: true, strategy: 'round_robin', originNoServe: true },
+      paths: [{ path: '/', ruleType: 'static', sourceType: 'uploaded_file', assetName: 'site' }],
+    });
+    expect(clonedDomain.anyAccess.originNoServe).toBe(true);
+  });
 });

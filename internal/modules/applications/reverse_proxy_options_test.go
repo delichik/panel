@@ -109,12 +109,30 @@ func TestNormalizeAnyAccessConfigOriginPriority(t *testing.T) {
 			Enabled:        false,
 			Strategy:       AnyAccessStrategyPrimaryBackup,
 			OriginPriority: []string{"srv-a", "srv-b", "srv-c"},
+			OriginNoServe:  true,
 		}, origins)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if cfg.PrimaryOriginServerID != "" || cfg.OriginPriority != nil {
 			t.Fatalf("expected primary and priority to be cleared, got %q %v", cfg.PrimaryOriginServerID, cfg.OriginPriority)
+		}
+		if cfg.OriginNoServe {
+			t.Fatalf("expected OriginNoServe to be cleared when AnyAccess is disabled")
+		}
+	})
+
+	t.Run("preserves OriginNoServe only when AnyAccess is enabled", func(t *testing.T) {
+		cfg, err := NormalizeAnyAccessConfig(AnyAccessConfig{
+			Enabled:       true,
+			Strategy:      AnyAccessStrategyRoundRobin,
+			OriginNoServe: true,
+		}, origins)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !cfg.OriginNoServe {
+			t.Fatalf("expected OriginNoServe to be preserved when AnyAccess is enabled")
 		}
 	})
 }

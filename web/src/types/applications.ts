@@ -8,6 +8,8 @@ export interface AnyAccessConfig {
   primaryOriginServerId?: string;
   relayServerIds?: string[];
   originPriority?: string[];
+  /** When true (and AnyAccess is enabled), exclude origin server IPs from managed DNS records. */
+  originNoServe?: boolean;
 }
 
 export interface HttpHeader {

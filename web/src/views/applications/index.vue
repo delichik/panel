@@ -595,7 +595,14 @@ const editorDirty = computed(() => isDirty.value
   || localAssetsAreDirty(facilityLocalAssets));
 const proxyAnyAccessModel = computed({
   get: () => Boolean(proxyDraft.anyAccess.enabled),
-  set: (value: boolean) => { proxyDraft.anyAccess.enabled = value; },
+  set: (value: boolean) => {
+    proxyDraft.anyAccess.enabled = value;
+    if (!value) proxyDraft.anyAccess.originNoServe = false;
+  },
+});
+const proxyAnyAccessOriginNoServeModel = computed({
+  get: () => Boolean(proxyDraft.anyAccess.originNoServe),
+  set: (value: boolean) => { proxyDraft.anyAccess.originNoServe = value; },
 });
 const proxyRelayScope = ref<'all' | 'selected'>('all');
 const anyAccessRelayScopeOptions = computed(() => [
@@ -668,6 +675,14 @@ const facilityRecordAnyAccessModel = computed({
   get: () => Boolean(facilityRecordDraft.anyAccess.enabled),
   set: (value: boolean) => {
     facilityRecordDraft.anyAccess.enabled = value;
+    if (!value) facilityRecordDraft.anyAccess.originNoServe = false;
+    markDirty();
+  },
+});
+const facilityRecordAnyAccessOriginNoServeModel = computed({
+  get: () => Boolean(facilityRecordDraft.anyAccess.originNoServe),
+  set: (value: boolean) => {
+    facilityRecordDraft.anyAccess.originNoServe = value;
     markDirty();
   },
 });
@@ -2448,6 +2463,7 @@ function facilityRecordSaveDraft(): FacilityRouteDomain {
     relayServerIds: enabled && facilityRecordRelayScope.value === 'selected'
       ? (draft.anyAccess?.relayServerIds ?? []).filter((serverId) => facilityGatewayIdSet.value.has(serverId) && !draft.originServerIds.includes(serverId))
       : [],
+    originNoServe: enabled && Boolean(draft.anyAccess?.originNoServe),
   };
   draft.paths = (draft.paths ?? []).map((path) => cloneFacilityPath(path));
   return draft;
@@ -2762,6 +2778,7 @@ function saveProxyDialog() {
       strategy: proxyDraft.anyAccess.enabled ? (proxyDraft.anyAccess.strategy || 'round_robin') : '',
       originPriority: proxyDraft.anyAccess.enabled && proxyDraft.anyAccess.strategy === 'primary_backup' ? [...proxyOriginPriorityModel.value] : [],
       relayServerIds: proxyDraft.anyAccess.enabled && proxyRelayScope.value === 'selected' ? [...(proxyDraft.anyAccess.relayServerIds ?? [])] : [],
+      originNoServe: Boolean(proxyDraft.anyAccess.enabled && proxyDraft.anyAccess.originNoServe),
     },
     paths: proxyDraft.paths.map((path) => ({
       path: path.path.trim() || '/',
@@ -3492,6 +3509,11 @@ onBeforeUnmount(() => {
                   </template>
                 </FormField>
                 <div v-if="facilityRecordDraft.anyAccess.enabled" class="grid gap-3">
+                  <FormField :label="t('applicationsPage.anyAccessOriginNoServe')" :hint="t('applicationsPage.anyAccessOriginNoServeHint')">
+                    <template #default="{ id }">
+                      <Switch :id="id" v-model="facilityRecordAnyAccessOriginNoServeModel" :label="t('applicationsPage.anyAccessOriginNoServe')" />
+                    </template>
+                  </FormField>
                   <FormField :label="t('applicationsPage.loadBalancingStrategy')">
                     <template #default="{ id }">
                       <Select :id="id" v-model="facilityRecordDraft.anyAccess.strategy" :options="anyAccessStrategyOptions" @change="markDirty" />
@@ -4309,6 +4331,9 @@ onBeforeUnmount(() => {
           <template #default="{ id }"><Switch :id="id" v-model="proxyAnyAccessModel" :label="t('applicationsPage.anyAccess')" /></template>
         </FormField>
         <div v-if="proxyDraft.anyAccess.enabled" class="grid gap-3">
+          <FormField :label="t('applicationsPage.anyAccessOriginNoServe')" :hint="t('applicationsPage.anyAccessOriginNoServeHint')">
+            <template #default="{ id }"><Switch :id="id" v-model="proxyAnyAccessOriginNoServeModel" :label="t('applicationsPage.anyAccessOriginNoServe')" /></template>
+          </FormField>
           <FormField :label="t('applicationsPage.anyAccessRelayScope')">
             <template #default="{ id }"><Select :id="id" v-model="proxyRelayScope" :options="anyAccessRelayScopeOptions" /></template>
           </FormField>

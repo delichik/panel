@@ -292,7 +292,7 @@ export function saveInputFromDraft(draft: ApplicationDraftUi): ApplicationSaveIn
     reverseProxy: cloneProxyRules(draft.reverseProxy).map((rule) => ({
       ...withDomainTransportOverrides(rule),
       originServerIds: [] as string[],
-      anyAccess: { ...rule.anyAccess, primaryOriginServerId: '' },
+      anyAccess: { ...rule.anyAccess, primaryOriginServerId: '', originNoServe: Boolean(rule.anyAccess?.enabled && rule.anyAccess?.originNoServe) },
       customServerDirectives: normalizedCustomDirectives(rule.customServerDirectives, 'server') ?? [...(rule.customServerDirectives ?? [])],
     })),
   };
@@ -727,7 +727,7 @@ export function makeProxyRule(): ReverseProxyRule {
     domain: '',
     targetPort: 0,
     originServerIds: [],
-    anyAccess: { enabled: false, strategy: '', originPriority: [], relayServerIds: [] },
+    anyAccess: { enabled: false, strategy: '', originPriority: [], relayServerIds: [], originNoServe: false },
     paths: [],
     httpsEnabled: true,
     http2Enabled: true,
@@ -758,7 +758,7 @@ export function makeFacilityDomain(): FacilityRouteDomain {
   return {
     domain: '',
     originServerIds: [],
-    anyAccess: { enabled: false, strategy: 'round_robin', relayServerIds: [] },
+    anyAccess: { enabled: false, strategy: 'round_robin', relayServerIds: [], originNoServe: false },
     paths: [makeFacilityPath()],
     httpsEnabled: true,
     http2Enabled: true,
@@ -782,7 +782,7 @@ export function cloneProxyRules(rules: ReverseProxyRule[]) {
       domain: rule.domain,
       targetPort: Number(rule.targetPort || 0),
       originServerIds: [...(rule.originServerIds ?? [])],
-      anyAccess: { enabled: Boolean(rule.anyAccess?.enabled), strategy: rule.anyAccess?.strategy || '', originPriority: [...(rule.anyAccess?.originPriority ?? [])], relayServerIds: [...(rule.anyAccess?.relayServerIds ?? [])] },
+      anyAccess: { enabled: Boolean(rule.anyAccess?.enabled), strategy: rule.anyAccess?.strategy || '', originPriority: [...(rule.anyAccess?.originPriority ?? [])], relayServerIds: [...(rule.anyAccess?.relayServerIds ?? [])], originNoServe: Boolean(rule.anyAccess?.originNoServe) },
       paths: (rule.paths ?? []).map((path) => cloneProxyPath(path)),
       ...switches,
       httpPortMode: domainHttpPortMode(rule),
@@ -838,6 +838,7 @@ export function cloneFacilityDomain(domain: FacilityRouteDomain): FacilityRouteD
       strategy: domain.anyAccess?.strategy || 'round_robin',
       primaryOriginServerId: domain.anyAccess?.primaryOriginServerId || '',
       relayServerIds: [...(domain.anyAccess?.relayServerIds ?? [])],
+      originNoServe: Boolean(domain.anyAccess?.originNoServe),
     },
     paths: (domain.paths ?? []).map((path) => normalizeFacilityPath(path)),
     ...switches,

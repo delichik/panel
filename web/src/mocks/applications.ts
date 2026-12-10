@@ -575,6 +575,7 @@ function cloneFacilityDomainValue(domain: FacilityRouteDomain): FacilityRouteDom
       strategy: domain.anyAccess?.strategy || 'round_robin',
       primaryOriginServerId: domain.anyAccess?.primaryOriginServerId || '',
       relayServerIds: [...(domain.anyAccess?.relayServerIds ?? [])],
+      originNoServe: Boolean(domain.anyAccess?.originNoServe),
     },
     paths: (domain.paths ?? []).map((path) => ({
       ...path,
@@ -640,7 +641,7 @@ function initialFacilityRecords(): ConfigRecord[] {
           domain: domainValue,
           version: applicationVersion,
           originServerIds: [...(route.originServerIds ?? [])],
-          anyAccess: { enabled: false, strategy: 'round_robin', relayServerIds: [] },
+          anyAccess: { enabled: false, strategy: 'round_robin', relayServerIds: [], originNoServe: false },
           paths,
           httpsEnabled: true,
           http2Enabled: true,
