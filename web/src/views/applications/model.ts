@@ -81,7 +81,9 @@ export interface ApplicationDraftUi {
   autoUpdateEnabled: boolean;
   backupEnabled: boolean;
   image: string;
+  entrypointRows: CommandRow[];
   commandRows: CommandRow[];
+  workdir: string;
   cpu: string;
   memoryMb: string;
   privileged: boolean;
@@ -215,6 +217,7 @@ export function applicationRuntimePollDelay(runtime: ApplicationRuntime, now = D
 
 export function draftFromApplication(app?: ApplicationDto | null): ApplicationDraftUi {
   const parsed = parseSpec(app?.specYaml || '');
+  const entrypoint = arrayValue(parsed.entrypoint).map((item) => String(item)).filter((item) => item.trim() !== '');
   const command = arrayValue(parsed.command).map((item) => String(item)).filter((item) => item.trim() !== '');
   return {
     name: app?.name || stringValue(parsed.name) || '',
@@ -222,9 +225,11 @@ export function draftFromApplication(app?: ApplicationDto | null): ApplicationDr
     autoUpdateEnabled: app?.autoUpdateEnabled !== false,
     backupEnabled: app?.backupEnabled === true,
     image: stringValue(parsed.image),
+    entrypointRows: entrypoint.map((value) => ({ id: makeId('entry'), value })),
     commandRows: command.map((value) => ({ id: makeId('cmd'), value })),
-    cpu: stringValue(objectValue(parsed.resources)?.cpu),
-    memoryMb: stringValue(objectValue(parsed.resources)?.memoryMb),
+    workdir: stringValue(parsed.workdir).trim(),
+    cpu: resourceLimitString(objectValue(parsed.resources)?.cpu),
+    memoryMb: resourceLimitString(objectValue(parsed.resources)?.memoryMb),
     privileged: Boolean(parsed.privileged),
     env: pairsFromRecord(objectToStringRecord(objectValue(parsed.env))),
     ports: arrayValue(parsed.ports).map((item, index) => {
@@ -254,8 +259,12 @@ export function specYamlFromDraft(draft: ApplicationDraftUi) {
   const doc: Record<string, unknown> = { ...uncovered };
   doc.name = draft.name;
   doc.image = draft.image;
+  const entrypoint = draft.entrypointRows.map((row) => row.value.trim()).filter(Boolean);
+  if (entrypoint.length) doc.entrypoint = entrypoint; else delete doc.entrypoint;
   const command = draft.commandRows.map((row) => row.value.trim()).filter(Boolean);
   if (command.length) doc.command = command; else delete doc.command;
+  const workdir = draft.workdir.trim();
+  if (workdir) doc.workdir = workdir; else delete doc.workdir;
   const env = recordFromPairs(draft.env);
   if (Object.keys(env).length) doc.env = env; else delete doc.env;
   const ports = draft.ports.map((port) => compact({
@@ -268,7 +277,7 @@ export function specYamlFromDraft(draft: ApplicationDraftUi) {
   if (ports.length) doc.ports = ports; else delete doc.ports;
   const mounts = draft.mounts.map((mount) => compact({ type: mount.type, source: mount.source.trim(), target: mount.target.trim(), readOnly: mount.readOnly || undefined, mode: mount.mode.trim() || undefined })).filter((mount) => mount.type && mount.target);
   if (mounts.length) doc.mounts = mounts; else delete doc.mounts;
-  const resources = { ...(objectValue(uncovered.resources) ?? {}), ...compact({ cpu: numberOrUndefined(draft.cpu), memoryMb: numberOrUndefined(draft.memoryMb) }) };
+  const resources = { ...(objectValue(uncovered.resources) ?? {}), ...compact({ cpu: resourceLimitOrUndefined(draft.cpu), memoryMb: resourceLimitOrUndefined(draft.memoryMb) }) };
   if (Object.keys(resources).length) doc.resources = resources; else delete doc.resources;
   if (draft.privileged) doc.privileged = true; else delete doc.privileged;
   return `${YAML.stringify(doc).trim()}\n`;
@@ -302,8 +311,10 @@ export function validateApplicationDraft(draft: ApplicationDraftUi): FieldErrors
   const errors: FieldErrors = {};
   if (!draft.name.trim()) errors.name = 'applicationsPage.validationName';
   if (!draft.image.trim()) errors.image = 'applicationsPage.validationImage';
-  if (draft.cpu.trim() && !Number.isFinite(Number(draft.cpu))) errors.cpu = 'applicationsPage.validationNumber';
-  if (draft.memoryMb.trim() && !Number.isFinite(Number(draft.memoryMb))) errors.memoryMb = 'applicationsPage.validationNumber';
+  if (draft.cpu.trim() && (!Number.isFinite(Number(draft.cpu)) || Number(draft.cpu) < 0)) errors.cpu = 'applicationsPage.validationNumber';
+  if (draft.memoryMb.trim() && (!Number.isFinite(Number(draft.memoryMb)) || Number(draft.memoryMb) < 0)) errors.memoryMb = 'applicationsPage.validationNumber';
+  const workdir = draft.workdir.trim();
+  if (workdir && (!workdir.startsWith('/') || /[\r\n\x00]/.test(workdir))) errors.workdir = 'applicationsPage.validationWorkdir';
   if (draft.env.some((row) => !row.key.trim())) errors.env = 'applicationsPage.validationEnv';
   if (draft.ports.some((row) => !row.to.trim())) errors.ports = 'applicationsPage.validationPorts';
   if (draft.ports.some((row) => row.openFirewall && !row.staticPort.trim())) errors.ports = 'applicationsPage.validationFirewallStaticPort';
@@ -961,7 +972,9 @@ function uncoveredSpecFrom(parsed: Record<string, unknown>): Record<string, unkn
   const uncovered: Record<string, unknown> = { ...parsed };
   delete uncovered.name;
   delete uncovered.image;
+  delete uncovered.entrypoint;
   delete uncovered.command;
+  delete uncovered.workdir;
   delete uncovered.env;
   delete uncovered.ports;
   delete uncovered.mounts;
@@ -1022,6 +1035,22 @@ function numberOrString(raw: string) {
 function numberOrUndefined(raw: string) {
   const value = Number(raw);
   return Number.isFinite(value) && raw.trim() !== '' ? value : undefined;
+}
+
+function resourceLimitString(value: unknown) {
+  const raw = stringValue(value).trim();
+  if (!raw) return '';
+  const num = Number(raw);
+  if (Number.isFinite(num) && num === 0) return '';
+  return raw;
+}
+
+function resourceLimitOrUndefined(raw: string) {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value === 0) return undefined;
+  return value;
 }
 
 function compact<T extends Record<string, unknown>>(input: T) {

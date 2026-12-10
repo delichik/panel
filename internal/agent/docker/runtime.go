@@ -2713,7 +2713,9 @@ func (c *dockerAPIClient) createContainer(ctx context.Context, spec appruntime.S
 	payload := dockerCreateRequest{
 		Image:        spec.Image,
 		Env:          dockerEnv(spec.Env),
+		Entrypoint:   append([]string(nil), spec.Entrypoint...),
 		Cmd:          append([]string(nil), spec.Command...),
+		WorkingDir:   strings.TrimSpace(spec.Workdir),
 		ExposedPorts: dockerExposedPorts(spec.Ports),
 		Labels: map[string]string{
 			"panel.application.managed":     "true",
@@ -3215,7 +3217,9 @@ func (c *dockerAPIClient) newRequest(ctx context.Context, method, endpoint strin
 type dockerCreateRequest struct {
 	Image        string              `json:"Image"`
 	Env          []string            `json:"Env,omitempty"`
+	Entrypoint   []string            `json:"Entrypoint,omitempty"`
 	Cmd          []string            `json:"Cmd,omitempty"`
+	WorkingDir   string              `json:"WorkingDir,omitempty"`
 	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
 	Labels       map[string]string   `json:"Labels,omitempty"`
 	HostConfig   dockerHostConfig    `json:"HostConfig"`

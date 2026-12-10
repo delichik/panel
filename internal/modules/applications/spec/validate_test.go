@@ -275,6 +275,39 @@ func TestValidateAcceptsValidVolumeName(t *testing.T) {
 	}
 }
 
+func TestNormalizeEntrypointAndWorkdir(t *testing.T) {
+	spec := Normalize(Spec{
+		Name:       "web",
+		Image:      "nginx",
+		Entrypoint: []string{" ", " /bin/sh ", "-c"},
+		Workdir:    "  /app/service  ",
+	})
+	if len(spec.Entrypoint) != 2 || spec.Entrypoint[0] != "/bin/sh" || spec.Entrypoint[1] != "-c" {
+		t.Fatalf("entrypoint = %#v", spec.Entrypoint)
+	}
+	if spec.Workdir != "/app/service" {
+		t.Fatalf("workdir = %q, want /app/service", spec.Workdir)
+	}
+}
+
+func TestValidateWorkdir(t *testing.T) {
+	if issues := Validate(Spec{Name: "web", Image: "nginx", Workdir: ""}); len(issues) != 0 {
+		t.Fatalf("empty workdir should be valid: %#v", issues)
+	}
+	if issues := Validate(Spec{Name: "web", Image: "nginx", Workdir: "/app"}); len(issues) != 0 {
+		t.Fatalf("absolute workdir should be valid: %#v", issues)
+	}
+	if issues := Validate(Spec{Name: "web", Image: "nginx", Workdir: "/"}); len(issues) != 0 {
+		t.Fatalf("root workdir should be valid: %#v", issues)
+	}
+	if issues := Validate(Spec{Name: "web", Image: "nginx", Workdir: "app/sub"}); !hasIssue(issues, "workdir") {
+		t.Fatalf("relative workdir should be rejected: %#v", issues)
+	}
+	if issues := Validate(Spec{Name: "web", Image: "nginx", Workdir: "/app\n/sub"}); !hasIssue(issues, "workdir") {
+		t.Fatalf("newline workdir should be rejected: %#v", issues)
+	}
+}
+
 func hasIssue(issues []Issue, field string) bool {
 	for _, issue := range issues {
 		if issue.Field == field {

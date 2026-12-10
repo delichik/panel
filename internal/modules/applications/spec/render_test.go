@@ -289,3 +289,65 @@ func TestRenderMountPermissions(t *testing.T) {
 		t.Fatalf("panel file mount = %#v", got)
 	}
 }
+
+func TestRenderEntrypointAndWorkdir(t *testing.T) {
+	spec, issues := DecodeYAML(`name: worker
+image: alpine:3.20
+entrypoint:
+  - "/bin/sh"
+  - "-c"
+command:
+  - "echo ok"
+workdir: /app
+`)
+	if len(issues) > 0 {
+		t.Fatalf("decode issues = %#v", issues)
+	}
+	runtimeSpec, issues := Render(RenderInput{
+		AppID:    "app-1",
+		Spec:     spec,
+		SpecHash: "hash-1",
+	})
+	if len(issues) > 0 {
+		t.Fatalf("render issues = %#v", issues)
+	}
+	if got := runtimeSpec.Entrypoint; len(got) != 2 || got[0] != "/bin/sh" || got[1] != "-c" {
+		t.Fatalf("entrypoint = %#v", got)
+	}
+	if runtimeSpec.Workdir != "/app" {
+		t.Fatalf("workdir = %q, want /app", runtimeSpec.Workdir)
+	}
+}
+
+func TestHashOmitsEmptyEntrypointAndWorkdirAndChangesWhenSet(t *testing.T) {
+	base := Spec{Name: "web", Image: "nginx"}
+	raw, err := json.Marshal(Normalize(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(raw); strings.Contains(s, "entrypoint") || strings.Contains(s, "workdir") {
+		t.Fatalf("empty entrypoint/workdir must be omitted from hash payload: %s", s)
+	}
+	baseHash, err := Hash(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withEntry := base
+	withEntry.Entrypoint = []string{"/bin/sh"}
+	entryHash, err := Hash(withEntry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entryHash == baseHash {
+		t.Fatalf("entrypoint must change spec hash")
+	}
+	withWorkdir := base
+	withWorkdir.Workdir = "/app"
+	workdirHash, err := Hash(withWorkdir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if workdirHash == baseHash {
+		t.Fatalf("workdir must change spec hash")
+	}
+}

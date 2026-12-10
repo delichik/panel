@@ -384,6 +384,8 @@ message RuntimeSpec {
   int32 generation = 19;
   string spec_hash = 20;
   repeated string cap_add = 21;
+  repeated string entrypoint = 22;
+  string workdir = 23;
 }
 
 message RuntimePort {

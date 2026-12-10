@@ -37,23 +37,23 @@
 - **不变量**：field 是稳定机器路径，message 按当前语言翻译；validate/preview 的 `diagnostics` 永远为数组而非 `null`。
 - **验证**：spec validate、handler 错误体和多语言回归测试。
 
-### APP-DEF-002 名称、镜像、命令与环境
+### APP-DEF-002 名称、镜像、入口点、工作目录、命令与环境
 
-- **前置**：结构化草稿包含名称、镜像、command argv 与 env。
+- **前置**：结构化草稿包含名称、镜像、entrypoint argv、workdir、command argv 与 env。
 - **动作**：校验并往返保存。
-- **结果**：名称为 1–32 位小写字母/数字/连字符且首尾为字母数字；镜像非空；command 保持有序 argv，不按空格拆分，空白项正规化移除；env key 非空且不含 `=`；创建/编辑会话提交必须把解析后的镜像写入 `applications.image_reference`（列表摘要与详情同源）。
+- **结果**：名称为 1–32 位小写字母/数字/连字符且首尾为字母数字；镜像非空；entrypoint 与 command 均保持有序 argv，不按空格拆分，空白项正规化移除；workdir 可选，非空时必须为 Linux 绝对路径（以 `/` 开头且不含换行或空字节）；env key 非空且不含 `=`；创建/编辑会话提交必须把解析后的镜像写入 `applications.image_reference`（列表摘要与详情同源）。
 - **失败**：任一字段非法时返回对应稳定 field；不得用示例默认值掩盖缺失输入。
-- **不变量**：command 下发 Docker `Cmd`，不转换为 Entrypoint；含冒号的参数按字符串无损往返；不得只把镜像留在 `specYaml`/`imageUpdateTargets` 而让 `imageReference` 列为空。
-- **验证**：spec validate/render、创建/更新后 ListSummaries 含 `imageReference`、前端 model round-trip 测试。
+- **不变量**：entrypoint 下发 Docker `Entrypoint`，command 下发 Docker `Cmd`，workdir 下发 Docker `WorkingDir`，三者彼此独立；entrypoint 或 workdir 为空时在 Docker 创建请求与 spec hash 中省略，保持镜像原本配置；含冒号的参数按字符串无损往返；不得只把镜像留在 `specYaml`/`imageUpdateTargets` 而让 `imageReference` 列为空。
+- **验证**：spec validate/render/hash、Agent create-container 请求测试、创建/更新后 ListSummaries 含 `imageReference`、前端 model round-trip 测试。
 
 ### APP-DEF-003 端口、服务、检查与资源限制
 
 - **前置**：AppSpec 包含 ports/services/checks/resources。
 - **动作**：校验并渲染 runtime spec。
-- **结果**：容器端口和非零 static 端口位于 1–65535，static 端口不得重复；service/check 引用存在的 port label；check type 仅 `tcp/http/script`；CPU/Memory 仅正数形成限制。
+- **结果**：容器端口和非零 static 端口位于 1–65535，static 端口不得重复；service/check 引用存在的 port label；check type 仅 `tcp/http/script`；CPU/Memory 仅正数形成限制；前端表单留空与 0 均视作无限制并展示「无限制 / 留空表示无限制」提示，不使用看似默认限额的数字占位符。
 - **失败**：负资源值、非法端口、重复 static 或失效引用按字段拒绝。
-- **不变量**：资源字段缺省或显式 0 均表示不限制，不得补默认限额。
-- **验证**：spec 校验与零资源渲染测试。
+- **不变量**：资源字段缺省或显式 0 均表示不限制，不得补默认限额，且 Docker 创建请求中省略 `Memory` 与 `NanoCpus`。
+- **验证**：spec 校验、零资源渲染测试与前端 model 测试。
 
 ### APP-DEF-004 权限、能力与重启语义
 

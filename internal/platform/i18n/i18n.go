@@ -684,6 +684,7 @@ var (
 			"check port must reference an existing port label":                                 "健康检查端口必须引用已有端口标签",
 			"volume source is required":                                                        "卷来源不能为空",
 			"volume source must be a valid Docker volume name":                                 "卷来源必须是有效的 Docker 卷名称",
+			"workdir must be an absolute Linux path":                                           "工作目录必须为 Linux 绝对路径",
 			"volume target must be an absolute Linux path":                                     "卷目标路径必须为 Linux 绝对路径",
 			"mount type must be volume, host, global, file, panel_file, or persistent":         "挂载类型必须为 volume、host、global、file、panel_file 或 persistent",
 			"mount source is required":                                                         "挂载来源不能为空",

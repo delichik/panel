@@ -2743,6 +2743,19 @@ function openProxyDialog(index = -1) {
   dialogOpen.value = true;
 }
 
+function addEntrypointRow() {
+  appDraft.entrypointRows.push({ id: `entry-${Date.now()}-${appDraft.entrypointRows.length}`, value: '' });
+  markAppStructuredDirty();
+}
+
+function removeEntrypointRow(id: string) {
+  const index = appDraft.entrypointRows.findIndex((row) => row.id === id);
+  if (index >= 0) {
+    appDraft.entrypointRows.splice(index, 1);
+    markAppStructuredDirty();
+  }
+}
+
 function addCommandRow() {
   appDraft.commandRows.push({ id: `cmd-${Date.now()}-${appDraft.commandRows.length}`, value: '' });
   markAppStructuredDirty();
@@ -4063,18 +4076,35 @@ onBeforeUnmount(() => {
                   </template>
                 </FormField>
               </div>
-              <FormField :label="t('applicationsPage.cpu')" :invalid="Boolean(appErrors.cpu)">
+              <FormField :label="t('applicationsPage.cpu')" :hint="t('applicationsPage.resourceLimitUnlimitedHint')" :error="appErrors.cpu ? t(appErrors.cpu) : undefined" :invalid="Boolean(appErrors.cpu)">
                 <template #default="{ id, describedBy, invalid }">
-                  <Input :id="id" :aria-describedby="describedBy" v-model="appDraft.cpu" placeholder="0.5" :invalid="invalid" @input="markAppStructuredDirty" />
+                  <Input :id="id" :aria-describedby="describedBy" v-model="appDraft.cpu" :placeholder="t('applicationsPage.unlimitedPlaceholder')" :invalid="invalid" @input="markAppStructuredDirty" />
                 </template>
               </FormField>
-              <FormField :label="t('applicationsPage.memoryMb')" :invalid="Boolean(appErrors.memoryMb)">
+              <FormField :label="t('applicationsPage.memoryMb')" :hint="t('applicationsPage.resourceLimitUnlimitedHint')" :error="appErrors.memoryMb ? t(appErrors.memoryMb) : undefined" :invalid="Boolean(appErrors.memoryMb)">
                 <template #default="{ id, describedBy, invalid }">
-                  <Input :id="id" :aria-describedby="describedBy" v-model="appDraft.memoryMb" placeholder="512" :invalid="invalid" @input="markAppStructuredDirty" />
+                  <Input :id="id" :aria-describedby="describedBy" v-model="appDraft.memoryMb" :placeholder="t('applicationsPage.unlimitedPlaceholder')" :invalid="invalid" @input="markAppStructuredDirty" />
+                </template>
+              </FormField>
+              <FormField :label="t('applicationsPage.workdir')" :hint="t('applicationsPage.workdirHint')" :error="appErrors.workdir ? t(appErrors.workdir) : undefined" :invalid="Boolean(appErrors.workdir)" class="sm:col-span-2">
+                <template #default="{ id, describedBy, invalid }">
+                  <Input :id="id" :aria-describedby="describedBy" v-model="appDraft.workdir" :placeholder="t('applicationsPage.imageDefaultPlaceholder')" :invalid="invalid" @input="markAppStructuredDirty" />
                 </template>
               </FormField>
               <div class="grid content-start gap-1 sm:col-span-2">
+                <span class="text-caption text-muted-foreground">{{ t('applicationsPage.entrypoint') }}</span>
+                <p class="m-0 text-caption text-secondary-foreground">{{ t('applicationsPage.entrypointHint') }}</p>
+                <div class="grid gap-2">
+                  <div v-for="row in appDraft.entrypointRows" :key="row.id" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <Input v-model="row.value" :placeholder="t('applicationsPage.entrypointArgument')" @input="markAppStructuredDirty" />
+                    <Button size="sm" variant="danger" class="shrink-0" @click="removeEntrypointRow(row.id)"><Trash2 /></Button>
+                  </div>
+                  <Button size="sm" variant="secondary" class="justify-self-start" @click="addEntrypointRow"><Plus />{{ t('common.add') }}</Button>
+                </div>
+              </div>
+              <div class="grid content-start gap-1 sm:col-span-2">
                 <span class="text-caption text-muted-foreground">{{ t('applicationsPage.command') }}</span>
+                <p class="m-0 text-caption text-secondary-foreground">{{ t('applicationsPage.commandHint') }}</p>
                 <div class="grid gap-2">
                   <div v-for="row in appDraft.commandRows" :key="row.id" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                     <Input v-model="row.value" :placeholder="t('applicationsPage.commandArgument')" @input="markAppStructuredDirty" />

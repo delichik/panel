@@ -15,7 +15,9 @@ var storageShareSourcePattern = regexp.MustCompile(`^storage-share(:[A-Za-z0-9._
 
 func Normalize(spec Spec) Spec {
 	spec.Count = 1
+	spec.Entrypoint = nonEmptyStringItems(spec.Entrypoint)
 	spec.Command = nonEmptyStringItems(spec.Command)
+	spec.Workdir = strings.TrimSpace(spec.Workdir)
 	spec.CapAdd = normalizeCapabilities(spec.CapAdd)
 	for i := range spec.Ports {
 		spec.Ports[i].Protocol = normalizePortProtocol(spec.Ports[i].Protocol)
@@ -95,6 +97,9 @@ func Validate(spec Spec) []Issue {
 	}
 	if strings.TrimSpace(spec.Image) == "" {
 		issues = append(issues, Issue{Field: "image", Message: "image is required"})
+	}
+	if spec.Workdir != "" && (!strings.HasPrefix(spec.Workdir, "/") || strings.ContainsAny(spec.Workdir, "\x00\r\n")) {
+		issues = append(issues, Issue{Field: "workdir", Message: "workdir must be an absolute Linux path"})
 	}
 	if spec.Resources.CPU < 0 {
 		issues = append(issues, Issue{Field: "resources.cpu", Message: "cpu cannot be negative"})

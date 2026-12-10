@@ -303,13 +303,70 @@ describe('application editor model', () => {
     expect(diffApplications(withCap, draft)).toEqual({ added: 0, changed: 0, removed: 0, warnings: 0 });
   });
 
-  it('rejects non-numeric CPU and memory values', () => {
+  it('rejects non-numeric or negative CPU and memory values', () => {
     const draft = draftFromApplication(app);
     draft.cpu = 'fast';
     draft.memoryMb = 'lots';
     const errors = validateApplicationDraft(draft);
     expect(errors.cpu).toBe('applicationsPage.validationNumber');
     expect(errors.memoryMb).toBe('applicationsPage.validationNumber');
+
+    draft.cpu = '-1';
+    draft.memoryMb = '-64';
+    const negativeErrors = validateApplicationDraft(draft);
+    expect(negativeErrors.cpu).toBe('applicationsPage.validationNumber');
+    expect(negativeErrors.memoryMb).toBe('applicationsPage.validationNumber');
+  });
+
+  it('treats blank and zero CPU/memory as unlimited without pending changes', () => {
+    const unlimitedApp = {
+      ...app,
+      specYaml: 'name: api\nimage: nginx\nresources:\n  cpu: 0\n  memoryMb: 0\n',
+    };
+    const draft = draftFromApplication(unlimitedApp);
+    expect(draft.cpu).toBe('');
+    expect(draft.memoryMb).toBe('');
+    expect(diffApplications(unlimitedApp, draft)).toEqual({ added: 0, changed: 0, removed: 0, warnings: 0 });
+    expect(specYamlFromDraft(draft)).not.toContain('resources:');
+
+    draft.cpu = '0';
+    draft.memoryMb = '0';
+    expect(validateApplicationDraft(draft)).toEqual({});
+    expect(specYamlFromDraft(draft)).not.toContain('resources:');
+  });
+
+  it('round-trips entrypoint and workdir and omits them when cleared', () => {
+    const withExec = {
+      ...app,
+      specYaml: 'name: api\nimage: nginx\nentrypoint:\n  - /bin/sh\n  - -c\nworkdir: /app\n',
+    };
+    const draft = draftFromApplication(withExec);
+    expect(draft.entrypointRows.map((row) => row.value)).toEqual(['/bin/sh', '-c']);
+    expect(draft.workdir).toBe('/app');
+    expect(diffApplications(withExec, draft)).toEqual({ added: 0, changed: 0, removed: 0, warnings: 0 });
+
+    const yaml = specYamlFromDraft(draft);
+    expect(yaml).toContain('entrypoint:');
+    expect(yaml).toContain('- /bin/sh');
+    expect(yaml).toContain('workdir: /app');
+
+    draft.entrypointRows = [];
+    draft.workdir = '';
+    const clearedYaml = specYamlFromDraft(draft);
+    expect(clearedYaml).not.toContain('entrypoint');
+    expect(clearedYaml).not.toContain('workdir');
+  });
+
+  it('validates workdir as an absolute Linux path when provided', () => {
+    const draft = draftFromApplication(app);
+    draft.workdir = 'relative/path';
+    expect(validateApplicationDraft(draft).workdir).toBe('applicationsPage.validationWorkdir');
+
+    draft.workdir = '/srv/app';
+    expect(validateApplicationDraft(draft).workdir).toBeUndefined();
+
+    draft.workdir = '';
+    expect(validateApplicationDraft(draft).workdir).toBeUndefined();
   });
 
   it('validates application file names like the backend', () => {
@@ -326,7 +383,11 @@ describe('application editor model', () => {
     expect(draft.name).toBe('');
     expect(draft.image).toBe('');
     expect(draft.ports).toEqual([]);
+    expect(draft.entrypointRows).toEqual([]);
     expect(draft.commandRows).toEqual([]);
+    expect(draft.workdir).toBe('');
+    expect(draft.cpu).toBe('');
+    expect(draft.memoryMb).toBe('');
     expect(draft.env).toEqual([]);
     expect(draft.mounts).toEqual([]);
     expect(draft.reverseProxy).toEqual([]);

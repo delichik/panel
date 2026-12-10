@@ -4,7 +4,9 @@ type Spec struct {
 	Name        string            `json:"name" yaml:"name"`
 	Image       string            `json:"image" yaml:"image"`
 	Count       int               `json:"count" yaml:"count"`
+	Entrypoint  []string          `json:"entrypoint,omitempty" yaml:"entrypoint,omitempty"`
 	Command     []string          `json:"command" yaml:"command"`
+	Workdir     string            `json:"workdir,omitempty" yaml:"workdir,omitempty"`
 	Env         map[string]string `json:"env" yaml:"env"`
 	Ports       []Port            `json:"ports" yaml:"ports"`
 	Resources   Resources         `json:"resources" yaml:"resources"`

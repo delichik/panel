@@ -2676,6 +2676,8 @@ type RuntimeSpec struct {
 	Generation    int32                  `protobuf:"varint,19,opt,name=generation,proto3" json:"generation,omitempty"`
 	SpecHash      string                 `protobuf:"bytes,20,opt,name=spec_hash,json=specHash,proto3" json:"spec_hash,omitempty"`
 	CapAdd        []string               `protobuf:"bytes,21,rep,name=cap_add,json=capAdd,proto3" json:"cap_add,omitempty"`
+	Entrypoint    []string               `protobuf:"bytes,22,rep,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	Workdir       string                 `protobuf:"bytes,23,opt,name=workdir,proto3" json:"workdir,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2841,6 +2843,20 @@ func (x *RuntimeSpec) GetCapAdd() []string {
 		return x.CapAdd
 	}
 	return nil
+}
+
+func (x *RuntimeSpec) GetEntrypoint() []string {
+	if x != nil {
+		return x.Entrypoint
+	}
+	return nil
+}
+
+func (x *RuntimeSpec) GetWorkdir() string {
+	if x != nil {
+		return x.Workdir
+	}
+	return ""
 }
 
 type RuntimePort struct {
@@ -7926,7 +7942,7 @@ const file_agent_proto_rawDesc = "" +
 	"\x05jails\x18\x04 \x03(\tR\x05jails\x12\x10\n" +
 	"\x03raw\x18\x05 \x01(\tR\x03raw\"N\n" +
 	"\x14Fail2BanApplyRequest\x126\n" +
-	"\x06config\x18\x01 \x01(\v2\x1e.panel.agent.v1.Fail2BanConfigR\x06config\"\xe5\x06\n" +
+	"\x06config\x18\x01 \x01(\v2\x1e.panel.agent.v1.Fail2BanConfigR\x06config\"\x9f\a\n" +
 	"\vRuntimeSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x1f\n" +
@@ -7952,7 +7968,11 @@ const file_agent_proto_rawDesc = "" +
 	"generation\x18\x13 \x01(\x05R\n" +
 	"generation\x12\x1b\n" +
 	"\tspec_hash\x18\x14 \x01(\tR\bspecHash\x12\x17\n" +
-	"\acap_add\x18\x15 \x03(\tR\x06capAdd\x1a6\n" +
+	"\acap_add\x18\x15 \x03(\tR\x06capAdd\x12\x1e\n" +
+	"\n" +
+	"entrypoint\x18\x16 \x03(\tR\n" +
+	"entrypoint\x12\x18\n" +
+	"\aworkdir\x18\x17 \x01(\tR\aworkdir\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\b\x10\tJ\x04\b\v\x10\fR\x04argsR\fnetwork_mode\"\xa8\x01\n" +

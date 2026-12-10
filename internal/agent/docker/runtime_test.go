@@ -239,6 +239,53 @@ func TestDockerAPIClientCreateContainerOmitsRestartPolicy(t *testing.T) {
 	if _, ok := hostConfig["ExtraHosts"]; ok {
 		t.Fatalf("ExtraHosts must not be sent: %#v", hostConfig["ExtraHosts"])
 	}
+	if _, ok := body["Entrypoint"]; ok {
+		t.Fatalf("Entrypoint must be omitted when unset: %#v", body["Entrypoint"])
+	}
+	if _, ok := body["WorkingDir"]; ok {
+		t.Fatalf("WorkingDir must be omitted when unset: %#v", body["WorkingDir"])
+	}
+	if _, ok := hostConfig["Memory"]; ok {
+		t.Fatalf("Memory must be omitted when unlimited: %#v", hostConfig["Memory"])
+	}
+	if _, ok := hostConfig["NanoCpus"]; ok {
+		t.Fatalf("NanoCpus must be omitted when unlimited: %#v", hostConfig["NanoCpus"])
+	}
+}
+
+func TestDockerAPIClientCreateContainerAppliesEntrypointAndWorkdir(t *testing.T) {
+	bodies := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		bodies <- body
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"Id":"container-2"}`))
+	}))
+	defer server.Close()
+
+	client := &dockerAPIClient{host: server.URL, client: server.Client()}
+	_, err := client.createContainer(context.Background(), appruntime.Spec{
+		Image:         "alpine:3.20",
+		ContainerName: "panel-worker",
+		Entrypoint:    []string{"/bin/sh", "-c"},
+		Command:       []string{"sleep 60"},
+		Workdir:       "/app",
+	})
+	if err != nil {
+		t.Fatalf("createContainer() error = %v", err)
+	}
+
+	body := <-bodies
+	entry, ok := body["Entrypoint"].([]any)
+	if !ok || len(entry) != 2 || entry[0] != "/bin/sh" || entry[1] != "-c" {
+		t.Fatalf("Entrypoint = %#v, want [/bin/sh -c]", body["Entrypoint"])
+	}
+	if body["WorkingDir"] != "/app" {
+		t.Fatalf("WorkingDir = %#v, want /app", body["WorkingDir"])
+	}
 }
 
 func TestDockerAPIClientStopContainerTreatsAlreadyStoppedAsSuccess(t *testing.T) {

@@ -114,7 +114,9 @@ func TestRuntimeSpecRoundTripIncludesWrappersFilesCapsAndRestart(t *testing.T) {
 		ContainerName: "panel-app-1",
 		Name:          "demo",
 		Image:         "example/demo:latest",
+		Entrypoint:    []string{"/usr/bin/env"},
 		Command:       []string{"demo", "--serve"},
+		Workdir:       "/srv/demo",
 		Env:           map[string]string{"PANEL_ENV": "test"},
 		Ports: []appruntime.Port{
 			{Label: "http", ContainerPort: 8080, HostPort: 18080, Protocol: "tcp", OpenFirewall: true},
