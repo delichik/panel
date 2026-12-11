@@ -2212,6 +2212,10 @@ async function commitApplication() {
       notifySuccess(applied || result.applyRequested ? t('applicationsPage.committedAndApplied') : t('applicationsPage.committed'), result);
       isDirty.value = false;
       editorReady.value = false;
+      // Release the save lock before navigating: the leave guard refuses to leave
+      // while a commit is in flight, and the application is already persisted.
+      pending.value = '';
+      saveStage.value = 'idle';
       await router.push({ path: '/applications/apps', query: { application: result.application.id } });
       await load();
     } finally {
