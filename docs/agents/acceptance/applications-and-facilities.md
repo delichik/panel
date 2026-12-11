@@ -61,8 +61,8 @@
 - **动作**：正规化、保存并创建容器。
 - **结果**：`capAdd` 去空、去重、大写后写入 `HostConfig.CapAdd`，可与 privileged 并存；UID/GID 非负；mode 为 3/4 位八进制。
 - **失败**：capability 含非 `[A-Z0-9_]`、不支持的权限组合或 restart 枚举非法时拒绝。
-- **不变量**：只允许 file/panel_file/persistent 设置 UID/GID，只允许 file/persistent 设置 mode；当前不得提供 capDrop；创建容器不得向 Docker 下发 RestartPolicy，长期恢复由控制面拥有。
-- **验证**：spec mount/capAdd 测试与 Agent create-container 请求测试。
+- **不变量**：只允许 file/panel_file/persistent 设置 UID/GID，只允许 file/persistent 设置 mode；未显式设置 uid/gid 的可写 persistent 挂载，Agent 在镜像可用后按镜像 `Config.User` 自动对齐挂载根目录属主（数字用户直接使用，命名用户从镜像 `/etc/passwd`、组名从 `/etc/group` 解析），只 chown 根目录不递归，readOnly 与显式 uid/gid 优先；当前不得提供 capDrop；创建容器不得向 Docker 下发 RestartPolicy，长期恢复由控制面拥有。
+- **验证**：spec mount/capAdd 测试与 Agent create-container 请求测试；`internal/agent/docker/mount_ownership_test.go` 覆盖数字用户、命名用户+组解析、仅隐式 persistent 挂载被对齐、显式/readOnly 挂载跳过。
 
 ### APP-DEF-005 挂载类型与路径
 
@@ -303,10 +303,10 @@
 
 - **前置**：节点首次部署应用，或升级前已存在 `/opt/panel/apps/<appId>/instances/<instanceId>` 旧 workspace 与引用该路径的运行容器。
 - **动作**：Agent 执行 apply、reload、persistent archive/restore 或 purge。
-- **结果**：节点本地 managed workspace 直接使用 `/opt/panel/apps/<appId>/{files,archives,manifest,state}`，persistent 继续位于同级 `persistent`；apply 将单节点唯一旧实例的各 managed area 幂等迁移到新位置，persistent archive/restore 也会在未 apply 时发现并迁移唯一旧 persistent 后继续，且重建仍引用旧 bind 路径的容器；purge 按删除意图区分只删 managed workspace 或删除整个应用目录。
+- **结果**：节点本地 managed workspace 直接使用 `/opt/panel/apps/<appId>/{files,archives,manifest,state}`，persistent 继续位于同级 `persistent`；apply 将单节点唯一旧实例的各 managed area 幂等迁移到新位置，persistent archive/restore 也会在未 apply 时发现并迁移唯一旧 persistent 后继续，且重建仍引用旧 bind 路径的容器；apply 在镜像拉取后、preflight/创建/启动容器前，对未显式配置 uid/gid 的可写 persistent 挂载按镜像运行用户 chown 挂载根目录（只根目录、不递归），显式 uid/gid 与 readOnly 优先；对齐失败返回 `mount_ownership_failed` 且不停止旧容器；purge 按删除意图区分只删 managed workspace 或删除整个应用目录。
 - **失败**：新旧布局同一 area 同时存在时停止迁移并保留两侧数据；旧 bind 容器不得执行 reload 后伪报成功，必须降级为 recreate；迁移失败不得删除 persistent。
 - **不变量**：`instanceId/serverId` 仍是控制面和容器身份，不再进入节点文件路径；同一节点同一应用只能有一个 Instance，因此不得重新引入 server 目录层。
-- **验证**：flat workspace path、legacy migration/conflict、pre-apply legacy persistent archive、legacy bind recreate/reload fallback、workspace-only/full purge tests。
+- **验证**：flat workspace path、legacy migration/conflict、pre-apply legacy persistent archive、legacy bind recreate/reload fallback、workspace-only/full purge tests；`internal/agent/docker/mount_ownership_test.go` 覆盖隐式 persistent 属主对齐、显式/readOnly 跳过、数字与命名用户解析、root 用户不触发。
 
 ### APP-LIFE-010 选中节点数为 0 强制禁用不变量
 

@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	agentcontract "panel/internal/agent/contract"
@@ -66,6 +67,11 @@ type LocalRuntime struct {
 	root                    string
 	client                  *dockerAPIClient
 	containerRootfsOverride func(ctx context.Context, containerName string) (string, error)
+	// imageUsers caches immutable image-default-user resolutions. The key is
+	// the image ID plus the raw Config.User value.
+	imageUsers sync.Map
+	// chownPath is overridable in tests; production uses os.Chown.
+	chownPath func(path string, uid, gid int) error
 }
 
 func NewLocalRuntime(dockerHost string) (*LocalRuntime, error) {
@@ -299,6 +305,7 @@ func (r *LocalRuntime) ContainerLogs(ctx context.Context, id string, tail int) (
 	}
 	return r.client.containerLogs(ctx, id, normalizeLogTail(tail))
 }
+
 const (
 	persistentArchiveMaxBytes int64 = 2 << 30
 	persistentArchiveMaxFiles       = 100000
@@ -917,8 +924,15 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 			// preserves the exact container/configuration we already validated.
 			if !inspect.State.Running {
 				if err := recorder.do("start_container", func(stepctx context.Context) error {
+					if err := r.applyPersistentMountOwnershipForImage(stepctx, spec, firstNonEmpty(inspect.Image, spec.Image)); err != nil {
+						return &mountOwnershipError{err: err}
+					}
 					return r.client.startContainer(stepctx, spec.ContainerName)
 				}); err != nil {
+					var ownershipErr *mountOwnershipError
+					if errors.As(err, &ownershipErr) {
+						return fail("mount_ownership_failed", "runtime", ownershipErr.err)
+					}
 					result, runErr := fail("start_container_failed", "container_start_failed", err)
 					result.ErrorDetail = strings.TrimPrefix(r.attachStartupFailureEvidence(ctx, inspect.ID, appruntime.InstanceStatus{
 						ContainerID: inspect.ID,
@@ -940,8 +954,21 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 	// installs (no container yet) naturally pull before create, and stop/purge
 	// requests never reach this point.
 	if err := recorder.do("ensure_image", func(stepctx context.Context) error {
-		return r.client.pullImageWithOptions(stepctx, spec.Image, req.ImagePullOptions)
+		if err := r.client.pullImageWithOptions(stepctx, spec.Image, req.ImagePullOptions); err != nil {
+			return err
+		}
+		// The image is available now; align implicit persistent mount
+		// ownership before preflight so writability probes see the same
+		// permissions as the serving container.
+		if err := r.applyPersistentMountOwnership(stepctx, spec); err != nil {
+			return &mountOwnershipError{err: err}
+		}
+		return nil
 	}); err != nil {
+		var ownershipErr *mountOwnershipError
+		if errors.As(err, &ownershipErr) {
+			return fail("mount_ownership_failed", "runtime", ownershipErr.err)
+		}
 		return fail("image_pull_failed", "registry_unavailable", err)
 	}
 	// Optional image preflight: validate the freshly pulled image against the
@@ -3065,6 +3092,9 @@ type dockerImageInspectResponse struct {
 	ID          string   `json:"Id"`
 	RepoTags    []string `json:"RepoTags"`
 	RepoDigests []string `json:"RepoDigests"`
+	Config      struct {
+		User string `json:"User"`
+	} `json:"Config"`
 }
 
 // inspectImage reads image metadata, including the registry RepoDigests that

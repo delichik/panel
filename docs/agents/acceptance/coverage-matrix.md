@@ -10,6 +10,12 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- persistent 挂载隐式属主对齐（2026-12-11，Agent-only，无 API/表/前端路由/后台任务变化）：
+  - **Agent**：新增 `internal/agent/docker/mount_ownership.go`；`RuntimeReconcile` 在镜像拉取成功后、image preflight 之前，对未显式配置 `uid`/`gid` 的可写 `persistent` 挂载按镜像 `Config.User` 对齐挂载根目录属主。数字用户直接使用；命名用户通过一次性、不启动的容器读取镜像 `/etc/passwd`（组名读 `/etc/group`），不依赖镜像内 shell；解析结果按镜像 ID+User 缓存。显式 `uid`/`gid`、`readOnly` 挂载不变；只 chown 根目录、不递归；对齐失败返回 `mount_ownership_failed`，旧容器保持不变。启动已退出容器前也执行同一对齐，并使用容器实际镜像 ID 解析。
+  - **不变**：主 Panel `method/path`、ORM 表数、前端路由声明、后台任务类型均不变；无新表/列/迁移/i18n 词条。
+  - **验收**：`APP-DEF-004`、`APP-LIFE-009`。
+  - **验证证据**：`go test ./internal/agent/...`（含 `mount_ownership_test.go`：数字用户、命名用户+组、显式/readOnly 跳过、root 跳过）、`go build ./...`。
+
 - 自定义事件等级与通知最低等级阈值（2026-12-03，跨后端/前端）：
   - **后端**：新增纯标准库平台包 `internal/platform/eventpolicy`，定义 33 项去重后的权威过程事件目录（7 个分组，含各自默认等级；参数变体与已退役旧任务键经 `keyAliases` 映射到规范键，旧覆盖自动迁移）、等级序与进程内线程安全策略；`logging.ProcessSpec` 新增 `EventKey` 并统一解析有效等级，覆盖全部任务、应用、协调器与服务器删除清理事件；`notifications.Hub` 改为按 `eventpolicy.ShouldNotify` 过滤（支持 `debug|info|warn|error|off`，默认 `info`）；`settings` 新增 `PUT /api/v1/settings/runtime/events`（权限 `settings.manage`，主 Panel `method/path` **221 → 222**，复用 AppDB `runtime_settings` KV 表，无新表/无迁移），启动与写入后热更新生效。
   - **前端**：设置页新增第 11 个分区 `/settings/events`（`EventsSection.vue`），支持配置通知最低等级、按分组/关键词/已自定义筛选与自定义每项事件等级（含实时通知状态徽标、单项与全部恢复默认、500ms 防抖自动保存）；`/events` 页头新增快捷入口；`EventNotificationBridge.vue` 移除硬编码 `debug` 过滤，统一由后端按用户配置阈值控制。
