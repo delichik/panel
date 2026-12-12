@@ -235,6 +235,62 @@ func TestBeginEditSessionDoesNotCopyCommittedContent(t *testing.T) {
 	}
 }
 
+func TestCommitEditSessionRemovesLastManagedFile(t *testing.T) {
+	svc, _, _, closeStore := newTestService(t)
+	defer closeStore()
+	ctx := context.Background()
+
+	app, err := svc.Create(ctx, SaveInput{Name: "web", Enabled: false, SpecYAML: "name: web\nimage: nginx\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if _, err := svc.replaceApplicationFiles(ctx, svc.db, app.ID, []ApplicationFile{{
+		Name: "only.txt", Kind: ApplicationFileKindTemplate, Content: []byte("only"), Size: 4, SHA256: sha256Hex([]byte("only")),
+		CreatedAt: now, UpdatedAt: now,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	session, err := svc.BeginEditSession(ctx, "admin", BeginEditSessionInput{ApplicationID: app.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err = svc.DeleteEditSessionFile(ctx, "admin", session.ID, "only.txt", "delete-1", EditSessionMutationInput{
+		Revision: session.Revision, ClientOperationID: "delete-1",
+	})
+	if err != nil {
+		t.Fatalf("delete last file from session: %v", err)
+	}
+	preview, err := svc.PreviewEditSession(ctx, "admin", session.ID, session.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.CommitEditSession(ctx, "admin", session.ID, "commit-1", CommitEditSessionInput{
+		Revision: session.Revision, BaseResourceVersion: session.BaseResourceVersion.Value, PreviewToken: preview.Token.Value,
+	})
+	if err != nil {
+		t.Fatalf("commit after deleting the last file: %v", err)
+	}
+	if result.ApplyRequested || result.ApplyNeeded {
+		t.Fatalf("disabled app should not request apply: %#v", result)
+	}
+	files, err := svc.listFiles(ctx, app.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 0 {
+		t.Fatalf("expected no committed files, got %#v", files)
+	}
+	entries, err := os.ReadDir(svc.applicationFilesDir(app.ID))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("stale file trees remain after deleting the last file: %v", entries)
+	}
+}
+
 func TestCommitEditSessionRenamesBlobDir(t *testing.T) {
 	svc, _, _, closeStore := newTestService(t)
 	defer closeStore()

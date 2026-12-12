@@ -763,7 +763,10 @@ type applicationCommitMovedFile struct {
 }
 
 func (s *Service) moveApplicationCommitFiles(appID string, files []ApplicationFile, backupDir string) (applicationCommitMove, error) {
-	result := applicationCommitMove{BackupDir: backupDir, Files: append([]ApplicationFile(nil), files...)}
+	// Keep an empty (but non-nil) file set: updateWithFilesVersioned treats nil
+	// as "files not provided", which would re-read the committed tree that this
+	// commit just moved aside and fail the save. An empty set is a real delete.
+	result := applicationCommitMove{BackupDir: backupDir, Files: append([]ApplicationFile{}, files...)}
 	if err := os.MkdirAll(backupDir, 0o700); err != nil {
 		return result, err
 	}
