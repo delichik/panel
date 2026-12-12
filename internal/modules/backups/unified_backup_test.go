@@ -257,7 +257,7 @@ func TestApplicationBackupStopsStreamsStartsWithReconcileSuppressed(t *testing.T
 	}
 }
 
-func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
+func TestBackupReadOnlyFSAndVirtualLatestDir(t *testing.T) {
 	dataRoot := t.TempDir()
 	sysDir := SystemBackupsDir(dataRoot)
 	if err := os.MkdirAll(sysDir, 0o700); err != nil {
@@ -292,11 +292,20 @@ func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 		t.Fatalf("hidden file Stat err = %v, want ErrNotExist", err)
 	}
 
-	// Add a newer system backup and verify latest.panel-backup resolves to newest.
+	// Per-directory latest aliases must no longer exist.
+	if _, err := fs.Stat(ctx, "/system/latest.panel-backup"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy system latest alias Stat err = %v, want ErrNotExist", err)
+	}
+
+	// Add a newer system backup and verify /latest/system.panel-backup resolves to newest.
 	if err := os.WriteFile(filepath.Join(sysDir, "system-zzzz-newer.panel-backup"), []byte("newer-system-data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := fs.OpenFile(ctx, "/system/"+WebDAVLatestSystemFilename, os.O_RDONLY, 0)
+	info, err := fs.Stat(ctx, "/latest")
+	if err != nil || !info.IsDir() || info.Name() != WebDAVLatestDirName {
+		t.Fatalf("latest dir Stat = %+v err=%v", info, err)
+	}
+	f, err := fs.OpenFile(ctx, "/latest/"+WebDAVLatestSystemFilename, os.O_RDONLY, 0)
 	if err != nil {
 		t.Fatalf("OpenFile system latest failed: %v", err)
 	}
@@ -306,7 +315,7 @@ func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 		t.Fatalf("read system latest = %q err=%v", string(data), err)
 	}
 
-	// Directory listing includes real archives + virtual latest and excludes hidden temp file.
+	// The real system directory lists only archives and hides the temp file.
 	df, err := fs.OpenFile(ctx, "/system", os.O_RDONLY, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -320,11 +329,11 @@ func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 	for _, entry := range entries {
 		names[entry.Name()] = true
 	}
-	if !names["system-test.panel-backup"] || !names["system-zzzz-newer.panel-backup"] || !names[WebDAVLatestSystemFilename] || names[".in-progress.tmp"] {
+	if !names["system-test.panel-backup"] || !names["system-zzzz-newer.panel-backup"] || names[WebDAVLatestSystemFilename] || names[".in-progress.tmp"] {
 		t.Fatalf("unexpected system dir entries: %+v", names)
 	}
 
-	// Application directory exposes latest.app-backup pointing to newest app archive.
+	// Application latest resolves through the shared latest directory.
 	appDir := filepath.Join(BackupsRootDir(dataRoot), "apps", "wiki-1234")
 	if err := os.MkdirAll(appDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -335,7 +344,10 @@ func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(appDir, "wiki-20261203-030000-bbbb.app-backup"), []byte("new-app"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	af, err := fs.OpenFile(ctx, "/apps/wiki-1234/"+WebDAVLatestAppFilename, os.O_RDONLY, 0)
+	if _, err := fs.Stat(ctx, "/apps/wiki-1234/latest.app-backup"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy app latest alias Stat err = %v, want ErrNotExist", err)
+	}
+	af, err := fs.OpenFile(ctx, "/latest/wiki-1234"+WebDAVLatestAppSuffix, os.O_RDONLY, 0)
 	if err != nil {
 		t.Fatalf("OpenFile app latest failed: %v", err)
 	}
@@ -343,6 +355,42 @@ func TestBackupReadOnlyFSAndVirtualLatestAliases(t *testing.T) {
 	_ = af.Close()
 	if err != nil || string(appData) != "new-app" {
 		t.Fatalf("read app latest = %q err=%v", string(appData), err)
+	}
+
+	// The latest directory contains exactly one stable entry per source.
+	lf, err := fs.OpenFile(ctx, "/latest", os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("OpenFile latest dir failed: %v", err)
+	}
+	latestEntries, err := lf.Readdir(-1)
+	_ = lf.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	latestNames := make(map[string]bool, len(latestEntries))
+	for _, entry := range latestEntries {
+		latestNames[entry.Name()] = true
+	}
+	if len(latestNames) != 2 || !latestNames[WebDAVLatestSystemFilename] || !latestNames["wiki-1234"+WebDAVLatestAppSuffix] {
+		t.Fatalf("unexpected latest dir entries: %+v", latestNames)
+	}
+
+	// The mount root exposes the virtual latest directory.
+	rf, err := fs.OpenFile(ctx, "/", os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootEntries, err := rf.Readdir(-1)
+	_ = rf.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootNames := make(map[string]bool, len(rootEntries))
+	for _, entry := range rootEntries {
+		rootNames[entry.Name()] = true
+	}
+	if !rootNames[WebDAVLatestDirName] {
+		t.Fatalf("root entries missing latest dir: %+v", rootNames)
 	}
 }
 

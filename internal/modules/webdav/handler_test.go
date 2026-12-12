@@ -38,12 +38,20 @@ func TestWebDAVMultiMountAuthReadOnlyAndBrowserHTML(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	appDir := backups.AppBackupsDir(dataRoot, "Wiki", "abcd1234")
+	if err := os.MkdirAll(appDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "wiki-20261204-020000-cccc.app-backup"), []byte("encrypted-app"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	extraDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(extraDir, "readme.txt"), []byte("hello-mount"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// Verify HTML escaping for special filename characters.
-	if err := os.WriteFile(filepath.Join(extraDir, "a<b>c.txt"), []byte("xss-check"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(extraDir, "a&b.txt"), []byte("xss-check"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,7 +130,7 @@ func TestWebDAVMultiMountAuthReadOnlyAndBrowserHTML(t *testing.T) {
 		t.Fatalf("HEAD /webdav/ status=%d len=%d", headRec.Code, headRec.Body.Len())
 	}
 
-	// GET /webdav/backups/system/ renders HTML listing with real file, latest alias, parent link, and hides .tmp.
+	// GET /webdav/backups/system/ renders HTML listing with real archive, parent link, and hides .tmp.
 	sysReq := httptest.NewRequest(http.MethodGet, "/webdav/backups/system/", nil)
 	sysReq.SetBasicAuth("davuser", "strong-dav-pass")
 	sysRec := httptest.NewRecorder()
@@ -132,10 +140,34 @@ func TestWebDAVMultiMountAuthReadOnlyAndBrowserHTML(t *testing.T) {
 	}
 	sysBody := sysRec.Body.String()
 	if !strings.Contains(sysBody, "system-20261205.panel-backup") ||
-		!strings.Contains(sysBody, backups.WebDAVLatestSystemFilename) ||
+		strings.Contains(sysBody, backups.WebDAVLatestSystemFilename) ||
 		!strings.Contains(sysBody, `href="/webdav/backups/"`) ||
 		strings.Contains(sysBody, ".in-progress.tmp") {
 		t.Fatalf("unexpected system HTML index: %s", sysBody)
+	}
+
+	// GET /webdav/backups/latest/ renders one stable entry per system/app source.
+	latestReq := httptest.NewRequest(http.MethodGet, "/webdav/backups/latest/", nil)
+	latestReq.SetBasicAuth("davuser", "strong-dav-pass")
+	latestRec := httptest.NewRecorder()
+	h.ServeHTTP(latestRec, latestReq)
+	if latestRec.Code != http.StatusOK {
+		t.Fatalf("GET /webdav/backups/latest/ status=%d", latestRec.Code)
+	}
+	latestBody := latestRec.Body.String()
+	if !strings.Contains(latestBody, backups.WebDAVLatestSystemFilename) ||
+		!strings.Contains(latestBody, "wiki-abcd1234"+backups.WebDAVLatestAppSuffix) ||
+		strings.Contains(latestBody, ".in-progress.tmp") {
+		t.Fatalf("unexpected latest HTML index: %s", latestBody)
+	}
+
+	// The backup mount root exposes the virtual latest directory.
+	backupsReq := httptest.NewRequest(http.MethodGet, "/webdav/backups/", nil)
+	backupsReq.SetBasicAuth("davuser", "strong-dav-pass")
+	backupsRec := httptest.NewRecorder()
+	h.ServeHTTP(backupsRec, backupsReq)
+	if backupsRec.Code != http.StatusOK || !strings.Contains(backupsRec.Body.String(), `href="latest/"`) {
+		t.Fatalf("unexpected backups root HTML index: status=%d body=%s", backupsRec.Code, backupsRec.Body.String())
 	}
 
 	// HTML index escapes special characters in filenames.
@@ -143,17 +175,24 @@ func TestWebDAVMultiMountAuthReadOnlyAndBrowserHTML(t *testing.T) {
 	sharedReq.SetBasicAuth("davuser", "strong-dav-pass")
 	sharedRec := httptest.NewRecorder()
 	h.ServeHTTP(sharedRec, sharedReq)
-	if sharedRec.Code != http.StatusOK || strings.Contains(sharedRec.Body.String(), "a<b>c.txt") || !strings.Contains(sharedRec.Body.String(), "a&lt;b&gt;c.txt") {
+	if sharedRec.Code != http.StatusOK || strings.Contains(sharedRec.Body.String(), "a&b.txt") || !strings.Contains(sharedRec.Body.String(), "a&amp;b.txt") {
 		t.Fatalf("expected escaped HTML filename in shared listing: status=%d body=%s", sharedRec.Code, sharedRec.Body.String())
 	}
 
-	// GET on a file streams file contents (including virtual latest alias).
-	fileReq := httptest.NewRequest(http.MethodGet, "/webdav/backups/system/"+backups.WebDAVLatestSystemFilename, nil)
+	// GET on latest entries streams the newest archive contents.
+	fileReq := httptest.NewRequest(http.MethodGet, "/webdav/backups/latest/"+backups.WebDAVLatestSystemFilename, nil)
 	fileReq.SetBasicAuth("davuser", "strong-dav-pass")
 	fileRec := httptest.NewRecorder()
 	h.ServeHTTP(fileRec, fileReq)
 	if fileRec.Code != http.StatusOK || fileRec.Body.String() != "encrypted-system" {
-		t.Fatalf("GET latest file status=%d body=%q", fileRec.Code, fileRec.Body.String())
+		t.Fatalf("GET latest system file status=%d body=%q", fileRec.Code, fileRec.Body.String())
+	}
+	appFileReq := httptest.NewRequest(http.MethodGet, "/webdav/backups/latest/wiki-abcd1234"+backups.WebDAVLatestAppSuffix, nil)
+	appFileReq.SetBasicAuth("davuser", "strong-dav-pass")
+	appFileRec := httptest.NewRecorder()
+	h.ServeHTTP(appFileRec, appFileReq)
+	if appFileRec.Code != http.StatusOK || appFileRec.Body.String() != "encrypted-app" {
+		t.Fatalf("GET latest app file status=%d body=%q", appFileRec.Code, appFileRec.Body.String())
 	}
 
 	// PROPFIND on /webdav/ and /webdav/backups/system/ still works for WebDAV clients (rclone / TrueNAS).
@@ -173,9 +212,20 @@ func TestWebDAVMultiMountAuthReadOnlyAndBrowserHTML(t *testing.T) {
 	h.ServeHTTP(pfSysRec, pfSysReq)
 	if pfSysRec.Code != http.StatusMultiStatus ||
 		!strings.Contains(pfSysRec.Body.String(), "system-20261205.panel-backup") ||
-		!strings.Contains(pfSysRec.Body.String(), backups.WebDAVLatestSystemFilename) ||
+		strings.Contains(pfSysRec.Body.String(), backups.WebDAVLatestSystemFilename) ||
 		strings.Contains(pfSysRec.Body.String(), ".in-progress.tmp") {
 		t.Fatalf("PROPFIND /webdav/backups/system/ status=%d body=%s", pfSysRec.Code, pfSysRec.Body.String())
+	}
+
+	pfLatestReq := httptest.NewRequest("PROPFIND", "/webdav/backups/latest/", nil)
+	pfLatestReq.Header.Set("Depth", "1")
+	pfLatestReq.SetBasicAuth("davuser", "strong-dav-pass")
+	pfLatestRec := httptest.NewRecorder()
+	h.ServeHTTP(pfLatestRec, pfLatestReq)
+	if pfLatestRec.Code != http.StatusMultiStatus ||
+		!strings.Contains(pfLatestRec.Body.String(), backups.WebDAVLatestSystemFilename) ||
+		!strings.Contains(pfLatestRec.Body.String(), "wiki-abcd1234"+backups.WebDAVLatestAppSuffix) {
+		t.Fatalf("PROPFIND /webdav/backups/latest/ status=%d body=%s", pfLatestRec.Code, pfLatestRec.Body.String())
 	}
 
 	// Disabling a mount hides it from root listing and returns 404 on direct access.
