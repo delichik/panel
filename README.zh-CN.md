@@ -167,7 +167,7 @@ docs/                           部署说明、使用说明和验收规范
 
 ### 发布
 
-`version.json` 保存主版本号和次版本号。推送到 `main` 会生成正式 semver 标签、`latest` 和 commit 标签镜像，并创建 GitHub Release；推送到 `dev` 只发布 `dev` 标签。镜像为多架构，并同时包含两种受支持架构的 Agent bundle。
+向 `main` 可达提交推送正式 semver tag（`v<major>.<minor>.<patch>`）会自动编译并发布正式版本号、`latest` 和 commit 标签镜像，随后为该 tag 创建 GitHub Release；`dev*` 分支需通过 `workflow_dispatch` 手动触发构建，且只发布 `dev` 标签。不再使用 `version.json`，发布工作流也不会生成或推送 tag。镜像为多架构，并同时包含两种受支持架构的 Agent bundle。
 
 ## 参与开发
 

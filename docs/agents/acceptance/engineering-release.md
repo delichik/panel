@@ -63,19 +63,19 @@
 
 ## 4. 版本生成
 
-- `REL-VER-001`：`version.json` 只保存非负 `major`、`minor`；正式 patch 从远端已有正式 tag 自动计算，首次为 0，之后单调递增且不复用缺口。
-- `REL-VER-002`：main 版本格式为 `v<major>.<minor>.<patch>`；非 main 分支（dev 通道）版本以当前正式 patch（无正式版时为 0）加 UTC 时间戳，仅作为构建元数据，不创建 tag。
-- `REL-VER-003`：main 发布在构建前把新 tag 指向触发提交并推送，以占用版本；同一发布系列必须串行，防止生成重复版本。
-- `REL-VER-004`：非 main 分支（dev 通道）的新手动构建可以取消旧 dev 构建，但不得影响 main 发布；main 与非 main（dev 通道）使用独立 concurrency group。
+- `REL-VER-001`：不再使用 `version.json` 或由 workflow 生成正式版本号；正式版本号由推送到 `main` 可达提交的 `v<major>.<minor>.<patch>` Git tag 显式提供，其中 `major`、`minor`、`patch` 为非负整数。工作流只校验并使用该 tag，不得创建、移动或推送 tag。
+- `REL-VER-002`：正式版本格式为 `v<major>.<minor>.<patch>`；`dev*` 分支（dev 通道）手动构建以当前最高正式 tag 的版本（无正式 tag 时为 `v0.0.0`）加 UTC 时间戳生成版本，仅作为构建元数据，不创建 tag。
+- `REL-VER-003`：推送正式 tag 的发布在同一发布 concurrency group 中串行执行且不取消进行中的发布。
+- `REL-VER-004`：`dev*` 分支（dev 通道）的新手动构建可以取消旧 dev 构建，但不得影响正式 tag 发布；`dev*` 与正式 tag 发布使用独立 concurrency group。
 
 ## 5. 发布流水线
 
-- `REL-CI-001`：`main` 分支由 `push` 自动触发发布，非 `main` 分支仅允许通过 `workflow_dispatch` 手动触发编译发布，不再由 `push` 自动触发；不得改为依赖人工 GitHub Release 或 release event 才构建镜像。
+- `REL-CI-001`：推送到 `main` 可达提交、名称为 `v<major>.<minor>.<patch>` 的 tag 自动触发正式发布；仅 `dev*` 分支允许通过 `workflow_dispatch` 手动触发编译，其他分支或标签的手动触发必须在构建前被拒绝。`main` 分支 push 不再触发发布，也不得改为依赖人工 GitHub Release 或 release event 才构建镜像。
 - `REL-CI-002`：Web、Agent bundle、amd64/arm64 Panel 与 panel-init 直接并行构建（不再设置串行阻塞的 `prepare-go-cache` job）；Go 模块缓存（`GOMODCACHE`）由 `go.sum` 键共享且仅由 `build-target-binary` 的 `linux-amd64` 单写者回写，Go 编译缓存（`GOCACHE`）按 Go 版本与 `go.mod`/`go.sum` 分目标缓存；`package-image`（`runtime-from-artifacts`）不导出 Buildx `type=gha` 缓存；任一必需 artifact 缺失必须使发布失败。
 - `REL-CI-003`：每个目标架构分别打包并按 digest 推送，只有全部架构成功后才创建多架构 manifest。
-- `REL-CI-004`：main 发布标签必须包括版本、`latest` 和 commit sha；非 main 分支（dev 通道）只能更新 `dev`，不得创建正式版本、sha、`latest` 标签、Git tag 或 GitHub Release。
+- `REL-CI-004`：正式 tag 发布标签必须包括与触发 tag 相同的版本、`latest` 和 commit sha；`dev*` 分支（dev 通道）只能更新 `dev`，不得创建正式版本、sha、`latest` 标签、Git tag 或 GitHub Release。
 - `REL-CI-005`：manifest 创建后必须 inspect 对应通道标签；inspect 失败不得继续创建正式 Release或执行会掩盖失败的清理。
-- `REL-CI-006`：main 在镜像及 manifest 验证成功后，为同一版本 tag 创建 GitHub Release并生成 release notes；工作流需要的 contents/packages 写权限不得扩大到无关权限。
+- `REL-CI-006`：正式 tag 发布在镜像及 manifest 验证成功后，为触发发布的同一 tag 创建 GitHub Release 并生成 release notes；写入 `contents` 与 `packages` 的权限只授予需要它们的 job，顶层默认权限不得扩大。
 - `REL-CI-007`：dev 清理只删除超过保护窗口且无 `dev`、`latest`、正式 semver 标签的旧 package version；必须支持组织和个人 owner API，列表或删除失败使清理步骤失败。
 - `REL-CI-008`：清理不得删除当前 manifest 引用的架构 digest或任何受保护正式产物；调整清理规则时必须有可验证的保护集合。
 
@@ -85,4 +85,3 @@
 - `REL-EVD-002`：`linux/amd64` 与 `linux/arm64` 拉取的镜像各自运行正确架构 Panel，同时都能为两种目标架构提供 Agent bundle。
 - `REL-EVD-003`：容器启动后 HTTPS 健康检查通过，静态前端可加载，系统版本接口返回注入版本与通道。
 - `REL-EVD-004`：dev 发布只改变 `dev` 指向，已有正式 tag、Release、latest 和正式镜像内容保持不变。
-

@@ -167,7 +167,7 @@ docs/                           deployment, user guide, acceptance specs
 
 ### Releases
 
-`version.json` holds the major and minor version. Pushes to `main` produce semver tags, `latest`, and commit-tagged images plus a GitHub Release; pushes to `dev` publish only the `dev` tag. Images are multi-architecture and include agent bundles for both supported architectures.
+Pushing a semver tag (`v<major>.<minor>.<patch>`) that points to a commit reachable from `main` automatically builds and publishes version, `latest`, and commit-tagged images, then creates a GitHub Release for that tag. Builds on `dev*` branches are started manually with `workflow_dispatch` and publish only the `dev` tag. No `version.json` is used; tags are never generated or pushed by the release workflow. Images are multi-architecture and include agent bundles for both supported architectures.
 
 ## Contributing
 

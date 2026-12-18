@@ -61,6 +61,8 @@
 
 ## 5. 变更影响矩阵
 
+推送 tag 触发正式发布、`dev*` 分支手动构建并移除 `version.json`（2026-12-18，仅 CI workflow、版本来源与验收文档，无后端 API、ORM 表、前端路由、后台任务或 i18n 变化）：`.github/workflows/docker-release.yml` 改为 `push` 正式 tag `v<major>.<minor>.<patch>` 自动触发（校验 tag 指向 `main` 可达提交），正式构建使用该 tag 作为版本号，镜像与 manifest 验证通过后为同一 tag 创建 GitHub Release；`workflow_dispatch` 仅允许 `dev*` 分支手动触发 dev 通道构建，其他分支/标签在构建前拒绝；dev 版本以最高正式 tag 为基线追加 UTC 时间戳；移除根目录 `version.json`，工作流不再计算、生成或推送 tag；顶层 `contents` 降为只读，仅 `publish-manifest` 保留 `contents: write`。见 [工程质量与发布](engineering-release.md) `REL-VER-001..004`、`REL-CI-001/004/006` 与 [GitHub Actions 发布流程模块](../modules/release-workflow.md)。
+
 备份 WebDAV 仓库新增虚拟 `latest/` 目录并移除目录内 `latest.*` 别名（2026-12-12，仅后端 WebDAV 文件系统、测试、i18n 文案与验收文档，无 API 路由、数据库表、后台任务或前端路由变化）：`/webdav/backups/latest/` 以零重复磁盘占用的虚拟只读目录列出 `system.panel-backup`（系统最新备份）与 `<slug>-<shortId>.app-backup`（每个有备份应用的最新一份），无对应归档时不列出该条目；`system/` 与 `apps/<slug>-<shortId>/` 不再暴露 `latest.panel-backup`/`latest.app-backup` 别名。见 [备份、恢复与诊断](backup-restore-diagnostics.md) `BKP-API-010`，测试见 `internal/modules/backups/unified_backup_test.go` 与 `internal/modules/webdav/handler_test.go`。
 
 应用支持配置 Entrypoint 与 Workdir 及资源限制默认无限制提示（2026-12-10，跨后端/Agent/前端 + 验收与 i18n 文档，主 Panel 路由、ORM 表与前端路由均不变）：(1) `AppSpec`、`appruntime.Spec`、Agent `RuntimeSpec` protobuf（字段 22/23）与 Docker `createContainer` 新增可选 `entrypoint`（有序 argv）与 `workdir`（绝对 Linux 路径），默认留空时在 spec hash 与 Docker 创建请求中省略，不修改镜像原本的 `ENTRYPOINT`/`WORKDIR`；(2) 前端应用编辑页新增工作目录输入与 Entrypoint 参数列表（留空提示沿用镜像默认配置），并将 CPU/内存限制输入框占位符由示例数字改为「无限制」与「留空表示无限制」提示，加载/保存时将 0 与留空统一归一化为无限制并省略 `resources`。见 [应用与设施应用](applications-and-facilities.md) `APP-DEF-002`/`APP-DEF-003` 与 [逐页面验收](ui-pages.md) `UI-APP-014`。

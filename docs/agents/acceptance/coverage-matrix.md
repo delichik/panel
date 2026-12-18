@@ -10,6 +10,8 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- 推送 tag 触发正式发布、`dev*` 分支手动构建与移除 `version.json`（2026-12-18，仅 CI workflow、版本来源与验收文档，无 API/路由/ORM 表/后台任务/前端路由/i18n 变化）：`.github/workflows/docker-release.yml` 改为仅 `push` 名称匹配 `v<major>.<minor>.<patch>` 且指向 `main` 可达提交的 tag 时自动发布正式版本并创建 GitHub Release，`workflow_dispatch` 仅允许 `dev*` 分支手动构建 dev 通道；版本号改由触发 tag 提供，dev 版本以最高正式 tag 为基线追加 UTC 时间戳；删除根目录 `version.json`，工作流不再生成或推送 tag；顶层 `contents` 降为只读，仅 `publish-manifest` 保留 `contents: write` 用于创建 Release。见 [工程质量与发布](engineering-release.md) `REL-VER-001..004`、`REL-CI-001/004/006` 与 [GitHub Actions 发布流程模块](../modules/release-workflow.md)。
+
 - persistent 挂载隐式属主对齐（2026-12-11，Agent-only，无 API/表/前端路由/后台任务变化）：
   - **Agent**：新增 `internal/agent/docker/mount_ownership.go`；`RuntimeReconcile` 在镜像拉取成功后、image preflight 之前，对未显式配置 `uid`/`gid` 的可写 `persistent` 挂载按镜像 `Config.User` 对齐挂载根目录属主。数字用户直接使用；命名用户通过一次性、不启动的容器读取镜像 `/etc/passwd`（组名读 `/etc/group`），不依赖镜像内 shell；解析结果按镜像 ID+User 缓存。显式 `uid`/`gid`、`readOnly` 挂载不变；只 chown 根目录、不递归；对齐失败返回 `mount_ownership_failed`，旧容器保持不变。启动已退出容器前也执行同一对齐，并使用容器实际镜像 ID 解析。
   - **不变**：主 Panel `method/path`、ORM 表数、前端路由声明、后台任务类型均不变；无新表/列/迁移/i18n 词条。
@@ -328,8 +330,8 @@
 | `panel-agent` amd64/arm64 | 同一 RPC contract 与版本元数据、Docker/系统能力、无 server 子层的节点应用工作区及旧布局升级 |
 | linux/amd64 image | amd64 Panel/init + 两架构 Agent bundle + Web |
 | linux/arm64 image | arm64 Panel/init + 两架构 Agent bundle + Web |
-| GHCR manifest | main 正式多架构标签或唯一 dev 标签集合 |
-| GitHub Release | 仅 main 正式版本，在镜像验证成功后创建 |
+| GHCR manifest | 正式 tag 触发的多架构版本标签（含 `latest`/sha）或唯一 dev 标签集合 |
+| GitHub Release | 仅 `main` 可达的正式 tag，在镜像验证成功后为同一 tag 创建 |
 
 ## 7. 自动化覆盖现状
 
