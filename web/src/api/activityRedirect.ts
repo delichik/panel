@@ -1,7 +1,8 @@
-import type { LocationQuery, LocationQueryValue } from 'vue-router';
+type QueryValue = string | string[] | null | undefined;
 
-function one(value: LocationQueryValue | LocationQueryValue[]): string | undefined {
+function one(value: QueryValue): string | undefined {
   if (typeof value === 'string' && value) return value;
+  if (Array.isArray(value)) return value.find((item): item is string => typeof item === 'string' && Boolean(item));
   return undefined;
 }
 
@@ -15,7 +16,7 @@ const passthrough = [
  * Map legacy `/activity` bookmarks into the events + logs product routes.
  * Historical `view=operations` meant reconcile intents → `/events` with filters preserved.
  */
-export function resolveActivityRedirect(query: LocationQuery): { path: string; query: Record<string, string> } {
+export function resolveActivityRedirect(query: Record<string, QueryValue>): { path: string; query: Record<string, string> } {
   const next: Record<string, string> = {};
   for (const key of passthrough) {
     const value = one(query[key]);

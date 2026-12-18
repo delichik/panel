@@ -2,12 +2,12 @@ import type {
   EventCatalogItem,
   EventLevel,
   EventNotifyMinLevel,
-  RestoreConfirmResponse,
-  RestorePreflightResponse,
   RuntimeAgentUpdate,
   RuntimeAutoUpdateRunResponse,
   RuntimeAutoUpdateSettings,
   RuntimeAutoUpdateUpdate,
+  RuntimeBackupSettings,
+  RuntimeBackupUpdate,
   RuntimeBrandingUpdate,
   RuntimeCertificatesUpdate,
   RuntimeEventsUpdate,
@@ -31,6 +31,14 @@ export class MockWebDAVSettingsError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
     this.name = 'MockWebDAVSettingsError';
+  }
+}
+
+/** 备份设置 mock 校验失败：由 browser.ts 转换成契约错误码响应。 */
+export class MockBackupSettingsError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = 'MockBackupSettingsError';
   }
 }
 
@@ -106,6 +114,15 @@ export let mockRuntimeSettings: RuntimeSettings = {
     notifyMinLevel: 'info',
     levelOverrides: {},
     catalog: mockEventCatalog,
+  },
+  backup: {
+    systemEnabled: false,
+    appsEnabled: false,
+    scheduleTime: '03:00',
+    retentionCount: 7,
+    includeMetrics: false,
+    includeLogs: false,
+    passwordConfigured: false,
   },
   reconcileTraceEnabled: false,
   jwtSecretConfigured: true,
@@ -272,6 +289,121 @@ export function saveRuntimeWebDAV(input: RuntimeWebDAVUpdate): RuntimeSettings {
   return mockRuntimeSettings;
 }
 
+export function defaultMockBackupSettings(): RuntimeBackupSettings {
+  return {
+    systemEnabled: false,
+    appsEnabled: false,
+    scheduleTime: '03:00',
+    retentionCount: 7,
+    includeMetrics: false,
+    includeLogs: false,
+    passwordConfigured: false,
+  };
+}
+
+let mockBackupPassword = '';
+
+export function getMockBackupPassword() {
+  return mockBackupPassword;
+}
+
+export function getMockBackupPasswordInfo() {
+  return { configured: mockBackupPassword !== '', password: mockBackupPassword };
+}
+
+/**
+ * 备份分区：指针语义，省略字段保留现值；密码非空时校验长度并更新统一加密密码。
+ * 与真实后端一致，开启定时备份不要求先配置密码，只有实际执行备份才校验密码。
+ */
+export function saveRuntimeBackup(input: RuntimeBackupUpdate): RuntimeSettings {
+  const current = mockRuntimeSettings.backup ?? defaultMockBackupSettings();
+  const next: RuntimeBackupSettings = { ...current };
+  let nextPassword = mockBackupPassword;
+  if (input.systemEnabled !== undefined) next.systemEnabled = Boolean(input.systemEnabled);
+  if (input.appsEnabled !== undefined) next.appsEnabled = Boolean(input.appsEnabled);
+  if (input.scheduleTime !== undefined) {
+    const trimmed = String(input.scheduleTime).trim();
+    if (trimmed !== '') next.scheduleTime = trimmed;
+  }
+  if (input.retentionCount !== undefined) next.retentionCount = Number(input.retentionCount);
+  if (input.includeMetrics !== undefined) next.includeMetrics = Boolean(input.includeMetrics);
+  if (input.includeLogs !== undefined) next.includeLogs = Boolean(input.includeLogs);
+  if (input.password !== undefined) {
+    const password = String(input.password);
+    if (password.trim() !== '') {
+      if (password.length < 6) {
+        throw new MockBackupSettingsError('invalid_backup_password', 'Backup encryption password must be at least 6 characters');
+      }
+      nextPassword = password;
+    }
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.scheduleTime.trim())) {
+    throw new MockBackupSettingsError('invalid_backup_schedule_time', 'Backup schedule time must use HH:MM (00:00-23:59)');
+  }
+  if (!Number.isInteger(next.retentionCount) || next.retentionCount < 1 || next.retentionCount > 365) {
+    throw new MockBackupSettingsError('invalid_backup_retention_count', 'Backup retention count must be between 1 and 365');
+  }
+  mockBackupPassword = nextPassword;
+  mockRuntimeSettings = {
+    ...mockRuntimeSettings,
+    backup: { ...next, passwordConfigured: mockBackupPassword !== '' },
+  };
+  return mockRuntimeSettings;
+}
+
+/** 备份任务完成后的运行态投影（仅 Mock 内存态，不参与任何持久化）。 */
+export function recordMockBackupRun(taskId: string, at: Date, summary: string) {
+  const current = mockRuntimeSettings.backup ?? defaultMockBackupSettings();
+  mockRuntimeSettings = {
+    ...mockRuntimeSettings,
+    backup: {
+      ...current,
+      lastRunAt: at.toISOString(),
+      lastRunStatus: 'completed',
+      lastRunTaskId: taskId,
+      lastRunSummary: summary,
+    },
+  };
+  return mockRuntimeSettings.backup;
+}
+
+/** 恢复 Mock 初始态：清空备份密码与备份分区，保留其他运行时分区。 */
+export function resetMockBackupSettings() {
+  mockBackupPassword = '';
+  mockRuntimeSettings = { ...mockRuntimeSettings, backup: defaultMockBackupSettings() };
+}
+
+/** 备份 Mock 的状态快照（仅浏览器 Mock 模式用于模拟服务端跨页面存活，不参与真实持久化）。 */
+export interface MockBackupSettingsSnapshot {
+  password: string;
+  backup: RuntimeBackupSettings;
+}
+
+export function getMockBackupSettingsSnapshot(): MockBackupSettingsSnapshot {
+  return {
+    password: mockBackupPassword,
+    backup: { ...(mockRuntimeSettings.backup ?? defaultMockBackupSettings()) },
+  };
+}
+
+/** 从快照恢复备份密码与备份分区；数据非法时返回 false 交由调用方回退到初始态。 */
+export function restoreMockBackupSettingsSnapshot(input: unknown): boolean {
+  if (!input || typeof input !== 'object') return false;
+  const raw = input as { password?: unknown; backup?: unknown };
+  if (!raw.backup || typeof raw.backup !== 'object') return false;
+  const patch = raw.backup as Partial<RuntimeBackupSettings>;
+  mockBackupPassword = typeof raw.password === 'string' ? raw.password : '';
+  mockRuntimeSettings = {
+    ...mockRuntimeSettings,
+    backup: {
+      ...defaultMockBackupSettings(),
+      ...patch,
+      passwordConfigured: mockBackupPassword !== '',
+    },
+  };
+  return true;
+}
+
 /**
  * POST /settings/runtime/auto-update/run：已有 running 任务时幂等返回其 taskId，
  * 否则标记 running 并返回新的 taskId（真实任务由协调器异步结束）。
@@ -334,16 +466,4 @@ export function saveServerVariables(definitions: ServerVariableDefinition[]) {
 
 export function startExport() {
   return { exportId: `export-${Date.now()}`, restartSupported: true };
-}
-
-export function restorePreflight(): RestorePreflightResponse {
-  return {
-    encrypted: true,
-    passwordRequired: true,
-    manifest: { formatVersion: 1, panelVersion: 'alpha', createdAt: '2026-08-01T07:40:00.000Z', encrypted: true, includes: ['app', 'logs', 'metrics'], files: [{ path: 'app.db', size: 42000, sha256: 'abc123' }] },
-  };
-}
-
-export function confirmRestore(): RestoreConfirmResponse {
-  return { pending: true, restartSupported: true };
 }

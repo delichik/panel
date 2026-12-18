@@ -1,7 +1,9 @@
-import { computed, reactive } from 'vue';
+import { useCallback, useSyncExternalStore } from 'react';
 
-type Locale = 'en' | 'zh-CN';
-type Messages = Record<string, string>;
+import { extraMessages } from './extra';
+
+export type Locale = 'en' | 'zh-CN';
+export type Messages = Record<string, string>;
 
 export const messages: Record<Locale, Messages> = {
   en: {
@@ -4062,43 +4064,80 @@ Object.assign(messages['zh-CN'], {
   'debugPage.cleanup.completedHint': '清理已完成，后台工作已恢复，因此新的指标和活动记录可能立即出现。',
 });
 
+// v3 rewrite: feature modules add their own messages under `src/i18n/messages/`
+// so that parallel feature work never edits this 400 KB dictionary file.
+Object.assign(messages.en, extraMessages.en);
+Object.assign(messages['zh-CN'], extraMessages['zh-CN']);
+
 // 持久化的 locale 只接受已知值；被篡改/旧版本残留的非法值回退到默认 'en'，
 // 避免把任意字符串写进 <html lang> 造成浏览器语言识别与文案脱节。
 const storedLocale = globalThis.localStorage?.getItem('panel.locale');
-const state = reactive({ locale: (storedLocale === 'zh-CN' || storedLocale === 'en' ? storedLocale : 'en') as Locale });
+let currentLocale: Locale = storedLocale === 'zh-CN' || storedLocale === 'en' ? storedLocale : 'en';
+const localeListeners = new Set<() => void>();
 
 function applyDocumentLang(locale: Locale) {
-  // Keep <html lang> in sync with the active UI language. Browsers (Chrome
-  // translate prompt), screen readers and search engines read this attribute;
-  // without it the page keeps reporting the static index.html default (en)
-  // even after the user switches to Chinese.
   if (typeof document !== 'undefined') document.documentElement.lang = locale;
 }
 
-applyDocumentLang(state.locale);
+applyDocumentLang(currentLocale);
+
+function emitLocale() {
+  localeListeners.forEach((listener) => listener());
+}
+
+export function getLocale(): Locale {
+  return currentLocale;
+}
+
+export function setLocale(next: Locale) {
+  const value: Locale = next === 'zh-CN' || next === 'en' ? next : 'en';
+  if (value === currentLocale) return;
+  currentLocale = value;
+  globalThis.localStorage?.setItem('panel.locale', value);
+  applyDocumentLang(value);
+  emitLocale();
+}
+
+export function translate(key: string, params?: Record<string, string | number>, locale: Locale = currentLocale) {
+  let text = messages[locale][key] || messages.en[key] || key;
+  if (params) {
+    Object.entries(params).forEach(([name, value]) => {
+      text = text.split(`{${name}}`).join(String(value));
+    });
+  }
+  return text;
+}
+
+/** 非组件/模块级翻译入口（API client、模型、后台逻辑使用）。 */
+export const t = (key: string, params?: Record<string, string | number>) => translate(key, params);
+
+function subscribeLocale(listener: () => void) {
+  localeListeners.add(listener);
+  return () => localeListeners.delete(listener);
+}
 
 export function useI18n() {
-  const locale = computed(() => state.locale);
-
-  function setLocale(next: Locale) {
-    const value: Locale = next === 'zh-CN' || next === 'en' ? next : 'en';
-    state.locale = value;
-    globalThis.localStorage?.setItem('panel.locale', value);
-    applyDocumentLang(value);
+  let locale: Locale = currentLocale;
+  try {
+    locale = useSyncExternalStore(subscribeLocale, getLocale, getLocale);
+  } catch {
+    // Outside a React render (tests/legacy helper code): fall back to the current locale.
   }
-
-  function t(key: string, params?: Record<string, string | number>) {
-    let text = messages[state.locale][key] || messages.en[key] || key;
-    if (params) {
-      Object.entries(params).forEach(([name, value]) => {
-        text = text.split(`{${name}}`).join(String(value));
-      });
-    }
-    return text;
-  }
-
-  return { locale, setLocale, t };
+  // Stable per-locale translator so callbacks/effects can depend on `t`
+  // without re-running on every render.
+  const translateForLocale = useCallback(
+    (key: string, params?: Record<string, string | number>) => translate(key, params, locale),
+    [locale],
+  );
+  return { locale, setLocale, t: translateForLocale };
 }
+
+export const i18n = {
+  get locale() { return getLocale(); },
+  setLocale,
+  t,
+  translate,
+};
 
 export function translateRuntimeEventType(t: (key: string, params?: Record<string, string | number>) => string, value: string) {
   const key = `runtimeEventTypes.${value}`;
@@ -4208,7 +4247,7 @@ function translateBackendSummary(
   summary: string,
   dictionary: Array<[string, string]>,
 ): string {
-  if (state.locale !== 'zh-CN') return summary;
+  if (getLocale() !== 'zh-CN') return summary;
   const exact = dictionary.find(([source]) => source === summary);
   if (exact) return exact[1];
   let best: [string, string] | null = null;
@@ -4224,7 +4263,7 @@ export function translateTaskSummary(t: (key: string, params?: Record<string, st
 }
 
 export function translateEventSummary(t: (key: string, params?: Record<string, string | number>) => string, summary: string): string {
-  if (state.locale !== 'zh-CN') return summary;
+  if (getLocale() !== 'zh-CN') return summary;
   let translated = translateBackendSummary(t, summary, eventSummaryTranslations);
   // 任务类事件的事件摘要直接使用任务 summary（英文），在事件词典未命中时
   // 回退到任务摘要词典，避免 zh-CN 下任务事件摘要显示英文。
@@ -5355,7 +5394,7 @@ Object.assign(messages['zh-CN'], {
 Object.assign(messages.en, {
   'settingsPage.section.appearance': 'Appearance',
   'appearance.title': 'Appearance',
-  'appearance.description': 'Choose the panel theme, Mica background, and accent color. Settings are stored on the server.',
+  'appearance.description': 'Choose the panel theme, background, and accent color. Settings are stored on the server.',
   'appearance.theme.label': 'Theme',
   'appearance.theme.system': 'Automatic',
   'appearance.theme.light': 'Light',
@@ -5384,7 +5423,7 @@ Object.assign(messages.en, {
   'appearance.background.preview': 'Background preview',
   'appearance.background.manage': 'Manage background',
   'appearance.background.uploading': 'Uploading image…',
-  'appearance.background.hint': 'JPEG or PNG, up to 8 MB. The image is stored on the server and used as the Mica base.',
+  'appearance.background.hint': 'JPEG or PNG, up to 8 MB. The image is stored on the server and used as the page backdrop.',
   'appearance.preset.aurora': 'Aurora',
   'appearance.preset.dusk': 'Dusk',
   'appearance.preset.mist': 'Mist',
@@ -5402,7 +5441,7 @@ Object.assign(messages.en, {
 Object.assign(messages['zh-CN'], {
   'settingsPage.section.appearance': '外观',
   'appearance.title': '外观',
-  'appearance.description': '选择界面主题、Mica 背景与强调色；这些设置保存在服务器上。',
+  'appearance.description': '选择界面主题、背景与强调色；这些设置保存在服务器上。',
   'appearance.theme.label': '外观',
   'appearance.theme.system': '自动',
   'appearance.theme.light': '浅色',
@@ -5431,7 +5470,7 @@ Object.assign(messages['zh-CN'], {
   'appearance.background.preview': '背景预览',
   'appearance.background.manage': '管理背景',
   'appearance.background.uploading': '正在上传图片…',
-  'appearance.background.hint': '支持 JPEG/PNG，最大 8 MB。图片保存在服务器上，并作为 Mica 底图。',
+  'appearance.background.hint': '支持 JPEG/PNG，最大 8 MB。图片保存在服务器上，并作为页面背景图。',
   'appearance.preset.aurora': '极光',
   'appearance.preset.dusk': '暮色',
   'appearance.preset.mist': '薄雾',
@@ -6036,5 +6075,3 @@ Object.assign(messages['zh-CN'], {
   'secrets.empty': '暂无可查看的密钥内容。',
   'certificatesPage.publicKey': '公钥',
 });
-
-

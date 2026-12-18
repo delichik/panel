@@ -7,7 +7,7 @@
 <p>
   <img alt="状态：alpha" src="https://img.shields.io/badge/status-alpha-orange?style=flat-square">
   <img alt="Go 1.25" src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
-  <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-4FC08D?style=flat-square&amp;logo=vuedotjs&amp;logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black">
   <img alt="容器镜像" src="https://img.shields.io/badge/ghcr.io-delichik%2Fpanel-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white">
   <img alt="平台" src="https://img.shields.io/badge/linux-amd64%20%7C%20arm64-lightgrey?style=flat-square">
 </p>
@@ -77,7 +77,7 @@ docker compose up -d
   │ HTTPS 8443
   ▼
 Seamark Panel ── SSH ─────────────────► 被管服务器
-  │ Go + Vue                          ├─ panel-agent :9786（gRPC、mTLS）
+  │ Go + React                        ├─ panel-agent :9786（gRPC、mTLS）
   │                                   │    ├─ Docker Engine API
   │                                   │    ├─ APT / systemd / UFW
   │                                   │    └─ Nginx 网关、NFS 导出
@@ -159,7 +159,8 @@ internal/agent/                 Agent runtime：gRPC、Docker、NFS、探测
 internal/orchestrator/          应用期望/观测状态的协调
 internal/modules/               领域模块
 internal/platform/              配置、SQLite/ORM、日志、SSH、Linux 适配
-web/                            Vue 3 + TypeScript 前端
+web/                            React 19 + TypeScript 前端
+web-old/                        归档的旧前端（Seamark 半成品迁移，仅作参考）
 docs/                           部署说明、使用说明和验收规范
 ```
 

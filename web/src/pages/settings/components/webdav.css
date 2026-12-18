@@ -1,0 +1,62 @@
+/* WebDAV settings partition — local layout only; all colors come from tokens. */
+.webdav-section {
+  min-width: 0;
+}
+
+.webdav-inline-pad {
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.webdav-url-row,
+.webdav-password-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.webdav-url-row .webdav-url-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  width: auto;
+}
+
+.webdav-password-row__input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.webdav-password-row__input .ui-input {
+  width: 100%;
+}
+
+.webdav-mount-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.webdav-mount-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.webdav-mount-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .webdav-url-row .webdav-url-input,
+  .webdav-password-row__input {
+    flex-basis: 100%;
+  }
+}

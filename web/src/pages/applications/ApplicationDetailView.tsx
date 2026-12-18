@@ -1,0 +1,986 @@
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Activity,
+  ArrowLeft,
+  Download,
+  FileText,
+  History,
+  Pencil,
+  Play,
+  RefreshCcw,
+  ScrollText,
+  Square,
+  Trash2,
+  UploadCloud,
+} from '@/icons';
+import { applicationsApi } from '@/api/applications';
+import { serversApi } from '@/api/servers';
+import { saveBlobDownload } from '@/api/download';
+import { eventsPath, logsPath } from '@/api/activityReference';
+import type { ApplicationDto, ApplicationFile, ApplicationRuntime, ApplicationRuntimeInstance, Diagnostic, LifecycleOperation } from '@/types/applications';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  FormField,
+  InfoBar,
+  PropertyList,
+  Select,
+  Skeleton,
+  StatusBadge,
+  Switch,
+  Table,
+  Tabs,
+  useToast,
+} from '@/components/ui';
+import { useErrorDialog } from '@/components/ui/errorDialog';
+import { Page, PageBody, PageHeader } from '@/components/layout/Page';
+import { useI18n } from '@/i18n';
+import { useSessionStore } from '@/stores/session';
+import { formatDateTime } from '@/utils/datetime';
+import {
+  applicationNodeCounts,
+  applicationOperationStatus,
+  applicationPlanningError,
+  applicationRuntimePollDelay,
+  applicationStatus,
+  draftFromApplication,
+  hasBlockingDiagnostic,
+  instanceOperationStatus,
+  saveInputFromDraft,
+  shouldPollApplicationRuntime,
+  statusTone,
+  type AppDetailTab,
+} from './model';
+import { ContainerFileBrowser } from './ContainerFileBrowser';
+import { ApplicationLogsDialog } from './ApplicationLogsDialog';
+
+const DETAIL_TABS: AppDetailTab[] = ['runtime', 'routes', 'files', 'containerFiles', 'data'];
+const ACTIVE_OPERATION_STATUSES = new Set(['pending', 'queued', 'running', 'waiting', 'deploying', 'failed_retryable', 'execution_monitoring']);
+
+function asTab(value: string | null): AppDetailTab {
+  return value && (DETAIL_TABS as string[]).includes(value) ? (value as AppDetailTab) : 'runtime';
+}
+
+function dashboardOperationLink(appId: string, operation?: LifecycleOperation | null): string {
+  if (!operation) return eventsPath({ resourceType: 'application', resourceId: appId });
+  return eventsPath({
+    resourceType: 'application',
+    resourceId: appId,
+    operationId: operation.operationId || operation.id,
+    executionId: operation.executionId || operation.taskId,
+  });
+}
+
+function operationDiagnosticsLink(operation?: LifecycleOperation | null): string {
+  return logsPath({
+    operationId: operation?.operationId || operation?.id,
+    executionId: operation?.executionId || operation?.taskId,
+    level: 'info,warning,error',
+  });
+}
+
+function diagnosticDetailText(item: Diagnostic, t: (key: string, params?: Record<string, string | number>) => string): string {
+  const details = item.details ?? {};
+  const parts: string[] = [];
+  const domain = typeof details.domain === 'string' ? details.domain : '';
+  const path = typeof details.path === 'string' ? details.path : '';
+  const assetName = typeof details.assetName === 'string' ? details.assetName : '';
+  const serverId = typeof details.serverId === 'string' ? details.serverId : '';
+  if (domain) parts.push(`${t('appsUi.detail.domain')}: ${domain}`);
+  if (path) parts.push(`${t('appsUi.detail.path')}: ${path}`);
+  if (assetName) parts.push(`${t('applicationsPage.assetReferenceName')}: ${assetName}`);
+  if (serverId) parts.push(`${t('applicationsPage.server')}: ${serverId}`);
+  return parts.length ? ` — ${parts.join(' · ')}` : '';
+}
+
+/** Inline list of diagnostics; each entry is one semantic InfoBar. */
+export function ApplicationsDiagnosticsList({ items, emptyText = '' }: { items: Diagnostic[]; emptyText?: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="apps-diagnostics">
+      {items.map((item, index) => (
+        <InfoBar key={`${item.code}-${item.field ?? ''}-${index}`} tone={item.severity === 'error' ? 'danger' : item.severity === 'info' ? 'info' : 'warning'}>
+          {item.field ? `${item.field}: ` : ''}
+          {item.message}
+          {diagnosticDetailText(item, t)}
+        </InfoBar>
+      ))}
+      {!items.length ? <p className="apps-muted-text">{emptyText || t('applicationsPage.noDiagnostics')}</p> : null}
+    </div>
+  );
+}
+
+function OperationSummary({ appId, operation }: { appId: string; operation: LifecycleOperation }) {
+  const { t } = useI18n();
+  const monitoring = operation.status === 'execution_monitoring';
+  const verifying = !operation.stage && ACTIVE_OPERATION_STATUSES.has(operation.status);
+  return (
+    <div className="apps-operation">
+      <div className="apps-operation__head">
+        <Badge tone={monitoring ? 'info' : statusTone(instanceOperationStatus({ operation }))}>
+          {monitoring ? t('appsUi.runtime.monitoring') : verifying ? t('appsUi.runtime.verifying') : operation.status || '—'}
+        </Badge>
+        {operation.type ? <span className="apps-operation__type">{operation.type}</span> : null}
+        {operation.stage ? <span className="apps-mono-text">{operation.stage}</span> : null}
+        <Link className="apps-link" to={dashboardOperationLink(appId, operation)}>
+          <Activity size={13} aria-hidden="true" /> {t('appsUi.detail.viewOperation')}
+        </Link>
+        <Link className="apps-link" to={operationDiagnosticsLink(operation)}>
+          <ScrollText size={13} aria-hidden="true" /> {t('appsUi.detail.viewLogs')}
+        </Link>
+      </div>
+      <dl className="apps-operation__meta">
+        {operation.attempt !== undefined && operation.attempt !== null ? (
+          <div><dt>{t('appsUi.runtime.attempt')}</dt><dd>{operation.attempt}</dd></div>
+        ) : null}
+        {operation.nextRunAt ? (
+          <div><dt>{t('appsUi.runtime.nextRunAt')}</dt><dd>{formatDateTime(operation.nextRunAt, '—')}</dd></div>
+        ) : null}
+        {operation.errorCode ? <div><dt>{t('appsUi.runtime.errorCode')}</dt><dd className="apps-mono-text">{operation.errorCode}</dd></div> : null}
+        {operation.errorClass ? <div><dt>{t('appsUi.runtime.errorClass')}</dt><dd className="apps-mono-text">{operation.errorClass}</dd></div> : null}
+        {operation.monitorReasonCode ? <div><dt>{t('appsUi.runtime.monitorReason')}</dt><dd className="apps-mono-text">{operation.monitorReasonCode}</dd></div> : null}
+        {operation.evidenceDeadlineAt ? <div><dt>{t('appsUi.runtime.evidenceDeadline')}</dt><dd>{formatDateTime(operation.evidenceDeadlineAt, '—')}</dd></div> : null}
+        {operation.graceDeadlineAt ? <div><dt>{t('appsUi.runtime.graceDeadline')}</dt><dd>{formatDateTime(operation.graceDeadlineAt, '—')}</dd></div> : null}
+      </dl>
+      {operation.error || operation.errorDetail ? (
+        <p className="apps-operation__error">{operation.error || operation.errorDetail}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function RuntimeInstanceCard({ appId, instance }: { appId: string; instance: ApplicationRuntimeInstance }) {
+  const { t } = useI18n();
+  const operation = instance.operation;
+  const status = instanceOperationStatus(instance) || instance.status || instance.state || '';
+  const displayStatus = operation ? (operation.status === 'execution_monitoring' ? t('appsUi.runtime.monitoring') : status || '—') : (instance.status || instance.state || '—');
+  return (
+    <article className="apps-instance-card" data-testid="runtime-instance-card">
+      <header className="apps-instance-card__head">
+        <div className="apps-instance-card__title">
+          <span className="apps-instance-card__node">{instance.serverName || instance.serverId || '—'}</span>
+          <span className="apps-instance-card__container" title={instance.containerName || instance.containerId || ''}>
+            {instance.containerName || instance.containerId || instance.instanceId || instance.id || '—'}
+          </span>
+        </div>
+        <Badge tone={operation?.status === 'execution_monitoring' ? 'info' : statusTone(status)}>{displayStatus}</Badge>
+      </header>
+      <dl className="apps-instance-card__meta">
+        <div><dt>{t('appsUi.runtime.container')}</dt><dd className="apps-mono-text">{instance.containerName || instance.containerId || '—'}</dd></div>
+        <div><dt>{t('appsUi.runtime.generation')}</dt><dd>{instance.desiredGeneration != null ? `${instance.observedGeneration ?? '?'} / ${instance.desiredGeneration}` : '—'}</dd></div>
+        <div><dt>{t('appsUi.runtime.image')}</dt><dd className="apps-mono-text" title={instance.image || ''}>{instance.image || '—'}</dd></div>
+        <div><dt>{t('appsUi.runtime.updatedAt')}</dt><dd>{instance.updatedAt ? formatDateTime(instance.updatedAt, '—') : '—'}</dd></div>
+      </dl>
+      {instance.lastError ? <InfoBar tone="danger">{instance.lastError}</InfoBar> : null}
+      {operation ? <OperationSummary appId={appId} operation={operation} /> : null}
+    </article>
+  );
+}
+
+function RoutesTab({ app, serverNames }: { app: ApplicationDto; serverNames: Record<string, string> }) {
+  const { t } = useI18n();
+  const routes = app.reverseProxy ?? [];
+  if (!routes.length) {
+    return <EmptyState icon={<Activity size={20} />} title={t('applicationsPage.noRoutes')} description={t('applicationsPage.noRoutesHint')} />;
+  }
+  const serverLabel = (id: string) => serverNames[id] || id;
+  return (
+    <div className="apps-route-grid">
+      {routes.map((rule, index) => (
+        <section className="apps-card" key={`${rule.domain}-${index}`}>
+          <header className="apps-card__head">
+            <div className="apps-card__title">
+              <h3>{rule.domain || '—'}</h3>
+              <span className="apps-muted-text">→ :{rule.targetPort || '—'}</span>
+            </div>
+            <div className="apps-badge-row">
+              {rule.httpsEnabled !== false ? <Badge tone="success">HTTPS</Badge> : <Badge tone="neutral">HTTP</Badge>}
+              {rule.http2Enabled !== false ? <Badge tone="neutral">HTTP/2</Badge> : null}
+              {rule.http3Enabled === true ? <Badge tone="neutral">HTTP/3</Badge> : null}
+              {rule.anyAccess?.enabled ? <Badge tone="info">{t('applicationsPage.anyAccess')}</Badge> : null}
+            </div>
+          </header>
+          <dl className="apps-route-meta">
+            <div>
+              <dt>{t('applicationsPage.originServers')}</dt>
+              <dd>
+                {(rule.originServerIds ?? []).length
+                  ? rule.originServerIds.map(serverLabel).join(', ')
+                  : t('appsUi.detail.derivedOrigins')}
+              </dd>
+            </div>
+            {rule.httpPortMode ? <div><dt>{t('appsUi.detail.httpPortMode')}</dt><dd>{rule.httpPortMode}</dd></div> : null}
+            {rule.clientMaxBodySize ? <div><dt>client_max_body_size</dt><dd className="apps-mono-text">{rule.clientMaxBodySize}</dd></div> : null}
+            {rule.anyAccess?.enabled ? (
+              <div><dt>{t('applicationsPage.loadBalancingStrategy')}</dt><dd>{rule.anyAccess.strategy || 'round_robin'}</dd></div>
+            ) : null}
+          </dl>
+          <div className="apps-card__section">
+            <h4 className="apps-card__subtitle">{t('appsUi.detail.paths')}</h4>
+            {rule.paths?.length ? (
+              <ul className="apps-path-list">
+                {rule.paths.map((path, pathIndex) => {
+                  const options = path.options;
+                  return (
+                    <li key={`${path.path}-${pathIndex}`} className="apps-path-item">
+                      <code className="apps-path-item__path">{path.path || '/'}</code>
+                      {options ? (
+                        <div className="apps-path-item__chips">
+                          {options.gzipMode && options.gzipMode !== 'inherit' ? <Badge tone="neutral">gzip: {options.gzipMode}</Badge> : null}
+                          {options.webSocketMode && options.webSocketMode !== 'off' ? <Badge tone="neutral">ws: {options.webSocketMode}</Badge> : null}
+                          {options.clientMaxBodySizeMb ? <Badge tone="neutral">body: {options.clientMaxBodySizeMb} MB</Badge> : null}
+                          {options.connectTimeoutSeconds ? <Badge tone="neutral">connect: {options.connectTimeoutSeconds}s</Badge> : null}
+                          {options.readTimeoutSeconds ? <Badge tone="neutral">read: {options.readTimeoutSeconds}s</Badge> : null}
+                          {options.sendTimeoutSeconds ? <Badge tone="neutral">send: {options.sendTimeoutSeconds}s</Badge> : null}
+                          {(options.requestHeaders?.length ?? 0) > 0 ? <Badge tone="neutral">{t('applicationsPage.requestHeaders')}: {options.requestHeaders!.length}</Badge> : null}
+                          {(options.responseHeaders?.length ?? 0) > 0 ? <Badge tone="neutral">{t('applicationsPage.responseHeaders')}: {options.responseHeaders!.length}</Badge> : null}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="apps-muted-text">{t('applicationsPage.noPathsHint')}</p>}
+            {rule.customServerDirectives?.length ? (
+              <div className="apps-directive-preview">
+                <span className="apps-muted-text">{t('appsUi.detail.customDirectives')}</span>
+                <code>{rule.customServerDirectives.join('\n')}</code>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export interface ApplicationDetailViewProps {
+  applicationId: string;
+  onBack: () => void;
+  onOpenEdit: (applicationId: string) => void;
+}
+
+/**
+ * Application detail page (UI-APP-002/003/004/005/006/008/009/010/011/024).
+ * Owns the tab state in the URL, runtime polling, lifecycle actions and the
+ * persistent-data / delete workflows.
+ */
+export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: ApplicationDetailViewProps) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const notifyError = useErrorDialog();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = asTab(searchParams.get('tab'));
+
+  const canEdit = useSessionCan('applications.edit');
+  const canDeploy = useSessionCan('applications.deploy');
+
+  const [app, setApp] = useState<ApplicationDto | null>(null);
+  const [detailLoading, setDetailLoading] = useState(true);
+  const [detailError, setDetailError] = useState('');
+  const [runtime, setRuntime] = useState<ApplicationRuntime | null>(null);
+  const [runtimeLoading, setRuntimeLoading] = useState(false);
+  const [runtimeError, setRuntimeError] = useState('');
+  const [files, setFiles] = useState<ApplicationFile[]>([]);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [filesError, setFilesError] = useState('');
+  const [serverNames, setServerNames] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState('');
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteDetail, setDeleteDetail] = useState<ApplicationDto | null>(null);
+  const [deletePersistent, setDeletePersistent] = useState(false);
+  const [deleteAcknowledge, setDeleteAcknowledge] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [downloadingData, setDownloadingData] = useState(false);
+  const [dataServerId, setDataServerId] = useState('');
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreAcknowledge, setRestoreAcknowledge] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const appSeq = useRef(0);
+  const runtimeSeq = useRef(0);
+  const filesSeq = useRef(0);
+  const runtimeRef = useRef<ApplicationRuntime | null>(null);
+  runtimeRef.current = runtime;
+  const pollCountRef = useRef(0);
+  const pollStartRef = useRef(0);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  const loadDetail = useCallback(async (silent = false) => {
+    const seq = ++appSeq.current;
+    if (!silent) {
+      setDetailLoading(true);
+      setDetailError('');
+    }
+    try {
+      const result = await applicationsApi.get(applicationId);
+      if (seq !== appSeq.current) return;
+      setApp(result);
+      setDetailError('');
+    } catch (err) {
+      if (seq !== appSeq.current) return;
+      setDetailError(err instanceof Error ? err.message : t('applicationsPage.loadFailed'));
+    } finally {
+      if (seq === appSeq.current) setDetailLoading(false);
+    }
+  }, [applicationId, t]);
+
+  const loadFiles = useCallback(async (silent = false) => {
+    const seq = ++filesSeq.current;
+    if (!silent) {
+      setFilesLoading(true);
+      setFilesError('');
+    }
+    try {
+      const result = await applicationsApi.listFiles(applicationId);
+      if (seq !== filesSeq.current) return;
+      setFiles(result ?? []);
+      setFilesError('');
+    } catch (err) {
+      if (seq !== filesSeq.current) return;
+      setFilesError(err instanceof Error ? err.message : t('common.loadFailed'));
+    } finally {
+      if (seq === filesSeq.current) setFilesLoading(false);
+    }
+  }, [applicationId, t]);
+
+  const loadRuntime = useCallback(async (silent = false) => {
+    const seq = ++runtimeSeq.current;
+    if (!silent) {
+      setRuntimeLoading(true);
+      setRuntimeError('');
+    }
+    try {
+      const result = await applicationsApi.runtime(applicationId);
+      if (seq !== runtimeSeq.current) return;
+      setRuntime(result);
+      setRuntimeError('');
+    } catch (err) {
+      if (seq !== runtimeSeq.current) return;
+      setRuntimeError(err instanceof Error ? err.message : t('applicationsPage.runtimeUnavailable'));
+      if (!silent) setRuntime(null);
+    } finally {
+      if (seq === runtimeSeq.current) setRuntimeLoading(false);
+    }
+  }, [applicationId, t]);
+
+  useEffect(() => {
+    // Reset everything when the selected application changes so stale runtime /
+    // errors from the previous application never render.
+    appSeq.current += 1;
+    runtimeSeq.current += 1;
+    filesSeq.current += 1;
+    pollCountRef.current = 0;
+    pollStartRef.current = 0;
+    setApp(null);
+    setRuntime(null);
+    setFiles([]);
+    setDetailError('');
+    setRuntimeError('');
+    setFilesError('');
+    setLogsOpen(false);
+    setDeleteOpen(false);
+    setRestoreOpen(false);
+    setRestoreFile(null);
+    setDataServerId('');
+    setBusy('');
+    void loadDetail();
+    void loadRuntime();
+    void loadFiles();
+  }, [applicationId, loadDetail, loadRuntime, loadFiles]);
+
+  useEffect(() => {
+    let cancelled = false;
+    serversApi.list({}).then((list) => {
+      if (cancelled) return;
+      const map: Record<string, string> = {};
+      for (const server of list ?? []) map[server.id] = server.name || server.id;
+      setServerNames(map);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  // Auto-select the single persistent data node; multi-node requires an explicit choice.
+  useEffect(() => {
+    const nodes = app?.persistentServers ?? [];
+    setDataServerId((current) => (current && nodes.includes(current) ? current : nodes.length === 1 ? nodes[0] : ''));
+  }, [app?.persistentServers]);
+
+  // Bounded background polling: active instance operations or planning errors.
+  // At most 24 polls / 2 minutes, aligned with the earliest nextRunAt, paused
+  // while the document is hidden.
+  useEffect(() => {
+    if (!runtime || !shouldPollApplicationRuntime(runtime)) {
+      if (!runtime) {
+        pollCountRef.current = 0;
+        pollStartRef.current = 0;
+      }
+      return;
+    }
+    if (pollCountRef.current === 0) pollStartRef.current = Date.now();
+    if (pollCountRef.current >= 24 || Date.now() - pollStartRef.current > 120_000) return;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (document.hidden) return;
+      timer = window.setTimeout(() => {
+        if (document.hidden) return;
+        pollCountRef.current += 1;
+        void loadRuntime(true);
+      }, applicationRuntimePollDelay(runtime));
+    };
+    schedule();
+    const onVisibility = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = undefined;
+      if (!document.hidden) schedule();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [runtime, loadRuntime]);
+
+  const reloadAll = useCallback(async () => {
+    await Promise.all([loadDetail(true), loadRuntime(true), loadFiles(true)]);
+  }, [loadDetail, loadRuntime, loadFiles]);
+
+  function changeTab(next: string) {
+    setSearchParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (next === 'runtime') nextParams.delete('tab');
+      else nextParams.set('tab', next);
+      return nextParams;
+    });
+  }
+
+  async function runOperation(name: string, fn: () => Promise<{ operationId?: string; taskId?: string; deploymentId?: string; noChange?: boolean }>, successKey: string) {
+    setBusy(name);
+    try {
+      const result = await fn();
+      if (result?.noChange) {
+        toast.info(t('appsUi.deploy.noChange'));
+      } else {
+        const id = result?.operationId || result?.deploymentId || result?.taskId || '';
+        toast.success(id ? t(successKey, { id }) : t(`${successKey}Noop`));
+      }
+    } catch (err) {
+      notifyError(t('appsUi.action.failed'), err);
+    } finally {
+      await reloadAll();
+      setBusy('');
+    }
+  }
+
+  async function changeAutoUpdate(next: boolean) {
+    if (!app || busy) return;
+    setBusy('autoUpdate');
+    let sessionId = '';
+    try {
+      const input = { ...saveInputFromDraft(draftFromApplication(app)), autoUpdateEnabled: next };
+      const session = await applicationsApi.beginEditSession(app.id);
+      sessionId = session.id;
+      const patched = await applicationsApi.patchEditSession(session.id, session.revision, input);
+      const preview = await applicationsApi.previewEditSession(session.id, patched.revision);
+      if (hasBlockingDiagnostic(preview.diagnostics)) {
+        await applicationsApi.discardEditSession(session.id).catch(() => {});
+        sessionId = '';
+        notifyError(t('appsUi.autoUpdate.blocked'), undefined);
+        return;
+      }
+      const committed = await applicationsApi.commitEditSession(patched, preview);
+      sessionId = '';
+      setApp(committed.application);
+      toast.success(t('v3.common.saved'));
+    } catch (err) {
+      if (sessionId) await applicationsApi.discardEditSession(sessionId).catch(() => {});
+      notifyError(t('appsUi.autoUpdate.failed'), err);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function requestDelete() {
+    if (busy) return;
+    setBusy('delete-prepare');
+    try {
+      // Re-read the full detail before showing the confirmation so persistent
+      // data state is authoritative; a failed reload never opens the dialog.
+      const detail = await applicationsApi.get(applicationId);
+      setDeleteDetail(detail);
+      setDeletePersistent(Boolean(detail.hasPersistentData));
+      setDeleteAcknowledge(false);
+      setDeleteOpen(true);
+    } catch (err) {
+      notifyError(t('appsUi.delete.prepareFailed'), err);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteDetail) return;
+    setBusy('delete');
+    try {
+      if (!deleteAcknowledge) return;
+      await applicationsApi.delete(applicationId, deletePersistent);
+      toast.success(t('applicationsPage.deleted'));
+      setDeleteOpen(false);
+      onBack();
+    } catch (err) {
+      notifyError(t('appsUi.delete.failed'), err);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function downloadPersistentData() {
+    if (!app || !dataServerId) return;
+    setDownloadingData(true);
+    try {
+      const result = await applicationsApi.downloadPersistentData(app.id, dataServerId);
+      saveBlobDownload(result);
+      toast.success(t('applicationsPage.downloadStarted'));
+    } catch (err) {
+      notifyError(t('appsUi.data.downloadFailed'), err);
+    } finally {
+      setDownloadingData(false);
+    }
+  }
+
+  function pickRestoreFile(file: File | null) {
+    if (!file) return;
+    setRestoreFile(file);
+    setRestoreAcknowledge(false);
+    setRestoreOpen(true);
+  }
+
+  async function confirmRestore() {
+    if (!app || !restoreFile || !restoreAcknowledge) return;
+    setRestoring(true);
+    try {
+      const result = await applicationsApi.restorePersistentData(app.id, restoreFile);
+      const id = (result as { operationId?: string; taskId?: string } | undefined)?.operationId || (result as { taskId?: string } | undefined)?.taskId || '';
+      toast.success(id ? t('applicationsPage.restoreAccepted', { id }) : t('applicationsPage.restoreAcceptedWithoutId'));
+      setRestoreOpen(false);
+      setRestoreFile(null);
+      if (restoreInputRef.current) restoreInputRef.current.value = '';
+    } catch (err) {
+      notifyError(t('appsUi.data.restoreFailed'), err);
+    } finally {
+      setRestoring(false);
+    }
+  }
+
+  const nodeCounts = useMemo(() => (app ? applicationNodeCounts(app, runtime) : { healthy: 0, abnormal: 0, deploying: 0 }), [app, runtime]);
+  const planningError = app ? applicationPlanningError(app, runtime) : undefined;
+  const instances = runtime?.instances ?? [];
+  const dataNodes = app?.persistentServers ?? [];
+  const persistent = Boolean(app?.hasPersistentData || app?.persistentPath);
+
+  if (detailLoading && !app) {
+    return (
+      <Page>
+        <PageHeader
+          back={<Button variant="ghost" size="sm" icon={<ArrowLeft size={16} />} onClick={onBack}>{t('appsUi.backToApps')}</Button>}
+          title={t('routes.applications.title')}
+        />
+        <PageBody>
+          <div className="apps-stack" aria-busy="true" aria-label={t('v3.common.loading')}>
+            <Skeleton height={40} />
+            <Skeleton height={140} />
+            <Skeleton height={220} />
+          </div>
+        </PageBody>
+      </Page>
+    );
+  }
+
+  if (detailError && !app) {
+    return (
+      <Page>
+        <PageHeader
+          back={<Button variant="ghost" size="sm" icon={<ArrowLeft size={16} />} onClick={onBack}>{t('appsUi.backToApps')}</Button>}
+          title={t('routes.applications.title')}
+        />
+        <PageBody>
+          <EmptyState
+            title={t('common.loadFailed')}
+            description={detailError}
+            action={<Button variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading} onClick={() => void loadDetail()}>{t('v3.common.retry')}</Button>}
+          />
+        </PageBody>
+      </Page>
+    );
+  }
+
+  if (!app) return null;
+
+  const detailActions = (
+    <div className="apps-detail-actions">
+      <Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading || runtimeLoading} onClick={() => void reloadAll()}>{t('v3.common.refresh')}</Button>
+      <Button size="sm" variant="secondary" icon={<ScrollText size={14} />} onClick={() => setLogsOpen(true)}>{t('applicationsPage.logs')}</Button>
+      <Button size="sm" variant="secondary" icon={<History size={14} />} onClick={() => navigate(eventsPath({ resourceType: 'application', resourceId: app.id }))}>
+        {t('appsUi.detail.records')}
+      </Button>
+      {canEdit ? (
+        <Button size="sm" variant="secondary" icon={<Pencil size={14} />} disabled={!canEdit} onClick={() => onOpenEdit(applicationId)}>{t('v3.common.edit')}</Button>
+      ) : null}
+      {canDeploy ? (
+        <>
+          <Button size="sm" variant="primary" icon={<Play size={14} />} loading={busy === 'deploy'} disabled={!canDeploy || busy !== ''} onClick={() => void runOperation('deploy', () => applicationsApi.deploy(applicationId), 'appsUi.deploy.accepted')}>{t('applicationsPage.sync')}</Button>
+          <Button size="sm" variant="secondary" icon={<Square size={14} />} loading={busy === 'stop'} disabled={!canDeploy || !app.enabled || busy !== ''} onClick={() => setStopOpen(true)}>{t('applicationsPage.disable')}</Button>
+          <Button size="sm" variant="secondary" icon={<UploadCloud size={14} />} loading={busy === 'image'} disabled={!canDeploy || !app.imageUpdateAvailable || busy !== ''} onClick={() => void runOperation('image', () => applicationsApi.updateImage(applicationId), 'appsUi.image.accepted')}>{t('applicationsPage.updateImage')}</Button>
+        </>
+      ) : null}
+      {canEdit ? (
+        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} loading={busy === 'delete-prepare'} disabled={!canEdit || busy !== ''} onClick={() => void requestDelete()}>{t('v3.common.delete')}</Button>
+      ) : null}
+    </div>
+  );
+
+  const tabItems = [
+    { value: 'runtime', label: t('applicationsPage.runtime') },
+    { value: 'routes', label: t('applicationsPage.routes'), badge: app.reverseProxy?.length ? String(app.reverseProxy.length) : undefined },
+    { value: 'files', label: t('applicationsPage.files'), badge: files.length ? String(files.length) : undefined },
+    { value: 'containerFiles', label: t('applicationsPage.containerFiles') },
+    { value: 'data', label: t('applicationsPage.persistentData') },
+  ];
+
+  return (
+    <Page>
+      <PageHeader
+        back={<Button variant="ghost" size="sm" icon={<ArrowLeft size={16} />} onClick={onBack}>{t('appsUi.backToApps')}</Button>}
+        title={(
+          <span className="apps-title-row">
+            <span className="apps-title-row__name">{app.name}</span>
+            <StatusBadge status={applicationStatus(app, runtime)} domain="generic" label={app.enabled ? t('applicationsPage.status.enabled') : t('applicationsPage.status.disabled')} tone={app.enabled ? 'success' : 'neutral'} />
+            {nodeCounts.healthy > 0 ? <Badge tone="success">{t('appsUi.bucket.healthy', { count: nodeCounts.healthy })}</Badge> : null}
+            {nodeCounts.abnormal > 0 ? <Badge tone="danger">{t('appsUi.bucket.abnormal', { count: nodeCounts.abnormal })}</Badge> : null}
+            {nodeCounts.deploying > 0 ? <Badge tone="warning">{t('appsUi.bucket.deploying', { count: nodeCounts.deploying })}</Badge> : null}
+          </span>
+        )}
+        description={app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : undefined}
+        actions={detailActions}
+      />
+      <PageBody>
+        <div className="apps-stack">
+          {detailError ? (
+            <InfoBar tone="warning" closable onClose={() => setDetailError('')}>
+              {detailError}
+            </InfoBar>
+          ) : null}
+          {planningError ? (
+            <InfoBar tone="danger" title={t('appsUi.detail.planningBlocked')}>
+              <div className="apps-inline-error">
+                <span>{planningError.message}</span>
+                <span className="apps-inline-error__actions">
+                  <Link className="apps-link" to={eventsPath({ resourceType: 'application', resourceId: app.id, operationId: planningError.operationId })}>
+                    <Activity size={13} aria-hidden="true" /> {t('appsUi.detail.viewOperation')}
+                  </Link>
+                  <Link className="apps-link" to={logsPath({ operationId: planningError.operationId, level: 'info,warning,error' })}>
+                    <ScrollText size={13} aria-hidden="true" /> {t('appsUi.detail.viewLogs')}
+                  </Link>
+                </span>
+              </div>
+            </InfoBar>
+          ) : null}
+          {app.reconcileStopped ? (
+            <InfoBar tone="warning" title={t('appsUi.detail.reconcileStopped')}>{t('applicationsPage.reconcileStoppedHint')}</InfoBar>
+          ) : null}
+          {app.lastError && !planningError ? (
+            <InfoBar tone="danger" title={t('appsUi.detail.lastError')}>{app.lastError}</InfoBar>
+          ) : null}
+
+          <section className="apps-card apps-overview">
+            <header className="apps-card__head">
+              <h2 className="apps-card__title-text">{t('appsUi.detail.overview')}</h2>
+              <div className="apps-autoupdate">
+                <Switch
+                  checked={app.autoUpdateEnabled !== false}
+                  disabled={!canEdit || busy !== ''}
+                  label={t('appsUi.detail.autoUpdate')}
+                  description={t('appsUi.detail.autoUpdateHint')}
+                  onChange={(next) => void changeAutoUpdate(next)}
+                />
+              </div>
+            </header>
+            <PropertyList
+              columns={2}
+              items={[
+                { label: t('applicationsPage.image'), value: app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : '—', wide: true },
+                { label: t('applicationsPage.namespace'), value: app.namespace || '—', mono: true },
+                { label: t('appsUi.detail.generation'), value: String(app.generation ?? '—') },
+                { label: t('appsUi.detail.deploymentTargets'), value: app.deploymentMode === 'all' ? t('applicationsPage.allServers') : (app.deploymentServers ?? []).map((id) => serverNames[id] || id).join(', ') || '—' },
+                { label: t('appsUi.detail.updatedAt'), value: formatDateTime(app.updatedAt, '—') },
+                { label: t('appsUi.detail.persistentPath'), value: app.persistentPath || '—', mono: true },
+                { label: t('appsUi.detail.backup'), value: app.backupEnabled ? t('appsUi.detail.enabledOn') : t('appsUi.detail.enabledOff') },
+              ]}
+            />
+          </section>
+
+          <div className="apps-tabs-shell">
+            <Tabs tabs={tabItems} value={tab} onChange={changeTab} ariaLabel={t('appsUi.detail.tabsLabel')} idPrefix="applications-tab" />
+          </div>
+
+          {tab === 'runtime' ? (
+            <section role="tabpanel" aria-labelledby="applications-tab-runtime" className="apps-tab-panel">
+              {runtimeError ? (
+                <EmptyState
+                  title={t('applicationsPage.runtimeUnavailable')}
+                  description={runtimeError}
+                  action={<Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={runtimeLoading} onClick={() => void loadRuntime()}>{t('v3.common.retry')}</Button>}
+                />
+              ) : runtimeLoading && !runtime ? (
+                <div className="apps-stack" aria-busy="true"><Skeleton height={90} /><Skeleton height={150} /><Skeleton height={150} /></div>
+              ) : (
+                <>
+                  <section className="apps-card">
+                    <header className="apps-card__head">
+                      <div className="apps-card__title">
+                        <h2 className="apps-card__title-text">{t('appsUi.detail.runtimeSummary')}</h2>
+                        {runtime?.status ? <Badge tone={runtime.status === 'running' ? 'success' : 'neutral'}>{runtime.status}</Badge> : null}
+                        {runtime?.operation ? (
+                          <Badge tone={runtime.operation.status === 'execution_monitoring' ? 'info' : statusTone(applicationOperationStatus(runtime))}>
+                            {runtime.operation.status === 'execution_monitoring' ? t('appsUi.runtime.monitoring') : applicationOperationStatus(runtime) || '—'}
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <div className="apps-badge-row">
+                        {nodeCounts.healthy > 0 ? <Badge tone="success">{t('appsUi.bucket.healthy', { count: nodeCounts.healthy })}</Badge> : null}
+                        {nodeCounts.abnormal > 0 ? <Badge tone="danger">{t('appsUi.bucket.abnormal', { count: nodeCounts.abnormal })}</Badge> : null}
+                        {nodeCounts.deploying > 0 ? <Badge tone="warning">{t('appsUi.bucket.deploying', { count: nodeCounts.deploying })}</Badge> : null}
+                        {runtime?.observedAt ? <span className="apps-muted-text">{formatDateTime(runtime.observedAt, '')}</span> : null}
+                      </div>
+                    </header>
+                    {runtime?.operation ? <OperationSummary appId={app.id} operation={runtime.operation} /> : null}
+                    {runtime?.planningError ? (
+                      <InfoBar tone="danger" title={t('appsUi.detail.planningBlocked')}>{runtime.planningError.message}</InfoBar>
+                    ) : null}
+                    {!runtime?.operation && !runtime?.planningError && !nodeCounts.healthy && !nodeCounts.abnormal && !nodeCounts.deploying ? (
+                      <EmptyState compact title={t('applicationsPage.noRuntime')} description={t('applicationsPage.noRuntimeHint')} />
+                    ) : null}
+                  </section>
+
+                  {instances.length ? (
+                    <div className="apps-instance-grid">
+                      {instances.map((instance, index) => (
+                        <RuntimeInstanceCard key={instance.id || instance.instanceId || instance.containerName || index} appId={app.id} instance={instance} />
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState title={t('applicationsPage.noInstances')} description={t('applicationsPage.noInstancesHint')} />
+                  )}
+                </>
+              )}
+            </section>
+          ) : null}
+
+          {tab === 'routes' ? (
+            <section role="tabpanel" aria-labelledby="applications-tab-routes" className="apps-tab-panel">
+              <RoutesTab app={app} serverNames={serverNames} />
+            </section>
+          ) : null}
+
+          {tab === 'files' ? (
+            <section role="tabpanel" aria-labelledby="applications-tab-files" className="apps-tab-panel">
+              {filesError ? (
+                <EmptyState
+                  title={t('common.loadFailed')}
+                  description={filesError}
+                  action={<Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={filesLoading} onClick={() => void loadFiles()}>{t('v3.common.retry')}</Button>}
+                />
+              ) : filesLoading && !files.length ? (
+                <div className="apps-stack" aria-busy="true"><Skeleton height={38} /><Skeleton height={120} /></div>
+              ) : !files.length ? (
+                <EmptyState icon={<FileText size={20} />} title={t('applicationsPage.noFiles')} description={t('applicationsPage.noFilesHint')} />
+              ) : (
+                <Table density="sm" stickyHeader>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('common.name')}</th>
+                      <th scope="col">{t('applicationsPage.fileKind')}</th>
+                      <th scope="col">{t('appsUi.files.size')}</th>
+                      <th scope="col">{t('appsUi.files.updatedAt')}</th>
+                      <th scope="col" className="apps-cell-right">{t('v3.common.actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {files.map((file) => (
+                      <tr key={file.name}>
+                        <td><span className="apps-file-name"><FileText size={14} aria-hidden="true" />{file.name}</span></td>
+                        <td><Badge tone="neutral">{file.kind}</Badge></td>
+                        <td className="apps-mono-cell">{file.size} B</td>
+                        <td className="apps-mono-cell">{formatDateTime(file.updatedAt, '—')}</td>
+                        <td className="apps-cell-right">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Download size={14} />}
+                            loading={busy === `download:${file.name}`}
+                            onClick={async () => {
+                              setBusy(`download:${file.name}`);
+                              try {
+                                const result = await applicationsApi.downloadFile(app.id, file.name, file.name);
+                                saveBlobDownload(result);
+                              } catch (err) {
+                                notifyError(t('appsUi.files.downloadFailed'), err);
+                              } finally {
+                                setBusy('');
+                              }
+                            }}
+                          >
+                            {t('appsUi.files.download')}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+            </section>
+          ) : null}
+
+          {tab === 'containerFiles' ? (
+            <section role="tabpanel" aria-labelledby="applications-tab-containerFiles" className="apps-tab-panel">
+              <div className="apps-card apps-card--pad">
+                <ContainerFileBrowser applicationId={app.id} instances={instances} loading={runtimeLoading && !runtime} />
+              </div>
+            </section>
+          ) : null}
+
+          {tab === 'data' ? (
+            <section role="tabpanel" aria-labelledby="applications-tab-data" className="apps-tab-panel">
+              <div className="apps-data-grid">
+                <section className="apps-card apps-card--pad">
+                  <h2 className="apps-card__title-text">{t('applicationsPage.persistentData')}</h2>
+                  <p className="apps-muted-text">{t('applicationsPage.persistentDataHint')}</p>
+                  {!dataNodes.length && !app.persistentPath ? (
+                    <EmptyState compact title={t('applicationsPage.persistentDataUnavailable')} description={t('appsUi.data.unavailableHint')} />
+                  ) : (
+                    <>
+                      <FormField label={t('applicationsPage.persistentDataNode')} hint={dataNodes.length > 1 ? t('appsUi.data.multiNodeHint') : undefined}>
+                        <Select
+                          value={dataServerId}
+                          placeholder={t('applicationsPage.selectPersistentDataNode')}
+                          options={dataNodes.map((id) => ({ value: id, label: serverNames[id] || id }))}
+                          disabled={!dataNodes.length || downloadingData}
+                          onChange={(event) => setDataServerId(event.target.value)}
+                        />
+                      </FormField>
+                      <div className="apps-data-actions">
+                        <Button
+                          variant="secondary"
+                          icon={<Download size={15} />}
+                          loading={downloadingData}
+                          disabled={!dataServerId}
+                          onClick={() => void downloadPersistentData()}
+                        >
+                          {t('applicationsPage.downloadPersistentData')}
+                        </Button>
+                        {app.persistentPath ? null : <span className="apps-muted-text">{t('appsUi.data.noPersistentPathHint')}</span>}
+                      </div>
+                    </>
+                  )}
+                </section>
+
+                <section className="apps-card apps-card--pad">
+                  <h2 className="apps-card__title-text">{t('applicationsPage.restorePersistentData')}</h2>
+                  <p className="apps-muted-text">{t('appsUi.data.restoreHint')}</p>
+                  <div className="apps-restore-row">
+                    <input
+                      ref={restoreInputRef}
+                      id="apps-restore-file"
+                      type="file"
+                      accept=".zip,application/zip,application/x-zip-compressed"
+                      className="apps-file-input"
+                      disabled={!app.persistentPath || restoring}
+                      onChange={(event) => pickRestoreFile(event.target.files?.[0] ?? null)}
+                    />
+                    {!app.persistentPath ? (
+                      <p className="apps-muted-text">{t('appsUi.data.noPersistentPathHint')}</p>
+                    ) : (
+                      <p className="apps-muted-text">{t('appsUi.data.restoreHint2')}</p>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </PageBody>
+
+      <ApplicationLogsDialog open={logsOpen} applicationId={app.id} applicationName={app.name} onOpenChange={setLogsOpen} />
+
+      <ConfirmDialog
+        open={stopOpen}
+        onOpenChange={setStopOpen}
+        tone="danger"
+        title={t('applicationsPage.disable')}
+        description={t('appsUi.stop.description', { name: app.name })}
+        confirmLabel={t('applicationsPage.disable')}
+        cancelLabel={t('v3.common.cancel')}
+        loading={busy === 'stop'}
+        onConfirm={() => { setStopOpen(false); void runOperation('stop', () => applicationsApi.stop(applicationId), 'appsUi.stop.accepted'); }}
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={(next) => { if (busy !== 'delete') setDeleteOpen(next); }}
+        tone="danger"
+        title={deletePersistent ? t('appsUi.delete.persistentTitle') : t('applicationsPage.deleteApplicationTitle')}
+        description={deletePersistent ? t('appsUi.delete.persistentDescription', { name: app.name }) : t('applicationsPage.deleteApplicationDescription', { name: app.name })}
+        confirmLabel={t('v3.common.delete')}
+        cancelLabel={t('v3.common.cancel')}
+        loading={busy === 'delete'}
+        onConfirm={() => { if (deleteAcknowledge) return confirmDelete(); return undefined; }}
+      >
+        {deletePersistent ? (
+          <InfoBar tone="danger" title={t('appsUi.delete.persistentImpactTitle')}>
+            {t('appsUi.delete.persistentImpact')}
+          </InfoBar>
+        ) : null}
+        <Checkbox
+          checked={deleteAcknowledge}
+          onChange={(event) => setDeleteAcknowledge(event.target.checked)}
+          label={deletePersistent ? t('appsUi.delete.persistentCheckbox') : t('appsUi.delete.checkbox')}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={restoreOpen}
+        onOpenChange={(next) => { if (!restoring) { setRestoreOpen(next); if (!next) { setRestoreFile(null); setRestoreAcknowledge(false); if (restoreInputRef.current) restoreInputRef.current.value = ''; } } }}
+        tone="danger"
+        title={t('applicationsPage.restorePersistentData')}
+        description={t('appsUi.restore.confirmDescription', { name: app.name, file: restoreFile?.name || '' })}
+        confirmLabel={t('applicationsPage.restorePersistentData')}
+        cancelLabel={t('v3.common.cancel')}
+        loading={restoring}
+        onConfirm={() => { if (restoreAcknowledge) return confirmRestore(); return undefined; }}
+      >
+        <InfoBar tone="warning">{t('appsUi.restore.impact')}</InfoBar>
+        <Checkbox
+          checked={restoreAcknowledge}
+          onChange={(event) => setRestoreAcknowledge(event.target.checked)}
+          label={t('appsUi.restore.checkbox')}
+        />
+      </ConfirmDialog>
+    </Page>
+  );
+}
+
+/** Session permission helper kept local so the component stays testable without the store. */
+function useSessionCan(permission: string): boolean {
+  const can = useSessionStore((state) => state.can);
+  const permissions = useSessionStore((state) => state.permissions);
+  void permissions;
+  return can(permission);
+}
+
+export default ApplicationDetailView;

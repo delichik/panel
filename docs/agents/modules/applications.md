@@ -29,8 +29,8 @@
 
 ## 前端入口
 
-- 应用 + 设施页面族（v4 阶段 5）：`web/src/views/applications/index.vue`；`/applications/apps` 与 `/applications/facility-apps` 是菜单中的独立入口（后者用户可见名称为「设施」），不使用顶层互切 tabs。
-- 页面派生逻辑和草稿校验：`web/src/views/applications/model.ts`
+- 应用 + 设施页面族（v4 阶段 5）：`web/src/pages/applications/ApplicationsPage.tsx`（列表/编辑/详情见同目录 `ApplicationListView.tsx`、`ApplicationEditorView.tsx`、`ApplicationDetailView.tsx`）；`/applications/apps` 与 `/applications/facility-apps` 是菜单中的独立入口（后者用户可见名称为「设施」），不使用顶层互切 tabs。
+- 页面派生逻辑和草稿校验：`web/src/pages/applications/model.ts`、`templateLanguage.ts`、`assetFileManager.ts`（新 React 实现，实际导出以源码为准）
 - API：`web/src/api/applications.ts`
 - 设施应用 API：`web/src/api/facilityApps.ts`
 - 类型：`web/src/types/applications.ts`、`web/src/types/facilityApps.ts`
@@ -132,13 +132,13 @@
 
 ## Application Editor Command Fields
 
-- `ApplicationEditor.vue` 的可视化编辑只维护 appspec `command` 有序数组。每一行是一个 argv 项，编辑器不得按空格拆分用户输入。
+- `ApplicationEditor.tsx` 的可视化编辑只维护 appspec `command` 有序数组。每一行是一个 argv 项，编辑器不得按空格拆分用户输入。
 - `command` 表示完整容器命令数组，包含可执行文件、flag 和参数值；运行时写入 Docker `Cmd`，不得翻译成 `Entrypoint`。
 - 后端 appspec 校验允许多个非空 `command` 项，空 command 项会正规化为未设置，避免不填写 command 时阻塞保存。
 - 应用编辑器使用隐藏独立 `EditorPage`：正文按基本信息、运行设置、网络与访问、环境与存储、部署目标、应用文件顺序连续展开，右侧 sticky 摘要展示保存前检查、变更数量、编辑状态和检查结果；顶部只保留表单编辑，不提供分区切换。创建页强调名称和镜像的起步配置；编辑页强调当前修改和保存结果。
 - 应用编辑器的可视化草稿必须是结构化数据，不得把容器环境变量、部署服务器、端口、挂载或反向代理规则压成 JSON/多行文本作为主要交互。复杂重复项使用“摘要列表 + 新增/编辑对话框 + 删除确认”，对话框内使用独立克隆草稿，取消不得污染主草稿。
 - 端口映射对话框提供 TCP/UDP 协议选择（新建默认 TCP）和“由 Panel 管理防火墙规则”开关（默认关闭）；开关仅在固定宿主机端口存在时可用。摘要必须区分协议、固定/动态端口以及“防火墙由 Panel 管理”或“防火墙不变”，关闭开关不得表述成防火墙已关闭。
-- 应用反向代理规则对话框必须通过明确 DTO 克隆函数创建独立草稿，不能对 Vue reactive Proxy 直接调用 `structuredClone`；只有点击保存才替换 `form.reverseProxy` 中对应规则，新建或编辑后取消不得留下空规则、空 Path 或高级选项修改。每个 Path 的高级字段复用 `RoutePathAdvancedFields.vue`。
+- 应用反向代理规则对话框必须通过明确 DTO 克隆函数创建独立草稿，不能对 React reactive Proxy 直接调用 `structuredClone`；只有点击保存才替换 `form.reverseProxy` 中对应规则，新建或编辑后取消不得留下空规则、空 Path 或高级选项修改。每个 Path 的高级字段复用 `RoutePathAdvancedFields.tsx`。
 - 应用反向代理规则的源站集合完全由后端计算：`源站 = 应用部署目标 ∩ 设施全局网关节点`（`selected` 模式取部署服务器，`all` 模式取全部全局网关节点）。前端不提供也不提交源站：保存请求中的 `originServerIds` 与 `anyAccess.primaryOriginServerId` 一律被忽略，当不存在处理；后端保存时重新计算并校验。对话框只读展示自动源站，无可用的源站时提示选择属于网关节点的部署目标。`primary_backup` 策略下前端只排列源站优先级 `anyAccess.originPriority`（首位即主源站，其余按序为备），主源站由后端据此推导。源站集合在保存后变化（网关或部署目标变更）时，后端对存储的优先级做**前向投影**而不是报错：仍存在的服务器保留用户排列的相对顺序，被移除的服务器丢弃，新增服务器按序追加——避免陈旧优先级卡死后续保存与自动协调。`AnyAccess` 开启后所有全局网关节点都部署域名，非源站节点通过入口网关转发到源站；`anyAccess.relayServerIds` 为空表示所有非源站全局网关节点，非空表示只在这些指定节点生成转发。转发节点必须属于全局网关节点且不能是源站节点。策略只允许 `round_robin`、`primary_backup`、`ip_hash`。
 - 应用反向代理域名在设施路由、其他应用代理规则和 Panel 入口之间全局唯一；同一规则下可配置多个 Path，不允许通过多个所有者共享域名。
 - 反向代理域名在保存与渲染阶段按 DNS hostname 规则校验（支持单个 `*.` 通配前缀），Path 排除 `# ? \` 等 nginx 特殊字符，校验失败返回结构化 `application_reverse_proxy_domain_invalid` / `application_reverse_proxy_path_invalid` 错误。
@@ -195,7 +195,7 @@
 - The editor pending-change diff normalizes both the saved application and the current draft through the same pipeline (`draftFromApplication` + `saveInputFromDraft`), so YAML round-trip formatting and defaulted route options do not surface as a fake changed entry when the editor is opened without edits.
 - 服务器选择器（部署目标、网关节点、源服务器、Panel 入口）展示全部服务器，不再只显示已被应用或设施引用的服务器；部署目标选择器对 agent 未兼容或不可达的服务器显示禁用原因，避免用户误选后到部署阶段才失败。
 - 编辑器确认放弃未保存修改并离开后，路由切换必须同步清理脏状态和弹窗状态，避免同一组件实例被复用后再次导航仍弹出放弃确认。
-- 应用与设施编辑器有未保存修改时的离开/取消保护统一使用 `web/src/components/ui/ConfirmDialog.vue`，不再使用浏览器原生 `window.confirm`；路由离开保护先取消导航并弹出确认框，确认后再按原目标路径继续导航，取消则保持当前编辑状态。
+- 应用与设施编辑器有未保存修改时的离开/取消保护统一使用 `web/src/components/ui/ConfirmDialog.tsx`，不再使用浏览器原生 `window.confirm`；路由离开保护先取消导航并弹出确认框，确认后再按原目标路径继续导航，取消则保持当前编辑状态。
 - The editor must preserve local validation, patch draft, validate, preview, commit, and dirty guard behavior. File mutations still use application edit-session file/archive endpoints.
 
 ## Durable Application Edit Sessions

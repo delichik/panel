@@ -1,12 +1,11 @@
 import { fileURLToPath, URL } from 'node:url';
-import vue from '@vitejs/plugin-vue';
+import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import tailwindcss from '@tailwindcss/vite';
 
 const backendProxyTarget = process.env.PANEL_WEB_PROXY_TARGET ?? 'http://127.0.0.1:8080';
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [react()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -14,9 +13,6 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Editors/agents may write atomically through temporary files under src/.
-    // Watching those transient entries can throw EBUSY and kill the dev server,
-    // so ignore temp files/directories entirely.
     watch: {
       ignored: ['**/.*.tmpdir/**', '**/.*.tmp', '**/*.tmpdir/**'],
     },
@@ -25,39 +21,15 @@ export default defineConfig({
         target: backendProxyTarget,
         changeOrigin: true,
       },
-      '/webdav': {
+      // `/webdav` (no trailing slash) is the SPA route that renders the
+      // WebDAV settings page; only the `/webdav/` mount belongs to the
+      // backend WebDAV server. Proxying the bare prefix made the page return
+      // the backend's 404/502 instead of the app shell during `vite dev`.
+      '/webdav/': {
         target: backendProxyTarget,
         changeOrigin: true,
       },
     },
   },
-  build: {
-    rollupOptions: {
-      output: {
-        // Stable vendor chunks: route-level code splitting keeps every page
-        // family in its own async chunk, and these manual chunks stop the
-        // heavy third-party libs from being merged back into the entry chunk.
-        // Keep each emitted chunk below the 500 kB warning threshold.
-        manualChunks: {
-          'vue-vendor': ['vue', 'vue-router', 'pinia'],
-          'code-editor': [
-            '@codemirror/state',
-            '@codemirror/view',
-            '@codemirror/commands',
-            '@codemirror/search',
-            '@codemirror/language',
-            '@codemirror/lang-json',
-            '@codemirror/lang-yaml',
-            '@codemirror/legacy-modes/mode/dockerfile',
-            '@codemirror/legacy-modes/mode/nginx',
-            '@codemirror/legacy-modes/mode/properties',
-            '@codemirror/legacy-modes/mode/shell',
-            '@lezer/highlight',
-          ],
-          echarts: ['echarts', 'vue-echarts'],
-          yaml: ['yaml'],
-        },
-      },
-    },
-  },
+  build: {},
 });

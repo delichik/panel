@@ -1,0 +1,113 @@
+import type { ExtraMessageModule } from '../extra';
+
+/**
+ * Access management (users & roles) copy added during the React rewrite.
+ * Legacy `access.*`, `routes.access.*`, `auth.newPassword*` and `common.*`
+ * keys already live in the base dictionary and are reused, not duplicated.
+ */
+const messages: ExtraMessageModule = {
+  en: {
+    'accessPage.sectionTabs': 'Access management sections',
+    'accessPage.userColumn': 'User',
+    'accessPage.searchUsers': 'Search users',
+    'accessPage.statusFilter': 'Filter by status',
+    'accessPage.clearFilters': 'Clear filters',
+    'accessPage.usersCount': 'Users: {count}',
+    'accessPage.usersEmptyHint': 'Create a user and assign at least one role.',
+    'accessPage.you': 'You',
+    'accessPage.mustChangePassword': 'Must change password',
+    'accessPage.moreActionsFor': 'More actions for {name}',
+    'accessPage.roleSearchPlaceholder': 'Search by role name or description…',
+    'accessPage.searchRoles': 'Search roles',
+    'accessPage.rolesCount': 'Roles: {count}',
+    'accessPage.rolesEmptyHint': 'Create a role to group permissions, then assign it to users.',
+    'accessPage.deleteRoleAria': 'Delete role {name}',
+    'accessPage.catalogLoading': 'Loading permissions…',
+    'accessPage.catalogLoadFailed': 'Unable to load permissions.',
+    'accessPage.noGrantablePermissions': 'No grantable permissions are available.',
+    'accessPage.builtinRoleFixed': 'Built-in role; its assignment cannot be changed.',
+    'accessPage.validationUsernameRequired': 'Enter a username.',
+    'accessPage.validationUsernameLength': 'Username must be 3–64 characters.',
+    'accessPage.validationUsernameFormat': 'Use only letters, digits, dots, underscores, or hyphens.',
+    'accessPage.validationPasswordRequired': 'Enter an initial password.',
+    'accessPage.validationResetPasswordRequired': 'Enter a new password.',
+    'accessPage.validationPasswordTooLong': 'Password is too long (maximum 72 bytes).',
+    'accessPage.validationDisplayNameRequired': 'Display name is required.',
+    'accessPage.validationRoleNameRequired': 'Enter a role name.',
+    'accessPage.validationRoleNameTooLong': 'Role name must be 80 characters or fewer.',
+    'accessPage.validationPermissionsRequired': 'Select at least one permission.',
+    'accessPage.usernameHint':
+      '3–64 characters using letters, digits, dots, underscores, or hyphens. The username cannot be changed after creation.',
+    'accessPage.usernameLockedHint': 'The username cannot be changed.',
+    'accessPage.createUserDescription':
+      'Create a sign-in account and assign its roles. The initial password must be changed at first sign-in.',
+    'accessPage.editUserDescription': 'Update the display name and role assignments. The username cannot be changed.',
+    'accessPage.passwordHint': 'At least 8 characters. The user must change it at first sign-in.',
+    'accessPage.rolesHint': 'The user receives all permissions from the selected roles.',
+    'accessPage.passwordMinHint': 'At least 8 characters.',
+    'accessPage.resetPasswordDescription':
+      'Set a new temporary password for “{name}”. Existing sessions are revoked and the user must change it at next sign-in.',
+    'accessPage.disableUserTitle': 'Disable user',
+    'accessPage.disableUserConfirm':
+      'Disable “{name}”? The user is signed out immediately and cannot sign in again until the account is re-enabled.',
+    'accessPage.userEnabled': 'User enabled.',
+    'accessPage.userDisabled': 'User disabled.',
+    'accessPage.userStatusFailed': 'Unable to update the user status.',
+    'accessPage.roleImpact':
+      'Assigned to {count} users. Permission changes take effect immediately for everyone with this role.',
+    'accessPage.roleImpactNew': 'New roles take effect after they are assigned to a user.',
+    'accessPage.roleInUseImpact':
+      'This role is still assigned to {count} users. Reassign them before deleting; the server rejects deleting a role that is still in use.',
+  },
+  'zh-CN': {
+    'accessPage.sectionTabs': '访问管理分区',
+    'accessPage.userColumn': '用户',
+    'accessPage.searchUsers': '搜索用户',
+    'accessPage.statusFilter': '按状态筛选',
+    'accessPage.clearFilters': '清除筛选',
+    'accessPage.usersCount': '用户：{count}',
+    'accessPage.usersEmptyHint': '创建用户并为其分配至少一个角色。',
+    'accessPage.you': '当前用户',
+    'accessPage.mustChangePassword': '需修改密码',
+    'accessPage.moreActionsFor': '“{name}”的更多操作',
+    'accessPage.roleSearchPlaceholder': '按角色名称或描述搜索…',
+    'accessPage.searchRoles': '搜索角色',
+    'accessPage.rolesCount': '角色：{count}',
+    'accessPage.rolesEmptyHint': '创建角色以组合权限，再将其分配给用户。',
+    'accessPage.deleteRoleAria': '删除角色“{name}”',
+    'accessPage.catalogLoading': '正在加载权限……',
+    'accessPage.catalogLoadFailed': '加载权限目录失败。',
+    'accessPage.noGrantablePermissions': '没有可授予的权限。',
+    'accessPage.builtinRoleFixed': '内置角色，不可更改其分配。',
+    'accessPage.validationUsernameRequired': '请输入用户名。',
+    'accessPage.validationUsernameLength': '用户名长度需为 3–64 个字符。',
+    'accessPage.validationUsernameFormat': '仅可使用字母、数字、点、下划线或连字符。',
+    'accessPage.validationPasswordRequired': '请输入初始密码。',
+    'accessPage.validationResetPasswordRequired': '请输入新密码。',
+    'accessPage.validationPasswordTooLong': '密码过长（最多 72 字节）。',
+    'accessPage.validationDisplayNameRequired': '请输入显示名称。',
+    'accessPage.validationRoleNameRequired': '请输入角色名称。',
+    'accessPage.validationRoleNameTooLong': '角色名称不能超过 80 个字符。',
+    'accessPage.validationPermissionsRequired': '请至少选择一项权限。',
+    'accessPage.usernameHint': '3–64 个字符，仅限字母、数字、点、下划线或连字符；创建后不可修改。',
+    'accessPage.usernameLockedHint': '用户名不可修改。',
+    'accessPage.createUserDescription': '创建登录账户并分配角色，用户首次登录时必须修改初始密码。',
+    'accessPage.editUserDescription': '可修改显示名称和角色分配，用户名不可修改。',
+    'accessPage.passwordHint': '至少 8 个字符，用户首次登录时必须修改。',
+    'accessPage.rolesHint': '用户将获得所选角色的全部权限（取并集）。',
+    'accessPage.passwordMinHint': '至少 8 个字符。',
+    'accessPage.resetPasswordDescription':
+      '为“{name}”设置新的临时密码。现有会话将被撤销，用户下次登录时必须修改密码。',
+    'accessPage.disableUserTitle': '禁用用户',
+    'accessPage.disableUserConfirm': '禁用“{name}”？该用户将立即被注销，且在重新启用前无法登录。',
+    'accessPage.userEnabled': '用户已启用。',
+    'accessPage.userDisabled': '用户已禁用。',
+    'accessPage.userStatusFailed': '更新用户状态失败。',
+    'accessPage.roleImpact': '已分配给 {count} 个用户。权限变更会立即对拥有该角色的所有用户生效。',
+    'accessPage.roleImpactNew': '新角色在分配给用户后生效。',
+    'accessPage.roleInUseImpact':
+      '该角色仍分配给 {count} 个用户。请先调整这些用户的角色后再删除；服务端会拒绝删除仍在使用的角色。',
+  },
+};
+
+export default messages;

@@ -10,11 +10,11 @@
 
 ## 前端入口
 
-- 系统日志页面族：`web/src/views/system-events/`（菜单与标题为“系统日志”，路由保持 `/system-events`）
+- 事件与日志页面族：`web/src/pages/events/`（`EventsPage.tsx`）与 `web/src/pages/logs/`（`LogsPage.tsx`）；新路由为 `/events`、`/logs`（以 `web/src/app/router.tsx` 为准），旧 `/system-events` 页面已随 `web-old` 归档。
 - API：`web/src/api/systemEvents.ts`
 - 类型：`web/src/types/systemEvents.ts`
 - Mock：`web/src/mocks/runtimeEvents.ts`，由 `web/src/mocks/browser.ts` 挂载同名正式路径。
-- 导航：`web/src/components/shell/navModel.ts`
+- 导航：`web/src/components/layout/navModel.ts` 与 `web/src/app/navigation.ts`
 - 路由：`web/src/router/index.ts`
 
 ## API 范围

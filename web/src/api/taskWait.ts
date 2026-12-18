@@ -1,9 +1,7 @@
 import { ApiError } from './client';
-import { useI18n } from '@/i18n';
+import { t } from '@/i18n';
 import { tasksApi } from './tasks';
 import type { TaskDto } from '@/types/tasks';
-
-const { t } = useI18n();
 
 const terminalStatuses = new Set(['completed', 'failed', 'failed_retryable', 'blocked', 'cancelled']);
 const POLL_INTERVAL_MS = 750;

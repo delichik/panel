@@ -1,0 +1,230 @@
+@import '../events/ops-shared.css';
+
+/* JSONL log workbench (/logs) — page-specific layout on the shared ops kit. */
+
+.logs-filterbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.logs-field {
+  min-width: 0;
+}
+
+.logs-field--search {
+  flex: 1 1 280px;
+  min-width: 200px;
+  max-width: 480px;
+}
+
+.logs-field--level {
+  flex: 0 1 auto;
+  width: 260px;
+  max-width: 100%;
+}
+
+.logs-context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.logs-context__meta {
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logs-context__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+.logs-table {
+  min-width: 860px;
+}
+
+.logs-col-time {
+  width: 196px;
+}
+
+.logs-col-event {
+  width: 168px;
+}
+
+.logs-col-message {
+  width: auto;
+}
+
+.logs-row:hover {
+  background: var(--color-surface-muted);
+}
+
+.logs-cell-time {
+  white-space: nowrap;
+}
+
+.logs-time {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-caption);
+  color: var(--color-text);
+  margin-bottom: var(--space-1);
+  white-space: nowrap;
+}
+
+.logs-cell-event {
+  max-width: 180px;
+}
+
+.logs-event-link {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--color-primary);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.logs-event-link:hover {
+  text-decoration: underline;
+}
+
+.logs-event-link:focus-visible {
+  outline: 2px solid var(--color-focus-ring, var(--color-primary));
+  outline-offset: 2px;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.logs-cell-message {
+  min-width: 0;
+  max-width: 0;
+}
+
+.logs-msg {
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--text-caption);
+  line-height: 1.55;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.logs-msg--structured {
+  margin-top: var(--space-1);
+}
+
+.logs-structured {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-2);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.logs-structured__row {
+  display: grid;
+  grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.logs-structured dt {
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.logs-structured dd {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-caption);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.logs-cell-actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.logs-cell-actions .ui-button {
+  white-space: nowrap;
+}
+
+.ops-log-detail {
+  min-width: 0;
+}
+
+.ops-log-message {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  max-height: 260px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ops-break {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ops-muted {
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 767px) {
+  .logs-field--search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .logs-field--level {
+    flex: 1 1 200px;
+    width: auto;
+  }
+
+  .logs-table {
+    min-width: 760px;
+  }
+
+  .logs-col-time {
+    width: 172px;
+  }
+
+  .logs-col-event {
+    width: 140px;
+  }
+}

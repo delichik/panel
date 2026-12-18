@@ -133,7 +133,22 @@ import { acceptedAgentDeployment, completedTask, mockTasks, mockTaskLogs, mockTa
 import { resolveMockExecution } from './activity';
 import { mockEventsRoute } from './events';
 import { isNotificationsRoute, mockNotificationsRoute } from './notifications';
-import { confirmRestore, MockEventsSettingsError, MockWebDAVSettingsError, mockRuntimeSettings, mockServerVariables, restorePreflight, runRuntimeAutoUpdate, saveRuntimeAgent, saveRuntimeAutoUpdate, saveRuntimeBranding, saveRuntimeCertificates, saveRuntimeEvents, saveRuntimeGeneral, saveRuntimeSecurity, saveRuntimeWebDAV, saveServerVariables, settleMockRuntimeAutoUpdate, startExport } from './settings';
+import { getMockBackupPasswordInfo, getMockBackupSettingsSnapshot, MockBackupSettingsError, MockEventsSettingsError, MockWebDAVSettingsError, mockRuntimeSettings, mockServerVariables, resetMockBackupSettings, restoreMockBackupSettingsSnapshot, runRuntimeAutoUpdate, saveRuntimeAgent, saveRuntimeAutoUpdate, saveRuntimeBackup, saveRuntimeBranding, saveRuntimeCertificates, saveRuntimeEvents, saveRuntimeGeneral, saveRuntimeSecurity, saveRuntimeWebDAV, saveServerVariables, settleMockRuntimeAutoUpdate, startExport } from './settings';
+import {
+  confirmMockRestore,
+  deleteMockBackup,
+  getMockBackupRecord,
+  getMockBackupsSnapshot,
+  listMockBackups,
+  MockBackupError,
+  preflightMockRestore,
+  resetMockBackups,
+  restoreMockBackupRecord,
+  restoreMockBackupsSnapshot,
+  runMockApplicationsBackup,
+  runMockSystemBackup,
+  type MockRestoreInput,
+} from './backups';
 import { createMockImageRegistry, deleteMockImageRegistry, getMockImageRegistry, listMockImageRegistries, testMockImageRegistry, updateMockImageRegistry } from './registries';
 import {
   mockAppearance,
@@ -145,8 +160,24 @@ import {
 } from './appearance';
 import type { AppearanceUpdate } from '@/types/appearance';
 import type { ImageRegistrySaveInput } from '@/types/registries';
-import type { RuntimeAgentUpdate, RuntimeAutoUpdateUpdate, RuntimeBrandingUpdate, RuntimeCertificatesUpdate, RuntimeEventsUpdate, RuntimeGeneralUpdate, RuntimeSecurityUpdate, RuntimeWebDAVUpdate } from '@/types/settings';
-import { advanceExport, exportStatus, resetExport, restoreStatus } from './maintenance';
+import type { RuntimeAgentUpdate, RuntimeAutoUpdateUpdate, RuntimeBackupUpdate, RuntimeBrandingUpdate, RuntimeCertificatesUpdate, RuntimeEventsUpdate, RuntimeGeneralUpdate, RuntimeSecurityUpdate, RuntimeWebDAVUpdate } from '@/types/settings';
+import {
+  advanceExport,
+  beginMockRestorePending,
+  clearMockRestorePending,
+  exportStatus,
+  getMockMaintenanceSnapshot,
+  hasPendingMockRestore,
+  issueMockMaintenanceSession,
+  logoutMockMaintenance,
+  mockMaintenanceAuthorized,
+  resetExport,
+  resetMockMaintenance,
+  restoreMockMaintenanceSnapshot,
+  restoreStatus,
+  retryMockRestore,
+  submitMockRestorePassword,
+} from './maintenance';
 import { debugClearRuntimeDataStatus, debugDatabases, debugPprofStatus, debugRuntime, debugTasks, setDebugPprof, startDebugClearRuntimeData } from './debug';
 
 const nativeFetch = window.fetch.bind(window);
@@ -175,6 +206,144 @@ let mockPassword = 'admin';
 let mockUsername = 'admin';
 let mockPasswordChangeRequired = true;
 let mockAccessCredentials: Array<Record<string, unknown>> = [];
+
+/* ── Access management canary data (users / roles) ─────────────────────── */
+
+type MockAccessRole = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  permissionKeys: string[];
+  createdAt: string;
+};
+
+type MockAccessUser = {
+  id: string;
+  username: string;
+  displayName: string;
+  status: 'active' | 'disabled';
+  builtin: boolean;
+  mustChangePassword: boolean;
+  roles: Array<{ id: string; key?: string; name: string }>;
+  lastLoginAt?: string;
+  createdAt: string;
+};
+
+const mockAccessRoles: MockAccessRole[] = [
+  {
+    id: 'role_administrator',
+    key: 'administrator',
+    name: 'Administrator',
+    description: 'Built-in administrator',
+    builtin: true,
+    permissionKeys: [...mockPermissions],
+    createdAt: '2026-01-01T00:00:00Z',
+  },
+  {
+    id: 'role_operator',
+    key: 'operator',
+    name: 'Operator',
+    description: 'Day-to-day operations across servers and applications',
+    builtin: false,
+    permissionKeys: mockPermissions.filter(
+      (key) =>
+        !key.startsWith('access.') &&
+        !key.startsWith('settings.security') &&
+        (key.endsWith('.view') ||
+          ['servers.manage', 'servers.execute', 'applications.edit', 'applications.deploy', 'containers.manage', 'facilities.manage', 'tasks.manage', 'events.manage'].includes(key)),
+    ),
+    createdAt: '2026-02-10T08:00:00Z',
+  },
+  {
+    id: 'role_auditor',
+    key: 'auditor',
+    name: 'Auditor',
+    description: 'Read-only visibility for audits and reviews',
+    builtin: false,
+    permissionKeys: mockPermissions.filter((key) => key.endsWith('.view') && !key.startsWith('access.')),
+    createdAt: '2026-02-11T08:00:00Z',
+  },
+];
+
+const mockAccessUserSeeds: Array<[string, string]> = [
+  ['alice', 'Alice Zhang'],
+  ['bob', 'Bob Li'],
+  ['carol', 'Carol Wang'],
+  ['david', 'David Chen'],
+  ['erin', 'Erin Liu'],
+  ['frank', 'Frank Zhao'],
+  ['grace', 'Grace Sun'],
+  ['henry', 'Henry Zhou'],
+  ['iris', 'Iris Wu'],
+  ['jack', 'Jack Xu'],
+  ['karen', 'Karen Huang'],
+  ['leo', 'Leo Lin'],
+  ['mia', 'Mia He'],
+  ['noah', 'Noah Gao'],
+  ['olivia', 'Olivia Luo'],
+  ['peter', 'Peter Zheng'],
+  ['quinn', 'Quinn Liang'],
+  ['rose', 'Rose Xie'],
+  ['sam', 'Sam Tang'],
+  ['tina', 'Tina Cao'],
+  ['uma', 'Uma Deng'],
+  ['victor', 'Victor Peng'],
+  ['wendy', 'Wendy Zeng'],
+  ['zack', 'Zack Fang'],
+];
+
+let mockAccessUsers: MockAccessUser[] = [
+  {
+    id: 'usr_admin',
+    username: 'admin',
+    displayName: 'Administrator',
+    status: 'active',
+    builtin: true,
+    mustChangePassword: false,
+    roles: [{ id: 'role_administrator', key: 'administrator', name: 'Administrator' }],
+    lastLoginAt: '2026-12-16T22:15:00Z',
+    createdAt: '2026-01-01T00:00:00Z',
+  },
+  ...mockAccessUserSeeds.map(([username, displayName], index) => {
+    const roleIds =
+      index % 4 === 3
+        ? ['role_operator', 'role_auditor']
+        : index % 3 === 0
+          ? ['role_auditor']
+          : ['role_operator'];
+    const createdAt = new Date(Date.UTC(2026, 1, 12, 8, index)).toISOString();
+    return {
+      id: `usr_${username}`,
+      username,
+      displayName,
+      status: index % 5 === 4 ? ('disabled' as const) : ('active' as const),
+      builtin: false,
+      mustChangePassword: index % 7 === 0,
+      roles: roleIds.map((roleId) => {
+        const role = mockAccessRoles.find((item) => item.id === roleId)!;
+        return { id: role.id, key: role.key, name: role.name };
+      }),
+      lastLoginAt: index % 6 === 5 ? undefined : new Date(Date.UTC(2026, 11, 15, 9, index)).toISOString(),
+      createdAt,
+    };
+  }),
+];
+
+function mockAccessUsersView(): MockAccessUser[] {
+  // The built-in administrator mirrors the current login name so settings
+  // that rename the admin stay consistent with access management.
+  return mockAccessUsers.map((user) => (user.id === 'usr_admin' ? { ...user, username: mockUsername } : user));
+}
+
+function mockAccessRolesView() {
+  const users = mockAccessUsersView();
+  return mockAccessRoles.map((role) => ({
+    ...role,
+    userCount: users.filter((user) => user.roles.some((item) => item.id === role.id)).length,
+  }));
+}
 
 function authValidationEnabled() {
   return import.meta.env.VITE_PANEL_TEST_AUTH === 'true';
@@ -286,6 +455,41 @@ function serverProxyErrorResponse(err: unknown) {
   throw err;
 }
 
+/** 备份/恢复 mock 校验错误：返回契约错误码，并可携带 X-Restore-Upload-Id 等响应头。 */
+function backupErrorResponse(err: unknown) {
+  if (err instanceof MockBackupError) {
+    const body = JSON.stringify({ error: { code: err.code, message: err.message } });
+    return new Response(body, {
+      status: err.status,
+      headers: { 'Content-Type': 'application/json', ...(err.headers ?? {}) },
+    });
+  }
+  throw err;
+}
+
+/** 解析恢复 preflight/confirm 的请求体：JSON（uploadId/password/confirmOverwrite）或 multipart（file/password/confirmOverwrite）。 */
+async function restoreInput(init?: RequestInit): Promise<MockRestoreInput> {
+  const headers = new Headers(init?.headers);
+  const contentType = (headers.get('Content-Type') ?? headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.includes('application/json') || (!contentType && typeof init?.body === 'string')) {
+    const input = await body<{ uploadId?: string; password?: string; confirmOverwrite?: boolean | string }>(init);
+    return {
+      uploadId: typeof input.uploadId === 'string' ? input.uploadId : '',
+      password: typeof input.password === 'string' ? input.password : '',
+      confirmOverwrite: input.confirmOverwrite === true || input.confirmOverwrite === 'true',
+    };
+  }
+  const form = await formBody(init);
+  const fileValue = form.get('file');
+  const confirmValue = textField(form, 'confirmOverwrite');
+  return {
+    file: fileValue instanceof File ? fileValue : null,
+    uploadId: textField(form, 'uploadId'),
+    password: textField(form, 'password'),
+    confirmOverwrite: confirmValue === 'true',
+  };
+}
+
 function blobResponse(content: BlobPart, filename: string, contentType = 'application/octet-stream') {
   return new Response(content, {
     status: 200,
@@ -296,11 +500,97 @@ function blobResponse(content: BlobPart, filename: string, contentType = 'applic
   });
 }
 
-export function installMockApi() {
+/**
+ * 浏览器 Mock 状态快照键：仅 `installMockApi({ persist: true })` 使用，把备份/恢复相关内存态
+ * 写入 `sessionStorage`，用于模拟真实后端在整页导航（还原后跳转 `/maintenance/restore`）后仍然存活。
+ * 单元测试默认调用 `installMockApi()`，不持久化且每次完全重置。
+ */
+const MOCK_STATE_STORAGE_KEY = 'panel.mock.state';
+let mockPersistListenersBound = false;
+
+interface MockPersistedState {
+  version: 1;
+  backupSettings: unknown;
+  backups: unknown;
+  maintenance: unknown;
+}
+
+export interface InstallMockApiOptions {
+  /** 仅浏览器 Mock 模式启用：跨整页导航保留备份/恢复服务端状态（不持久化到 localStorage）。 */
+  persist?: boolean;
+}
+
+function readPersistedMockState(): MockPersistedState | null {
+  try {
+    const raw = window.sessionStorage?.getItem(MOCK_STATE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<MockPersistedState>;
+    if (parsed?.version !== 1) return null;
+    return parsed as MockPersistedState;
+  } catch {
+    return null;
+  }
+}
+
+function persistMockState() {
+  try {
+    const state: MockPersistedState = {
+      version: 1,
+      backupSettings: getMockBackupSettingsSnapshot(),
+      backups: getMockBackupsSnapshot(),
+      maintenance: getMockMaintenanceSnapshot(),
+    };
+    window.sessionStorage?.setItem(MOCK_STATE_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // sessionStorage 不可用（隐私模式/配额）时退化为纯内存 Mock。
+  }
+}
+
+function clearPersistedMockState() {
+  try {
+    window.sessionStorage?.removeItem(MOCK_STATE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** 清理 Mock 持久化快照；测试或切换回普通模式时调用。 */
+export function clearMockPersistedState() {
+  clearPersistedMockState();
+}
+
+export function installMockApi(options: InstallMockApiOptions = {}) {
+  const persist = options.persist === true;
   mockPassword = 'admin';
   mockUsername = 'admin';
   mockPasswordChangeRequired = authValidationEnabled();
-  window.fetch = async (input, init) => {
+  resetMockBackupSettings();
+  resetMockBackups();
+  resetMockMaintenance();
+  if (persist) {
+    const saved = readPersistedMockState();
+    if (saved) {
+      const settingsOk = restoreMockBackupSettingsSnapshot(saved.backupSettings);
+      const backupsOk = restoreMockBackupsSnapshot(saved.backups);
+      const maintenanceOk = restoreMockMaintenanceSnapshot(saved.maintenance);
+      if (!settingsOk || !backupsOk || !maintenanceOk) {
+        resetMockBackupSettings();
+        resetMockBackups();
+        resetMockMaintenance();
+        clearPersistedMockState();
+      }
+    }
+    // 首次安装即落一份初始快照：这样即使当前页还没发出 API 请求，刷新后也不会读到旧页面遗留的状态。
+    persistMockState();
+  } else {
+    clearPersistedMockState();
+  }
+  if (persist && !mockPersistListenersBound) {
+    mockPersistListenersBound = true;
+    window.addEventListener('pagehide', persistMockState);
+    window.addEventListener('beforeunload', persistMockState);
+  }
+  const mockFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const target = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(target, window.location.origin);
     if (!url.pathname.startsWith('/api/v1/')) return nativeFetch(input, init);
@@ -1169,6 +1459,17 @@ export function installMockApi() {
         throw err;
       }
     }
+    if (url.pathname === '/api/v1/settings/runtime/backups' && method(init) === 'PUT') {
+      try {
+        return json(saveRuntimeBackup(await body<RuntimeBackupUpdate>(init)));
+      } catch (err) {
+        if (err instanceof MockBackupSettingsError) return error(err.code, err.message, 422);
+        throw err;
+      }
+    }
+    if (url.pathname === '/api/v1/settings/runtime/backups/password' && method(init) === 'GET') {
+      return json(getMockBackupPasswordInfo());
+    }
     if (url.pathname === '/api/v1/settings/runtime/auto-update/run' && method(init) === 'POST') {
       const current = mockRuntimeSettings.autoUpdate;
       if (!current?.appsEnabled && !current?.packagesEnabled) {
@@ -1186,11 +1487,78 @@ export function installMockApi() {
       }
     }
     if (url.pathname === '/api/v1/backups/export' && method(init) === 'POST') return json(startExport(), 202);
-    if (url.pathname === '/api/v1/backups/restore/preflight' && method(init) === 'POST') return json(restorePreflight());
-    if (url.pathname === '/api/v1/backups/restore/confirm' && method(init) === 'POST') return json(confirmRestore());
+    if (url.pathname === '/api/v1/backups' && method(init) === 'GET') {
+      return json(listMockBackups({ kind: url.searchParams.get('kind'), applicationId: url.searchParams.get('applicationId') }));
+    }
+    if (url.pathname === '/api/v1/backups/system/run' && method(init) === 'POST') {
+      try {
+        return json(runMockSystemBackup(), 202);
+      } catch (err) {
+        return backupErrorResponse(err);
+      }
+    }
+    if (url.pathname === '/api/v1/backups/applications/run' && method(init) === 'POST') {
+      try {
+        const input = await body<{ applicationId?: string }>(init);
+        return json(runMockApplicationsBackup(input.applicationId), 202);
+      } catch (err) {
+        return backupErrorResponse(err);
+      }
+    }
+    if (url.pathname === '/api/v1/backups/restore/preflight' && method(init) === 'POST') {
+      try {
+        return json(preflightMockRestore(await restoreInput(init)));
+      } catch (err) {
+        return backupErrorResponse(err);
+      }
+    }
+    if (url.pathname === '/api/v1/backups/restore/confirm' && method(init) === 'POST') {
+      try {
+        const { pendingManifest, simulateFailure } = confirmMockRestore(await restoreInput(init));
+        beginMockRestorePending(pendingManifest, simulateFailure);
+        return json({ pending: true, restartSupported: true });
+      } catch (err) {
+        return backupErrorResponse(err);
+      }
+    }
+    const backupDownloadMatch = url.pathname.match(/^\/api\/v1\/backups\/([^/]+)\/download$/);
+    if (backupDownloadMatch && method(init) === 'GET') {
+      const record = getMockBackupRecord(decodeURIComponent(backupDownloadMatch[1]));
+      if (!record) return error('backup_not_found', 'Backup archive file no longer exists', 404);
+      return blobResponse(`mock backup archive: ${record.filename}`, record.filename);
+    }
+    const backupRestoreMatch = url.pathname.match(/^\/api\/v1\/backups\/([^/]+)\/restore$/);
+    if (backupRestoreMatch && method(init) === 'POST') {
+      try {
+        const result = restoreMockBackupRecord(decodeURIComponent(backupRestoreMatch[1]), await body<{ confirmOverwrite?: boolean; password?: string }>(init));
+        if ('restored' in result) return json(result);
+        beginMockRestorePending(result.pendingManifest);
+        return json({ pending: true, restartSupported: true });
+      } catch (err) {
+        return backupErrorResponse(err);
+      }
+    }
+    const backupRecordMatch = url.pathname.match(/^\/api\/v1\/backups\/([^/]+)$/);
+    if (backupRecordMatch && method(init) === 'DELETE') {
+      try {
+        deleteMockBackup(decodeURIComponent(backupRecordMatch[1]));
+        return new Response(null, { status: 204 });
+      } catch (err) {
+        return backupErrorResponse(err);
+      }
+    }
 
     if (url.pathname === '/api/v1/auth/login' && method(init) === 'POST') {
       const input = await body<{ username?: string; password?: string }>(init);
+      // 有待处理恢复时，登录接口进入独立的维护会话：token 与普通面板会话隔离，
+      // 并且只在 restore 待处理期间签发，普通登录行为保持不变。
+      if (hasPendingMockRestore()) {
+        const username = input.username?.trim() || mockUsername;
+        if (authValidationEnabled() && (username !== mockUsername || input.password !== mockPassword)) {
+          return error('unauthorized', 'Invalid username or password.', 401);
+        }
+        return json(issueMockMaintenanceSession(username));
+      }
       if (!authValidationEnabled()) {
         mockUsername = input.username?.trim() || mockUsername;
         resetExport();
@@ -1204,7 +1572,10 @@ export function installMockApi() {
       if (!authValidationEnabled()) return json(authSession());
       return authorization(init) === `Bearer ${mockAuthToken}` ? json(authSession()) : json({ authenticated: false });
     }
-    if (url.pathname === '/api/v1/auth/logout' && method(init) === 'POST') return json({ authenticated: false });
+    if (url.pathname === '/api/v1/auth/logout' && method(init) === 'POST') {
+      if (mockMaintenanceAuthorized(authorization(init))) logoutMockMaintenance();
+      return json({ authenticated: false });
+    }
     if (url.pathname === '/api/v1/auth/account' && method(init) === 'POST') {
       const input = await body<{ currentPassword?: string; username?: string; newPassword?: string }>(init);
       if (!authValidationEnabled()) {
@@ -1259,10 +1630,144 @@ export function installMockApi() {
       });
     }
     if (url.pathname === '/api/v1/users' && method(init) === 'GET') {
-      return json({ items: [{ id: 'usr_admin', username: mockUsername, displayName: 'Administrator', status: 'active', builtin: true, mustChangePassword: false, roles: [{ id: 'role_administrator', key: 'administrator', name: 'Administrator' }], createdAt: '2026-01-01T00:00:00Z' }], total: 1, page: 1, pageSize: 50 });
+      const { page, pageSize, q } = parseListPage(url);
+      const statusParam = url.searchParams.get('status');
+      const all = mockAccessUsersView();
+      const filtered = all.filter((user) => {
+        if (statusParam && user.status !== statusParam) return false;
+        if (q && !includesText(q, user.username, user.displayName, user.id, ...user.roles.map((role) => role.name))) return false;
+        return true;
+      });
+      const start = (page - 1) * pageSize;
+      return json({ items: filtered.slice(start, start + pageSize), total: filtered.length, page, pageSize });
+    }
+    if (url.pathname === '/api/v1/users' && method(init) === 'POST') {
+      const input = await body<{ username?: string; displayName?: string; password?: string; roleIds?: string[] }>(init);
+      const username = (input.username || '').trim();
+      if (username.length < 3) return error('username_invalid', 'Username must be at least 3 characters.', 422);
+      if (mockAccessUsers.some((user) => user.username.toLowerCase() === username.toLowerCase() || (user.id === 'usr_admin' && mockUsername.toLowerCase() === username.toLowerCase()))) {
+        return error('username_taken', 'Username is already in use.', 409);
+      }
+      if ((input.password || '').length < 8) return error('password_too_short', 'Password must be at least 8 characters.', 422);
+      const roles = (input.roleIds || []).map((roleId) => mockAccessRoles.find((role) => role.id === roleId)).filter(Boolean) as MockAccessRole[];
+      if (roles.length === 0) return error('roles_required', 'Select at least one role.', 422);
+      const now = new Date().toISOString();
+      const created: MockAccessUser = {
+        id: `usr_${Date.now().toString(36)}`,
+        username,
+        displayName: (input.displayName || '').trim() || username,
+        status: 'active',
+        builtin: false,
+        mustChangePassword: true,
+        roles: roles.map((role) => ({ id: role.id, key: role.key, name: role.name })),
+        createdAt: now,
+      };
+      mockAccessUsers.push(created);
+      return json(created, 201);
+    }
+    const userPasswordMatch = url.pathname.match(/^\/api\/v1\/users\/([^/]+)\/password$/);
+    if (userPasswordMatch && method(init) === 'POST') {
+      const found = mockAccessUsers.find((user) => user.id === userPasswordMatch[1]);
+      if (!found) return error('user_not_found', 'User was not found.', 404);
+      const input = await body<{ newPassword?: string }>(init);
+      const newPassword = input.newPassword || '';
+      if (newPassword.length < 8) return error('password_too_short', 'Password must be at least 8 characters.', 422);
+      if (new TextEncoder().encode(newPassword).length > 72) return error('password_too_long', 'Password must be at most 72 bytes.', 422);
+      found.mustChangePassword = true;
+      return json({ updated: true });
+    }
+    const userLogoutMatch = url.pathname.match(/^\/api\/v1\/users\/([^/]+)\/logout$/);
+    if (userLogoutMatch && method(init) === 'POST') {
+      const found = mockAccessUsers.find((user) => user.id === userLogoutMatch[1]);
+      if (!found) return error('user_not_found', 'User was not found.', 404);
+      return json({ signedOut: true });
+    }
+    const userMatch = url.pathname.match(/^\/api\/v1\/users\/([^/]+)$/);
+    if (userMatch) {
+      const found = mockAccessUsers.find((user) => user.id === userMatch[1]);
+      if (!found) return error('user_not_found', 'User was not found.', 404);
+      if (method(init) === 'PATCH') {
+        const input = await body<{ displayName?: string; status?: string; roleIds?: string[] }>(init);
+        if (found.builtin) {
+          if (input.status !== undefined && input.status !== 'active') return error('builtin_user_protected', 'The built-in administrator cannot be disabled.', 409);
+          if (input.roleIds !== undefined) return error('builtin_user_protected', 'The built-in administrator keeps all roles.', 409);
+        }
+        if (input.displayName !== undefined) found.displayName = input.displayName.trim() || found.username;
+        if (input.status === 'active' || input.status === 'disabled') {
+          if (!found.builtin) found.status = input.status;
+        }
+        if (input.roleIds !== undefined && !found.builtin) {
+          const roles = input.roleIds.map((roleId) => mockAccessRoles.find((role) => role.id === roleId)).filter(Boolean) as MockAccessRole[];
+          if (roles.length === 0) return error('roles_required', 'Select at least one role.', 422);
+          found.roles = roles.map((role) => ({ id: role.id, key: role.key, name: role.name }));
+        }
+        return json(found);
+      }
+      if (method(init) === 'DELETE') {
+        if (found.builtin) return error('builtin_user_protected', 'The built-in administrator cannot be deleted.', 409);
+        mockAccessUsers = mockAccessUsers.filter((user) => user.id !== found.id);
+        return new Response(null, { status: 204 });
+      }
     }
     if (url.pathname === '/api/v1/roles' && method(init) === 'GET') {
-      return json({ items: [{ id: 'role_administrator', key: 'administrator', name: 'Administrator', description: 'Built-in administrator', builtin: true, permissionKeys: mockPermissions, userCount: 1, createdAt: '2026-01-01T00:00:00Z' }] });
+      return json({ items: mockAccessRolesView() });
+    }
+    if (url.pathname === '/api/v1/roles' && method(init) === 'POST') {
+      const input = await body<{ name?: string; description?: string; permissionKeys?: string[] }>(init);
+      const name = (input.name || '').trim();
+      if (!name) return error('role_name_required', 'Role name is required.', 422);
+      if (mockAccessRoles.some((role) => role.name.toLowerCase() === name.toLowerCase())) {
+        return error('role_name_taken', 'A role with this name already exists.', 409);
+      }
+      const permissionKeys = [...new Set((input.permissionKeys || []).filter((key) => mockPermissions.includes(key)))];
+      const createdAt = new Date().toISOString();
+      const created: MockAccessRole = {
+        id: `role_${Date.now().toString(36)}`,
+        key: `custom_${mockAccessRoles.length + 1}`,
+        name,
+        description: (input.description || '').trim(),
+        builtin: false,
+        permissionKeys,
+        createdAt,
+      };
+      mockAccessRoles.push(created);
+      return json({ ...created, userCount: 0 }, 201);
+    }
+    const roleMatch = url.pathname.match(/^\/api\/v1\/roles\/([^/]+)$/);
+    if (roleMatch) {
+      const found = mockAccessRoles.find((role) => role.id === roleMatch[1]);
+      if (!found) return error('role_not_found', 'Role was not found.', 404);
+      if (method(init) === 'PATCH') {
+        const input = await body<{ name?: string; description?: string; permissionKeys?: string[] }>(init);
+        if (found.builtin && (input.name !== undefined || input.permissionKeys !== undefined)) {
+          return error('builtin_role_protected', 'The built-in administrator role cannot be renamed or narrowed.', 409);
+        }
+        const name = (input.name ?? found.name).trim();
+        if (!name) return error('role_name_required', 'Role name is required.', 422);
+        if (mockAccessRoles.some((role) => role.id !== found.id && role.name.toLowerCase() === name.toLowerCase())) {
+          return error('role_name_taken', 'A role with this name already exists.', 409);
+        }
+        found.name = name;
+        if (input.description !== undefined) found.description = input.description.trim();
+        if (input.permissionKeys !== undefined && !found.builtin) {
+          found.permissionKeys = [...new Set(input.permissionKeys.filter((key) => mockPermissions.includes(key)))];
+        }
+        // Keep mirrored role names on users in sync.
+        for (const user of mockAccessUsers) {
+          for (const role of user.roles) {
+            if (role.id === found.id) role.name = found.name;
+            if (role.id === found.id) role.key = found.key;
+          }
+        }
+        return json({ ...found, userCount: mockAccessUsers.filter((user) => user.roles.some((role) => role.id === found.id)).length });
+      }
+      if (method(init) === 'DELETE') {
+        if (found.builtin) return error('builtin_role_protected', 'The built-in administrator role cannot be deleted.', 409);
+        const inUse = mockAccessUsers.filter((user) => user.roles.some((role) => role.id === found.id)).length;
+        if (inUse > 0) return error('role_in_use', `Role is assigned to ${inUse} user(s).`, 409);
+        mockAccessRoles.splice(mockAccessRoles.indexOf(found), 1);
+        return new Response(null, { status: 204 });
+      }
     }
     if (url.pathname === '/api/v1/access-credentials' && method(init) === 'GET') {
       return json({
@@ -1308,10 +1813,38 @@ export function installMockApi() {
       if (!authorization(init)) return error('unauthorized', 'Maintenance token is required.', 401);
       return blobResponse('mock backup archive', `${decodeURIComponent(exportDownloadMatch[1])}.zip`);
     }
-    if (url.pathname === '/api/v1/restore/status' && method(init) === 'GET') return json(restoreStatus());
-    if (url.pathname === '/api/v1/restore/password' && method(init) === 'POST') return json(restoreStatus(), 202);
-    if (url.pathname === '/api/v1/restore/retry' && method(init) === 'POST') return json({ ...restoreStatus(), phase: 'password_required', progress: 10 }, 202);
-    if (url.pathname === '/api/v1/restore/clear-pending' && method(init) === 'POST') return json({ ...restoreStatus(), phase: 'completed', progress: 100 });
+    // 维护恢复接口只接受 restore_running 模式签发的独立维护 token；无/错 token 为 401，
+    // 面板侧恢复探测（不带 token）据此判断服务端已进入维护模式并跳转 /maintenance/restore。
+    const restoreRoute = ['/api/v1/restore/status', '/api/v1/restore/password', '/api/v1/restore/retry', '/api/v1/restore/clear-pending'].includes(url.pathname);
+    if (restoreRoute) {
+      if (!mockMaintenanceAuthorized(authorization(init))) {
+        return error('unauthorized', 'Authentication failed', 401);
+      }
+      try {
+        if (url.pathname === '/api/v1/restore/status' && method(init) === 'GET') {
+          return json(restoreStatus());
+        }
+        if (url.pathname === '/api/v1/restore/password' && method(init) === 'POST') {
+          const input = await body<{ expectedRevision?: number; password?: string }>(init);
+          return json(submitMockRestorePassword(input.expectedRevision, input.password ?? ''), 202);
+        }
+        if (url.pathname === '/api/v1/restore/retry' && method(init) === 'POST') {
+          const input = await body<{ expectedRevision?: number }>(init);
+          return json(retryMockRestore(input.expectedRevision), 202);
+        }
+        if (url.pathname === '/api/v1/restore/clear-pending' && method(init) === 'POST') {
+          const input = await body<{ expectedRevision?: number }>(init);
+          return json(clearMockRestorePending(input.expectedRevision));
+        }
+      } catch (err) {
+        if (err instanceof MockBackupError) {
+          // 409 冲突按真实维护应用返回“当前状态”而不是错误信封；前端据此重新加载状态。
+          if (err.status === 409) return json(restoreStatus(), 409);
+          return backupErrorResponse(err);
+        }
+        throw err;
+      }
+    }
 
     if (url.pathname === '/api/v1/debug/pprof' && method(init) === 'GET') return json(debugPprofStatus());
     if (url.pathname === '/api/v1/debug/pprof' && method(init) === 'PUT') {
@@ -1445,6 +1978,17 @@ export function installMockApi() {
 
     return error('mock_route_not_found', `Mock route not found: ${url.pathname}`, 404, { path: url.pathname });
   };
+  if (persist) {
+    // 每次 API 响应后落盘快照：`window.location` 整页跳转时模块内存会重建，
+    // 由 sessionStorage 中的快照模拟真实服务端状态继续存活（仅浏览器 Mock 模式）。
+    window.fetch = async (input, init) => {
+      const response = await mockFetch(input, init);
+      persistMockState();
+      return response;
+    };
+  } else {
+    window.fetch = mockFetch;
+  }
 }
 
 function parseListPage(url: URL) {

@@ -7,7 +7,7 @@
     <title>Seamark</title>
     <script>
       // Resolve the cached appearance before first paint so the boot overlay and
-      // Mica background never flash a different theme. The server remains the
+      // page background never flash a different theme. The server remains the
       // source of truth; this cache is refreshed right after the app boots.
       (function () {
         try {
@@ -38,8 +38,6 @@
           if (kind === 'image' && appearance && typeof appearance.thumbDataUrl === 'string' && appearance.thumbDataUrl) {
             root.style.setProperty('--panel-mica-thumb', 'url("' + appearance.thumbDataUrl + '")');
           }
-          // Reflect the saved UI language on <html lang> before first paint so
-          // browsers never treat the page as English after a Chinese switch.
           var locale = localStorage.getItem('panel.locale');
           if (locale === 'zh-CN' || locale === 'en') {
             document.documentElement.lang = locale;
@@ -51,9 +49,9 @@
     </script>
     <style>
       :root {
-        --boot-bg: #f3f3f3;
-        --boot-track: rgba(0, 0, 0, 0.12);
-        --boot-accent: #0078d4;
+        --boot-bg: #f5f7fa;
+        --boot-track: #e1e7ee;
+        --boot-accent: #1463d5;
       }
       :root[data-accent='teal'] { --boot-accent: #038387; }
       :root[data-accent='green'] { --boot-accent: #107c10; }
@@ -64,22 +62,15 @@
       :root[data-accent='purple'] { --boot-accent: #8764b8; }
       :root[data-accent='gray'] { --boot-accent: #69797e; }
       :root[data-theme='dark'] {
-        --boot-bg: #202020;
-        --boot-track: rgba(255, 255, 255, 0.12);
-        --boot-accent: color-mix(in srgb, #0078d4 45%, white);
+        --boot-bg: #0d151f;
+        --boot-track: #2b3848;
+        --boot-accent: #7ebaff;
       }
-      :root[data-theme='dark'][data-accent='teal'] { --boot-accent: color-mix(in srgb, #038387 55%, white); }
-      :root[data-theme='dark'][data-accent='green'] { --boot-accent: color-mix(in srgb, #107c10 55%, white); }
-      :root[data-theme='dark'][data-accent='gold'] { --boot-accent: color-mix(in srgb, #986f0b 55%, white); }
-      :root[data-theme='dark'][data-accent='orange'] { --boot-accent: color-mix(in srgb, #ca5010 55%, white); }
-      :root[data-theme='dark'][data-accent='red'] { --boot-accent: color-mix(in srgb, #c50f1f 55%, white); }
-      :root[data-theme='dark'][data-accent='pink'] { --boot-accent: color-mix(in srgb, #c239b3 55%, white); }
-      :root[data-theme='dark'][data-accent='purple'] { --boot-accent: color-mix(in srgb, #8764b8 55%, white); }
-      :root[data-theme='dark'][data-accent='gray'] { --boot-accent: color-mix(in srgb, #69797e 55%, white); }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme]) {
-          --boot-bg: #202020;
-          --boot-track: rgba(255, 255, 255, 0.12);
+          --boot-bg: #0d151f;
+          --boot-track: #2b3848;
+          --boot-accent: #7ebaff;
         }
       }
       .boot-screen {
@@ -87,13 +78,13 @@
         inset: 0;
         display: grid;
         place-items: center;
-        background: var(--boot-bg, #ffffff);
+        background: var(--boot-bg, #f5f7fa);
       }
       .boot-spinner {
         width: 28px;
         height: 28px;
-        border: 3px solid var(--boot-track, #d7d7d7);
-        border-top-color: var(--boot-accent, rgba(0, 0, 0, 0.92));
+        border: 3px solid var(--boot-track, #e1e7ee);
+        border-top-color: var(--boot-accent, #1463d5);
         border-radius: 9999px;
         animation: boot-spin 0.8s linear infinite;
       }
@@ -101,7 +92,7 @@
         to { transform: rotate(360deg); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot-spinner { animation: none; border-top-color: var(--boot-track, #d7d7d7); }
+        .boot-spinner { animation: none; border-top-color: var(--boot-track, #e1e7ee); }
       }
     </style>
   </head>
@@ -111,6 +102,6 @@
         <span class="boot-spinner"></span>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

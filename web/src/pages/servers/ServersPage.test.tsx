@@ -1,0 +1,170 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui';
+import { ErrorDialogHost } from '@/components/ui/errorDialog';
+import type { ServerDto } from '@/types/servers';
+import ServersPage from './ServersPage';
+
+const mocks = vi.hoisted(() => ({
+  servers: {
+    listPage: vi.fn(),
+    list: vi.fn(),
+    get: vi.fn(),
+    test: vi.fn(),
+    delete: vi.fn(),
+    deployAgent: vi.fn(),
+    restart: vi.fn(),
+    trustHostKey: vi.fn(),
+    metrics: vi.fn(),
+    metricsBucketed: vi.fn(),
+    sshAccessSessions: vi.fn(),
+    sshAccessAttempts: vi.fn(),
+  },
+  credentials: { list: vi.fn() },
+}));
+
+vi.mock('@/api/servers', () => ({ serversApi: mocks.servers }));
+vi.mock('@/api/credentials', () => ({ credentialsApi: mocks.credentials }));
+vi.mock('@/api/containers', () => ({ containersApi: {} }));
+vi.mock('@/api/packages', () => ({ packagesApi: {} }));
+vi.mock('@/api/security', () => ({ securityApi: {} }));
+vi.mock('@/api/tasks', () => ({ tasksApi: {} }));
+vi.mock('@/api/metricsFacility', () => ({ metricsFacilityApi: { config: vi.fn() } }));
+vi.mock('@/api/networkProbe', () => ({ networkProbeApi: {}, networkProbeFacilityApi: { targets: vi.fn(), config: vi.fn() } }));
+vi.mock('@/api/facilityApps', () => ({ facilityAppsApi: {} }));
+
+// Keep this smoke test on the page's list / URL / dialog wiring; the heavy
+// detail dialog pulls ECharts and every tab, which the unit suite does not need.
+vi.mock('./ServerDetailDialog', () => ({
+  ServerDetailDialog: (props: { open: boolean; server: ServerDto | null; tab: string; subtab: string | null }) =>
+    props.open ? (
+      <div
+        data-testid="detail-dialog"
+        data-server={props.server?.name ?? ''}
+        data-tab={props.tab}
+        data-subtab={props.subtab ?? ''}
+      />
+    ) : null,
+}));
+vi.mock('./ServerFormDialog', () => ({
+  ServerFormDialog: (props: { open: boolean; editing: ServerDto | null }) =>
+    props.open ? <div data-testid="form-dialog" data-editing={props.editing?.name ?? ''} /> : null,
+}));
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+function renderPage(initialEntry = '/servers') {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <ToastProvider>
+        <ErrorDialogHost>
+          <ServersPage />
+          <LocationProbe />
+        </ErrorDialogHost>
+      </ToastProvider>
+    </MemoryRouter>,
+  );
+}
+
+function makeServer(overrides: Partial<ServerDto> & { id: string; name: string }): ServerDto {
+  return {
+    host: '203.0.113.10',
+    port: 22,
+    credentialId: 'cred-1',
+    proxyMode: 'direct',
+    reachable: true,
+    architecture: { arch: 'amd64' },
+    traits: { 'agent.version': '1.4.0' },
+    lastCheckedAt: '2026-01-01T10:00:00Z',
+    ...overrides,
+  } as ServerDto;
+}
+
+const alpha = makeServer({ id: 'srv-1', name: 'Alpha node' });
+const beta = makeServer({ id: 'srv-2', name: 'Beta node', reachable: false, proxyMode: 'ssh_tunnel', tunnelServerId: 'srv-1', tunnelServerName: 'Alpha node' });
+const credential = {
+  id: 'cred-1',
+  name: 'Root key',
+  username: 'root',
+  type: 'private_key',
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.servers.listPage.mockResolvedValue({ items: [alpha, beta], total: 2, page: 1, pageSize: 20 });
+  mocks.servers.get.mockImplementation(async (id: string) => (id === beta.id ? beta : alpha));
+  mocks.credentials.list.mockResolvedValue([credential]);
+});
+
+describe('ServersPage – list, URL state and dialogs', () => {
+  it('renders the server list from the API and shows both servers', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Servers' })).toBeInTheDocument();
+    expect(await screen.findByText('Alpha node')).toBeInTheDocument();
+    expect(screen.getByText('Beta node')).toBeInTheDocument();
+    expect(screen.getAllByText('203.0.113.10:22').length).toBeGreaterThan(0);
+    expect(mocks.servers.listPage).toHaveBeenCalledWith({ page: 1, pageSize: 20, q: undefined });
+  });
+
+  it('debounces the search box into the URL and reloads with the query', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Alpha node');
+    await user.type(screen.getByRole('searchbox'), 'alpha');
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toContain('q=alpha');
+    });
+    await waitFor(() => {
+      expect(mocks.servers.listPage).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, q: 'alpha' });
+    });
+  });
+
+  it('normalizes legacy deep links (tab=containers) and loads the selected detail by id', async () => {
+    renderPage('/servers?server=srv-2&tab=containers');
+    const detail = await screen.findByTestId('detail-dialog');
+    expect(detail).toHaveAttribute('data-tab', 'resources');
+    expect(detail).toHaveAttribute('data-subtab', 'containers');
+    await waitFor(() => {
+      expect(detail).toHaveAttribute('data-server', 'Beta node');
+    });
+    expect(mocks.servers.get).toHaveBeenCalledWith('srv-2');
+  });
+
+  it('opens the detail when clicking a server name and clears it on close', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Alpha node' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toContain('server=srv-1');
+    });
+    expect(await screen.findByTestId('detail-dialog')).toHaveAttribute('data-server', 'Alpha node');
+  });
+
+  it('opens the create form from the page header and the edit form from the row menu', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Create server' }));
+    expect(await screen.findByTestId('form-dialog')).toHaveAttribute('data-editing', '');
+  });
+
+  it('shows a local error with retry when the initial list request fails', async () => {
+    mocks.servers.listPage.mockRejectedValueOnce(new Error('panel offline'));
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('panel offline')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Alpha node')).toBeInTheDocument();
+  });
+
+  it('shows the empty state when no servers exist', async () => {
+    mocks.servers.listPage.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20 });
+    renderPage();
+    expect(await screen.findByText('No servers')).toBeInTheDocument();
+  });
+});

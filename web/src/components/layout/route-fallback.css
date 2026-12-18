@@ -1,0 +1,48 @@
+.route-fallback {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 240px;
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.route-fallback__spinner {
+  display: inline-flex;
+  color: var(--color-accent);
+}
+
+.route-fallback__spinner svg {
+  animation: route-fallback-spin 900ms linear infinite;
+}
+
+.route-fallback__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.route-fallback__title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.route-fallback__hint {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+@keyframes route-fallback-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-fallback__spinner svg { animation-duration: 2400ms; }
+}

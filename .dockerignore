@@ -3,6 +3,7 @@
 .idea
 .codegraph
 .claude
+
 tmp
 data
 web/dist

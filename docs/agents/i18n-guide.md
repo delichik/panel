@@ -6,13 +6,13 @@
 
 - 默认语言：`en`
 - 第二语言：`zh-CN`
-- 前端翻译入口：`web/src/i18n/index.ts`
-- 前端运行时语言同步：`web/src/i18n/index.ts`
+- 前端翻译入口：`web/src/i18n/index.ts`（基础词条与 `t()` / `useI18n()`）；功能域词条放在 `web/src/i18n/messages/*.ts`，由 `web/src/i18n/extra.ts` 通过 `import.meta.glob('./messages/*.ts')` 汇总
+- 前端运行时语言同步：`web/src/i18n/index.ts` 的 `setLocale()`（写 `localStorage['panel.locale']` 并同步 `<html lang>`）
 - 后端翻译入口：`internal/platform/i18n/i18n.go`
 - 后端运行时语言设置：`internal/modules/settings/service.go`
 - 语言设置来源：`GET /api/v1/settings/runtime`；语言写入经 `PUT /api/v1/settings/runtime/general`（`SET-RUN-022`）
-- 前端运行时默认语言：`web/src/i18n/index.ts` 的 `state.locale` 缺省为 `en`（与默认语言约定一致），localStorage 已有值时保持用户选择。
-- en/zh-CN 词条 key 集合必须完全一致，由 `web/src/i18n/i18n.test.ts` 强制校验（含 en 不得残留中文值、词条非空）。
+- 前端运行时默认语言：`web/src/i18n/index.ts` 从 `localStorage['panel.locale']` 读取，缺失/非法时回退 `en`（与默认语言约定一致），localStorage 已有值时保持用户选择。
+- en/zh-CN 词条 key 集合必须完全一致，由 `web/src/i18n/i18n.test.ts` 强制校验（含 en 不得残留中文值、词条非空）；`web/src/i18n/keyCoverage.test.ts` 扫描非测试源码中的字面量 `t('...')` / 静态模板键并要求两语言都存在，防止新增 key 漏配。
 
 ## 适用范围
 
@@ -37,11 +37,11 @@
 - 卡片标题
 - 路由标题与副标题
 
-统一放入 `web/src/i18n/index.ts`，并通过 `t()` 读取。
+统一放入 `web/src/i18n/index.ts`（全局/历史基础词条）或对应功能域的 `web/src/i18n/messages/<domain>.ts`（`en` / `'zh-CN'` 成对声明），并通过 `t()` 读取。
 
 ### 2. 页面与组件统一使用 `useI18n()`
 
-Vue 页面或组件中统一使用：
+React 页面或组件中统一使用：
 
 ```ts
 import { useI18n } from '@/i18n';
@@ -51,10 +51,8 @@ const { t } = useI18n();
 
 语言切换（`setLocale`）必须保持 `<html lang>` 属性与当前语言同步：`setLocale` 内部与 `web/index.html` 的首帧内联脚本都会写 `document.documentElement.lang`（值为 `en` 或 `zh-CN`），否则浏览器翻译提示、屏幕阅读器与搜索引擎会一直把页面当成默认语言（英文）处理。不要在业务代码里自行设置该属性，统一由 i18n 模块负责。
 
-需要格式化日期、时间、任务状态等时，优先使用 i18n 提供的辅助函数：
+需要翻译运行态事件 / 任务摘要 / 事件摘要时，使用 i18n 提供的辅助函数；日期时间格式化由 `@/utils/datetime` 的 `formatDateTime` 等函数负责：
 
-- `formatDateTime`
-- `formatTime`
 - `translateRuntimeEventType`
 - `translateTaskSummary`
 - `translateEventSummary`
@@ -159,7 +157,7 @@ if locale == "zh-CN" {
 处理新增或迁移文案时，按下面顺序执行：
 
 1. 确认文案属于哪个功能域
-2. 在 `web/src/i18n/index.ts` 或 `internal/platform/i18n/i18n.go` 增加词条
+2. 在 `web/src/i18n/index.ts`、`web/src/i18n/messages/<domain>.ts`（en / zh-CN 成对）或 `internal/platform/i18n/i18n.go` 增加词条
 3. 将调用方改为使用 key / 翻译函数
 4. 如果涉及持久化结构，确认没有把展示文案写入存储
 5. 如果涉及系统级语言行为，确认 settings 接口与默认值是否需要同步

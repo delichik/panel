@@ -1,8 +1,12 @@
-# WinUI 3 符合性检查表
+# Seamark UI 符合性检查表（Superseded — 历史 WinUI 3 / Fluent 检查表）
 
-> **定位**：本文件是项目的前端设计**检查表**，不是 WinUI 3 官方文档的替代。任何页面/控件实现都必须先通过
+> **已废弃（superseded，2026-12-17）**：本文件保留作历史记录，**不再对任何当前页面或新 `web/` 代码生效**，也不再作为评审、实现或验收门槛。它描述的是更早的 WinUI 3 / Fluent / Mica 视觉方向；归档的 `web-old/` 已是过渡到 Seamark v1.1 的 React 19 + Tailwind 4 半成品（仍保留 `mica` 字段与毛玻璃样式），并非本表要求的 WinUI 3 实现。自 2026-12-17 前端重写起，前端视觉基线改为 **Seamark UI v1.1**，权威文件为 [seamark-web.md](seamark-web.md)（设计包交付与变更门槛）、[visual-tokens.md](visual-tokens.md)、[layout-system.md](layout-system.md)、[interaction-patterns.md](interaction-patterns.md) 与 [INDEX.md](INDEX.md)；下文所有旧条款（`NavigationView` 320/48px 侧栏、选中项 3×16 竖向 accent 指示条、Mica/Seamark 毛玻璃表面、Fluent 图标母版与 16/20 尺寸、`ConsolePage`/`tokens` 旧名、旧字号/圆角/间距刻度等）均已被取代，**不得**据此要求新 `web/` 实现或修改文档；与 `web-old/` 源码一并仅作归档参考。对应验收条款的修订记录见 [ui-shell-and-conventions.md](../../acceptance/ui-shell-and-conventions.md) §8 与 [coverage-matrix.md](../../acceptance/coverage-matrix.md) 的 2026-12-17 条目（被替代的 `UI-SHELL-015/020/026/052` 等）。
+>
+> 以下为原始检查表内容（仅历史存档）：
+>
+> 原定位：本文件曾是项目的前端设计**检查表**，不是 Seamark UI 官方文档的替代。任何页面/控件实现都必须先通过
 > 本表检查；它与 `visual-tokens.md`、`layout-system.md`、`interaction-patterns.md`、验收合同冲突时，以
-> **WinUI 3 官方规范 + 本检查表**为准，并同步修正文档。
+> **Seamark UI 官方规范 + 本检查表**为准，并同步修正文档。
 >
 > 历史教训：只按"代码区域"审计、把自己的 P0/P2 配方当真理、只做静态 grep/测试，会漏掉内容列宽度、
 > 页面几何、平台态等基础问题。本表按 UX 维度组织，防止再出现"设置页有宽度约束、其它页全宽"这类分裂。
@@ -25,12 +29,12 @@
 - [ ] 窄屏抽屉与桌面 pane 同一导航实现、同一宽度 token；标题栏 sticky 时不透明。
 - [ ] 页面级路由切换为单段 Page refresh；同一 `pageKey` 内（设置分区、证书 tab）不重挂载/不重播转场。
 
-## 3. 主题与平台态（Theme / Mica / accessibility）
-- [ ] 明暗主题 + Mica 分层；页面根不铺不透明背景；卡片/表面对比度符合 AA。
+## 3. 主题与平台态（Theme / Seamark 毛玻璃 / accessibility）
+- [ ] 明暗主题 + Seamark 毛玻璃 分层；页面根不铺不透明背景；卡片/表面对比度符合 AA。
 - [ ] `forced-colors` / 高对比度：文本、边框、焦点、禁用态可辨；不被自定义颜色吞掉。
 - [ ] RTL：布局方向、图标方向、文本截断可接受（如产品支持 RTL，需单独验收）。
 - [ ] `prefers-reduced-motion`：所有 entrances/hover/press/indicator 动画降级。
-- [ ] `transparency`/Mica 关闭/背景图失败时回退纯色，不出现空白/透明黑洞。
+- [ ] `transparency`/Seamark 毛玻璃 关闭/背景图失败时回退纯色，不出现空白/透明黑洞。
 
 ## 4. 排版、间距、尺寸
 - [ ] Type ramp：Caption 12、Body 14、Body Strong 14/600、Subtitle 20、Title 28、TitleLarge 40、Display 68；无阶梯外字号。
@@ -57,12 +61,12 @@
 - [ ] 详情：`TableDetailLayout`/`DetailSection` + `PropertyList`；无 card-in-card。
 - [ ] 设置：单页单路由 + 固定 Tabs + `SettingsSection/SettingsCard`；切分区不重载；卡外标题、卡内行。
 - [ ] 编辑器：单一滚动 owner（EditorPage）、单一 PageHeader、无第二标题带/三层 padding。
-- [ ] 对话框：ContentDialog 尺寸/焦点/滚动锁正确；表单字段统一 `FormField`；错误用 `InfoBar`。
+- [ ] 对话框：Dialog 尺寸/焦点/滚动锁正确；表单字段统一 `FormField`；错误用 `InfoBar`。
 
 ## 8. 验证证据
-- [ ] 静态检查：`tokenGuard` + 旧视觉 grep + `vue-tsc` + `vite build` 全绿。
+- [ ] 静态检查：`tokenGuard` + 旧视觉 grep + `tsc` + `vite build` 全绿。
 - [ ] 页面级测试：行为/键盘/滚动/空错态/URL 恢复。
-- [ ] 视觉证据：至少 1280、1920、窄屏（<1024）三档截图；与 Windows 11 Settings / WinUI Gallery 对照。
+- [ ] 视觉证据：至少 1280、1920、窄屏（<1024）三档截图；与 Windows 11 Settings / Seamark UI Gallery 对照。
       （无浏览器权限时由产品/用户提供截图，不得以"测试通过"代替视觉验收。）
 - [ ] 内容宽度、内容列左缘、页头对齐、滚动容器、标题层级逐项对照。
 
@@ -87,7 +91,7 @@
 - CodeEditor 深色主题已补；语法色板仍是组件内 hex，未 token 化。
 - 内容列 1200/1000 已落到 ConsolePage width API，设置/表单/编辑器已接 narrow；内容断点 1007/1239/1599 映射仍未统一（xl=1280 仍在用）。
 - PageHeader/正文/footer padding owner 已收口；登录页居中仍为聚焦面例外。
-- WinUI primitives 已建立并迁移：NumberBox（全部 Input type=number）、RadioButton（credentials）、Expander（applications）、ToggleButton（events）、BreadcrumbBar（servers/applications/certificates/dns/credentials 详情与编辑器，`ConsolePage :breadcrumbs`）。
+- Seamark UI primitives 已建立并迁移：NumberBox（全部 Input type=number）、RadioButton（credentials）、Expander（applications）、ToggleButton（events）、BreadcrumbBar（servers/applications/certificates/dns/credentials 详情与编辑器，`ConsolePage :breadcrumbs`）。
 - Toast 已改 InfoBar 视觉（4px/语义色/无阴影）；Dialog 支持 `width="wide"`（720 token，旧 large 兼容）；DateTimeRangePicker 字段最小宽与 32px 日历目标已补。
 - 设置页已统一 1200 内容列；PageHeader 标题为当前分区名，顶层分区重复标题已删除（备份导出/还原分组标题保留）。
 - applications 已做按需 mode 加载/列表请求去重/行图片延迟串行去重；编辑器深链仍有既有的一次列表请求；后端 list 未直接返回 imageReference 时仍有按需补请求。

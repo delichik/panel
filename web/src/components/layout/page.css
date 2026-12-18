@@ -1,0 +1,145 @@
+/* Shared page frame. The main region is a fixed-height flex child of the app
+   shell, so a page fills the space below the header and never scrolls the
+   document on desktop. Narrow screens may still fall back to the main scroll. */
+.page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: var(--space-6);
+  box-sizing: border-box;
+}
+
+.page--narrow {
+  width: 100%;
+  max-width: 1000px;
+}
+
+.page--form {
+  width: 100%;
+  max-width: 800px;
+}
+
+.page-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+
+.page-header__back {
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.page-header__text {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.page-header__eyebrow {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-accent);
+  letter-spacing: 0.02em;
+}
+
+.page-header__title {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.page-header__description {
+  margin: 0;
+  max-width: 76ch;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.page-header__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: 4px;
+  max-width: 100%;
+}
+
+.page-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* The body itself does not scroll; list / table / form-content children do. */
+.page-body--fill {
+  overflow: hidden;
+}
+
+.page-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+@media (max-width: 1099px) {
+  .page {
+    padding: var(--space-4);
+    gap: var(--space-3);
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    height: auto;
+    min-height: 100%;
+    padding: 14px;
+    gap: var(--space-3);
+  }
+
+  .page-body {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .page-body--fill {
+    overflow: visible;
+  }
+
+  .page-header__actions {
+    width: 100%;
+    justify-content: flex-start;
+    padding-top: 0;
+  }
+
+  .page-header__title {
+    font-size: 20px;
+    line-height: 1.4;
+  }
+}

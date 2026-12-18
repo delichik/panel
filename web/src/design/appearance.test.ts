@@ -39,7 +39,14 @@ vi.mock('@/api/appearance', () => ({
   },
 }));
 
-const appStyles = readFileSync(resolve(__dirname, '../styles/main.css'), 'utf8');
+// Seamark v1.1 split the stylesheet into tokens + base; the preset/accent
+// contract now lives across both files (selectors use double quotes there).
+const appStyles = [
+  readFileSync(resolve(__dirname, '../styles/tokens.css'), 'utf8'),
+  readFileSync(resolve(__dirname, '../styles/base.css'), 'utf8'),
+]
+  .join('\n')
+  .replace(/"/g, "'");
 const appearanceModule = await import('./appearance');
 const { appearanceApi } = await import('@/api/appearance');
 
@@ -78,7 +85,7 @@ describe('appearance cache and document application', () => {
     expect(appearanceModule.readAppearanceCache()).toBeNull();
   });
 
-  it('writes the WinUI data attributes and the Mica thumbnail variable', () => {
+  it('writes the theme data attributes and the background thumbnail variable', () => {
     const thumb = 'data:image/png;base64,AAA';
     appearanceModule.applyAppearanceToDocument(sampleAppearance({
       themeMode: 'dark',
@@ -108,12 +115,11 @@ describe('appearance cache and document application', () => {
     expect(appearanceModule.validateBackgroundFile(image('image/jpeg', 1024))).toBeNull();
     expect(appearanceModule.validateBackgroundFile(image('image/webp', 1024))).toBe('type');
     expect(appearanceModule.validateBackgroundFile(image('image/png', 8 * 1024 * 1024 + 1))).toBe('size');
-    // jsdom has no createImageBitmap: normalization must fall back to the original file.
     const file = image('image/jpeg', 1024);
     await expect(appearanceModule.normalizeBackgroundFile(file)).resolves.toBe(file);
   });
 
-  it('keeps the preset/accent contract in sync with main.css', () => {
+  it('keeps the preset/accent contract in sync with tokens.css / base.css', () => {
     for (const preset of appearanceModule.PRESET_BACKGROUNDS) {
       expect(appStyles).toContain(`[data-preset='${preset.id}']`);
     }
@@ -143,7 +149,7 @@ describe('appearance save semantics', () => {
     await appearanceModule.setAccent('red');
 
     expect(appearanceApi.update).toHaveBeenCalledWith({ themeMode: 'light', mica: true, accent: 'red' });
-    expect(appearanceModule.useAppearance().appearance.value?.accent).toBe('red');
+    expect(appearanceModule.getAppearanceSnapshot().appearance?.accent).toBe('red');
   });
 
   it('rolls back the optimistic change when the server rejects it', async () => {
@@ -155,7 +161,7 @@ describe('appearance save semantics', () => {
     await appearanceModule.loadAppearance();
     await expect(appearanceModule.setThemeMode('dark')).rejects.toBe(failure);
 
-    expect(appearanceModule.useAppearance().appearance.value?.themeMode).toBe('light');
+    expect(appearanceModule.getAppearanceSnapshot().appearance?.themeMode).toBe('light');
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(appearanceModule.readAppearanceCache()?.themeMode).toBe('light');
   });

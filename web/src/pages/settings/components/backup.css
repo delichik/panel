@@ -1,0 +1,237 @@
+/* Backup partition (shared by /settings/backups and /backups). */
+
+.backup-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.backup-password-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.backup-password-row__input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.backup-time-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.backup-time-input {
+  width: 150px;
+  flex: 0 0 auto;
+}
+
+.backup-retention-input {
+  max-width: 160px;
+}
+
+.backup-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-5) var(--space-3);
+  min-width: 0;
+}
+
+.backup-inline-pad {
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.backup-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.backup-records {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.backup-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--color-border-subtle, var(--color-border));
+  min-width: 0;
+}
+
+.backup-record:first-child {
+  border-top: 0;
+}
+
+.backup-record__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.backup-record__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.backup-record__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.backup-record__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-3);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+  min-width: 0;
+}
+
+.backup-record__path {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.backup-record__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+}
+
+.backup-record--skeleton {
+  align-items: center;
+}
+
+.backup-record--skeleton .backup-record__main {
+  gap: var(--space-2);
+}
+
+/* Restore upload */
+
+.backup-upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.backup-upload__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.backup-upload__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.backup-upload__filename {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.backup-upload__password {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.backup-upload__password-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.backup-upload__confirm {
+  margin-left: auto;
+}
+
+/* Dialogs */
+
+.backup-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.backup-dialog__impact {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body, 13px);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .backup-record {
+    align-items: flex-start;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .backup-record__actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .backup-filter,
+  .backup-inline-pad {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+
+  .backup-upload__confirm {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backup-section * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

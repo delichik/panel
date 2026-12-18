@@ -1,152 +1,92 @@
-# v6 视觉 Token 规范（WinUI 3 / Fluent 2）
+# 视觉 Token 与主题外观规范
 
-> **WinUI 3 官方规范是唯一视觉真源**；本文件、`layout-system.md`、`interaction-patterns.md` 与验收合同都是它的
-> 项目落地说明。历史 P0/P2 配方与 tmp/winui3-contract v1 已废止；与 WinUI 冲突的旧条目以本文件为准。
-> 真源：`web/src/styles/main.css` 的 CSS 变量 + `web/src/design/appearance.ts` 的服务器外观状态；
-> `@theme inline` 只负责把 `--panel-*` / accent 变量桥接成 Tailwind utility。
-> 视觉目标：Windows 11 / WinUI 3 观感——中性灰阶分层、Mica 半透明层、1px 半透明描边、4/8px 圆角、
-> 32px 控件、短促的状态填充动效；不复制第三方品牌、壁纸、字体等受版权内容。
+> 适用范围：新 `web/`（React 19，Seamark UI v1.1）。本文件是 token 速查与外观数据契约；完整视觉规则、组件用法和交付格式以 [seamark-web.md](seamark-web.md) 为权威。
+> 唯一视觉真源是 `web/src/styles/tokens.css`（语义变量、深色主题、9 个 `[data-accent]`）与 `web/src/styles/base.css`（环境背景、实色外壳、焦点环、工具类）。本文件中的色值只是当前快照，改 token 时以源码为准并同步本文件与 `seamark-web.md`。
+> 旧前端（React 19 + Tailwind 4 的 Seamark 半成品迁移）已归档到 `web-old/`；其 `styles/main.css`、`components/shell`、`components/patterns`、Tailwind 工具类与旧 `--panel-*` 变量在新 `web/` 中均不存在，不要按旧路径找 token。
 
-## 红线
+## 1. Token 组织
 
-1. 禁止引入 Naive UI / Vuetify 或它们的组件写法；业务页面必须使用 `web/src/components/ui/` 的自有 primitives。
-2. 业务代码禁止裸色值、裸尺寸、裸阴影和新增视觉常量；颜色/圆角/阴影/动效一律经 `--panel-*` token
-   或 Tailwind theme（`@theme inline`）。强调色只能来自 `--accent-*`。
-3. 图标统一使用本地 vendored 的 Fluent System Icons 兼容层 `@/icons`（`web/src/icons/`，官方 24px regular，MIT）；
-   业务/组件不得直接 import `@lucide/vue`。新增图标必须同时更新 `tmp/gen-fluent-icons.mjs` 白名单与
-   `web/src/icons/README.md`，图标按钮必须有可访问名称或 Tooltip；纯装饰图标默认 `aria-hidden`。
-   **唯一例外是操作系统发行版标识**：`web/src/components/patterns/OsMark.vue` 使用 Simple Icons（CC0 1.0）
-   本地 vendored 的 24×24 单路径字形与品牌色（数据在 `osMarkData.ts`，由 `tmp/gen-os-marks.mjs` 生成），
-   仅用于识别发行版，不属于 Fluent 图标体系；字形前景必须取 `--panel-mark-on-brand`（品牌色较亮时取
-   `--panel-mark-on-light`），不得用状态色/强调色表达受支持或健康，且相邻文本始终保留 OS 名称。架构标识
-   `ArchitectureMark`、磁盘环形图 `DiskUsageChart` 属于中性 WinUI chrome，只能使用 `--panel-*` token。
-4. 语义状态色（success/warning/danger/info/neutral）只表达状态，不得用强调色表达健康/错误，
-   也不得用状态色冒充主操作。
-5. 普通面板/卡片只有一层 1px 描边、无阴影；禁止 card-in-card；浮层（Dialog/菜单/Dropdown/Toast/Tooltip）
-   才使用 `shadow-flyout` 与 `bg-flyout`/`bg-popover`（不透明或亚克力近似）。
-6. 禁止 Material 水波纹、hover 上浮/translateY、按压缩放、弹性/循环装饰动画、Reveal 高光。
+| 类别 | 变量 / 规则 | 位置 |
+| --- | --- | --- |
+| 字体 | `--font-sans`（Inter → PingFang SC → Microsoft YaHei → Noto Sans SC → system-ui）、`--font-mono`（JetBrains Mono → Cascadia Code → Consolas…） | `tokens.css` `:root` |
+| 字阶 | `--text-caption` 12/18、body 13/20、group 15/22、title 23/34、title-lg 28/36、display 40/52；对应 `--leading-*` | `tokens.css` |
+| 间距 | `--space-1..8` = 4/8/12/16/20/24/32/40 | `tokens.css` |
+| 圆角 | `--radius-xs` 4、`sm` 6、`control` 8、`panel` 12、`auth` 16、`pill` 999 | `tokens.css` |
+| 控件与外壳 | `--control-sm` 32、`--control-md` 40、`--control-lg` 44、`--touch-min` 44；`--header-height` / `--panel-shell-header` 52；`--sidebar-width` / `--panel-nav-width` 174；`--sidebar-compact` / `--panel-nav-width-compact` 62 | `tokens.css` |
+| 动效 | `--duration-fade` 83ms、`--duration-fast`/`--duration-base` 167ms、`--duration-normal` 250ms、`--duration-slow` 333ms；`--ease-standard`、`--ease-enter`、`--ease-exit`、`--ease-move` | `tokens.css` |
+| 语义色 | `--color-bg`、`surface*`、`text*`、`border*`、`overlay`、`neutral-soft`、`success*`、`warning*`、`danger*`、`info*`、`accent*`、`focus` | `tokens.css` `:root` 与 `[data-theme='dark']` |
+| 强调色 | `--accent-seed`、`--accent-strong`、`--accent-hover`、`--accent-active`、`accent-on-strong`，以及派生 `--color-accent`、`--color-accent-hover`、`--color-accent-soft`、`--color-accent-soft-hover`、`--color-accent-border`、`--color-focus`、`--color-primary*`、`--color-primary-fg` | `tokens.css` `:root`、`[data-theme='dark']`、`[data-accent='…']` |
+| 阴影 | `--shadow-overlay`（浮层）、`--shadow-auth`（登录卡）；常驻卡片无阴影 | `tokens.css` |
+| 环境 | `--app-backdrop`、`--shell-surface`、`--shell-blur`、`--panel-mica-thumb`（仅背景图片 data URL） | `base.css` |
+| 工具类 | `.page-stack`、`.fill-col`、`.fill-scroll`、`.row`(+`--wrap`/`--between`/`--end`)、`.grow`、`.muted`、`.text-caption`、`.form-stack`、`.form-pair`、`.form-actions`、`.form-note`、`.surface-panel`(+`--padded`)、`.section-title`、`.section-description`、`.u-mono`、`.u-tabular`、`.u-truncate`、`.u-break`、`.u-internal-scroll` | `base.css` |
 
-## 色彩与层级（WinUI 3 语义）
+组件与业务页面只引用语义变量；禁止把十六进制/颜色字面量、任意字号、任意圆角或自造阴影写进页面或页面族 CSS。组件自身样式集中在 `web/src/components/ui/ui.css` 与 `web/src/components/layout/{shell,page}.css`，页面族样式只在 `web/src/pages/<族>/*.css` 且必须使用 `--color-*` 等 token。
 
-- 页面底：`--panel-bg`（浅 `#F3F3F3` / 深 `#202020`）。**页面根不再画不透明背景**：AppShell 主区用
-  `--panel-layer`（`bg-layer`）透出 Mica，卡片用 `--panel-card`（`bg-card`）。
-- Mica 底：`body::before` 固定层 = `--panel-mica-tint` + 用户背景（服务器下发的模糊缩略图 `--panel-mica-thumb`
-  或 `--panel-mica-preset` 预设渐变）；`data-mica='off'` / `data-background='none'` 时回纯色。
-  禁止对全屏内容使用 `backdrop-filter`；只有浮层可小面积亚克力。
-- 内容层：`--panel-layer`；浮层表面：`--panel-flyout` / `--panel-popover`；控件填充：`--panel-control-fill`（`bg-control`）。
-- 状态填充：`--panel-hover`（hover，浅 `rgba(0,0,0,.037)` / 深 `rgba(255,255,255,.06)`）、
-  `--panel-pressed`（按压，浅 `.06` / 深 `.09`）。
-- 文本：`--panel-text`（正文 89.5% / 100%）、`--panel-text-secondary`（60.6% / 78.6%）、
-  `--panel-text-muted`（44.6% / 54.4%）。Tailwind：`text-foreground` / `text-secondary-foreground` / `text-muted-foreground`。
-- 描边：`--panel-stroke`（`border-stroke`）、`--panel-card-stroke`（`border-card-stroke`）、
-  `--panel-divider`（`border-divider`）、`--panel-border-strong`（仅需要更强分隔时）；输入/选择器边框使用
-  `--panel-input-border`（`surface-control` 已消费），与 Checkbox 同一强度。
-- 文本对比度：light `--panel-text-muted` 提升到 0.56（AA 4.5+）；dark accent 文本使用 45% seed + white；
-  `tokensContrast.test.ts` 覆盖 muted/深色 accent on card/selected。
-- forced-colors：全局 `:focus-visible` 使用 2px `CanvasText` outline；导航/选中项/表格行用 `Highlight` outline；
-  不得只依赖 box-shadow ring 或自定义 accent 背景。`prefers-reduced-transparency` 下深色同样回退实色并禁用
-  `backdrop-filter`。
-- 强调色：`--accent-seed` 由 `[data-accent='blue|teal|green|gold|orange|red|pink|purple|gray']` 提供；
-  派生 `--accent-fill-default/secondary/tertiary`、`--accent-text`、`--accent-selected-bg`（`bg-accent-selected`）、
-  `--accent-focus`。`--panel-primary`/`--panel-primary-foreground`/`--panel-brand*` 是 accent 的别名，组件不要直写 seed。
-- 加载：不确定进度统一用 `web/src/components/ui/ProgressRing.vue`（`winui-progress-ring`，短弧旋转 + 轨道，
-  `prefers-reduced-motion` 下静止）；LoadingOverlay / 按钮 loading / 顶栏语言保存都用它。禁止裸 spinner 图标。
-- 焦点：`--panel-ring` = 前景色（WinUI 2px 实色焦点框），禁止再用 accent ring 充当焦点态。
-- OS 发行版标识字形：`--panel-mark-on-brand`（品牌色底上的白色字形）与 `--panel-mark-on-light`（亮品牌色底上的
-  深色字形）只服务 `OsMark` 的发行版徽标，不属于状态色/强调色；徽标底色来自 vendored 品牌数据，不随主题改变。
+## 2. 语义色快照（浅色 / 深色）
 
-## 字体与尺寸
+| 语义 | 浅色 | 深色 |
+| --- | --- | --- |
+| 页面底色 `--color-bg` | `#f5f7fa` | `#0d151f` |
+| 卡片/导航/输入 `--color-surface` | `#ffffff` | `#151f2b` |
+| 弱表面 `--color-surface-muted` | `#f0f4f8` | `#1a2635` |
+| 悬停/激活表面 | `#f7fafd` / `#eef4fc` | `#1c2a3a` / `#1b2e44` |
+| 标题正文 `--color-text` | `#132438` | `#e4edf6` |
+| 次要 `--color-text-secondary` | `#607186` | `#9baec2` |
+| 12px 辅助 `--color-text-tertiary` | `#58697e` | `#abbdd1` |
+| 边框 `--color-border` / `--color-border-subtle` | `#e1e7ee` / `#edf1f5` | `#2b3848` / `#22303f` |
+| 强调（蓝）`--color-accent` | `#1463d5` | `color-mix(seed 58%, #fff)` |
+| 成功 `--color-success` | `#078466` | `#48d8af` |
+| 警告 `--color-warning` | `#99510a` | `#ffb35b` |
+| 危险 `--color-danger` | `#cc4646` | `#ff8181` |
+| 信息 `--color-info` | `#1463d5` | `#7ebaff` |
 
-- 字体：`"Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", Arial, sans-serif`
-  （非 Windows 走系统回退；不打包受版权字体）。
-- **WinUI 3 字号阶梯**：Caption 12/16、Body 14/20、Body Strong 14/20 semibold、Subtitle 20/28、Title 28/36、
-  TitleLarge 40/52、Display 68/92。前端对应 `text-caption` / `text-body` / `text-subtitle` / `text-title` /
-  `text-title-large` / `text-display`（`text-xs|sm|xl` 为 12/14/20 的旧别名，新代码优先用语义名）。
-  `PageHeader h1` 用 Title(28)、Dialog h2 用 Subtitle(20)、分区标题用 Body Strong(14)、摘要数字用 Title(28)；
-  层级靠字重与颜色表达，不得自造 16/18/24/30px 等阶梯外字号。
-- **WinUI 3 间距**：4px 基线，布局/卡片/表单只允许 0/4/8/12/16/20/24 等步进（`p-1`…`p-6`、`gap-2`、`gap-3`）；
-  2px 仅允许用于图标与文本的光学对齐；页面留白 16、卡片内边距 16（紧凑卡 12）、控件横向内边距 12、
-  分区间距 12、字段间距 8。
-- **WinUI 3 最小尺寸**：控件高 28/32/40（`h-control-sm|h-control|h-control-lg`），触控目标 ≥40
-  （`min-h-touch`），文本/选择器最小宽 64（`min-w-field`），ContentDialog min 320 / max 548（默认）
-  （`min-w-dialog`），页面最小宽 320（body `min-width`），侧栏展开 320（`--panel-nav-width`）/ compact 48。
-  除图标按钮等显式紧凑控件外，不得低于上述值。
-- 字号/断点：`--text-body-strong` 自带 600；内容栏断点使用项目 token `--breakpoint-wide:1239px` / `--breakpoint-wider:1599px`（`wide:` / `wider:`），外壳断点仍为 1024；不得用 `xl/2xl`（1280/1536）做内容栅格。表格列可按 `hideBelow` 生成 `max-sm/md/lg/wide:hidden`。
-- 控件高度：md 32px（`h-control`）、sm 28px（`h-control-sm`）、lg 40px（`h-control-lg`）。
-- 表格：WinUI ListView 语义——行高 40px（`h-10`），表头 Body Strong 14，数据单元格默认单行
-  （`whitespace-nowrap` + `align-middle`），长文本由页面插槽 `truncate`/列宽处理，不得靠换行改变行高；
-  分页区只留间距，不画分隔线。
+- 浅色警告特意加深到 `#99510a`、12px 辅助文字使用 `text-tertiary`，以保证小字可读；仅调整视觉变量，不得把状态语义改成颜色本身。状态徽标/提示必须带文字或可读名称。
+- 主按钮用 `--color-primary`（浅色为 `--accent-strong`，默认 `#1463d5`，白字 `--color-primary-fg`）；深色主题的链接色 `--color-accent` 是提亮后的蓝，不得直接当白字按钮底色。
+- 状态色一律经 `Badge`/`StatusBadge`/`InfoBar`/`ProgressBar`/`RatioRing` 与 `statusTone.ts` 的 tone 映射使用；不得用品牌色表达成功或普通强调。
 
-## 圆角与阴影
+## 3. 强调色（9 个，`[data-accent]`）
 
-- 圆角以 WinUI 3 两档为准：控件 4px（`rounded-control` / `surface-control`，Button/Input/Select/Tabs）；
-  表面 8px（`rounded-overlay` / `surface-card` / `surface-list` / `surface-flyout`，卡片/表格/列表表面/Dialog/Flyout；`Table framed` 使用 `surface-card`）。
-  Badge/InfoBadge 为胶囊（`rounded-pill`）。不得让控件使用表面圆角或反之。
-- 普通表面只用 1px 描边，不加阴影；浮层用 `shadow-flyout`（`0 8px 24px rgba(0,0,0,.12)` / 深 `.4`）。
-  禁止业务层 `shadow-sm/md/xl/2xl`。
+| `data-accent` | 浅色 seed / strong | hover / active |
+| --- | --- | --- |
+| `blue`（默认） | `#1463d5` / `#1463d5` | `#0d50b4` / `#0a4298` |
+| `teal` | `#038387` / `#038387` | `#026c70` / `#02595c` |
+| `green` | `#107c10` / `#107c10` | `#0d680d` / `#0a560a` |
+| `gold` | `#986f0b` / `#916a0a` | `#7a5908` / `#624706` |
+| `orange` | `#ca5010` / `#c44d0f` | `#a6410c` / `#87340a` |
+| `red` | `#c50f1f` / `#c50f1f` | `#a70c1a` / `#890a15` |
+| `pink` | `#c239b3` / `#c239b3` | `#b334a5` / `#982b8c`（active `#7f2375`） |
+| `purple` | `#8764b8` / `#8160b1` | `#6e5098` / `#5b427e` |
+| `gray` | `#69797e` / `#657579` | `#556367` / `#465255` |
 
-## 表面层级
+- 表格内容以 `tokens.css` 的 `[data-accent]` 规则为准；`web/src/design/appearance.ts` 的 `ACCENT_PRESETS` 只保存 `id`/`seed`，并由 `appearance.test.ts` 校验 `tokens.css` 里有对应的 `[data-accent='<id>']` 块——新增/改名强调色时两处及 `types/appearance.ts` 同步修改。
+- 深色主题下 accent 及其 hover、soft、border 由 `color-mix(...)` 派生；不要在 JS 里复制派生色值，读取主题色统一用 `web/src/utils/cssColor.ts` 的解析工具（供 ECharts 等 canvas 场景使用）。
 
-- `--panel-bg` 只用于 `body` 纯色 fallback 与 Mica 关闭时的页面底，不再用于卡片或卡片内部。
-- 页面根（AppShell 主区）用 `--panel-layer` 或透明，透出 Mica；**同一视觉区域内只允许一层卡片**。
-- 卡片/表格外框 `--panel-card` + `border-card-stroke`；卡片内嵌分组用 `--panel-muted` 井道 + 分隔线，
-  不得再叠带边框卡片；粘性表头用不透明 `--panel-card`（避免滚动透出）。
-- 输入类控件用 `--panel-control-fill` + `--panel-input-border`；浮层内选项 hover 用 `--panel-hover`。
+## 4. 主题、环境背景与外观数据
 
-## Motion（WinUI 3）
+外观数据模型在 `web/src/types/appearance.ts`，文档应用与保存语义在 `web/src/design/appearance.ts`；组件通过 `<html>` 上的 data 属性响应，不各自监听主题。
 
-- 统一 token：`--panel-motion-duration-fade` 83ms、`fast` 167ms、`normal` 250ms、`slow` 333ms；
-  曲线 `ease-enter` `cubic-bezier(0,0,0,1)`、`ease-exit` `cubic-bezier(1,0,1,1)`、
-  `ease-move` `cubic-bezier(0.55,0.55,0,1)`、`ease-linear`。
-- 控件：hover 只变填充 167ms；press 83ms；**无位移、无缩放**。Tooltip 悬停约 500ms 后 83ms 淡入。
-- 浮层：Dialog/菜单/Dropdown 进场淡入 + `scale(0.98→1)` 250ms，退场 167ms 淡出；Toast 是顶边瞬态条（InfoBar 语义），保留 8px 垂直滑入 + 淡入 250ms。Dialog 退场使用 `ease-exit` 167ms。
-- 控件变体（primary/danger/选中项等）允许使用显式 transition utility 而非 `motion-control`：`motion-*` 的中性 hover/pressed 填充会覆盖变体语义；或用局部 `--panel-hover`/`--panel-pressed` 覆盖。
-- 路由：`route-*` 为 Page refresh（旧页 167ms 淡出，新页 8px 上滑 + 淡入 333ms）；覆盖式详情返回/关闭用 `detail-swap-leave-*` 向右 16px 淡出 167ms，避免瞬间消失。
-  覆盖式详情：`detail-swap-*` 用 Drill 观感（右侧 24px 滑入 + 淡入 250ms）。
-- Tab 选中指示：TabView header 只保留**一个共享指示器**，选中变化时用 `transition-indicator`（left/width 250ms
-  point-to-point）滑动，不得每条 tab 各自静态画 underline；表格/列表仍只变色不位移。
-- 弹层/浮层：Teleport 浮层必须先完成 `position: fixed` 定位再移动焦点，并使用 `focusWithoutScroll()`
-  （`web/src/utils/focus.ts`）聚焦；禁止打开下拉/菜单/选择器时让文档滚动或把外壳顶起。
-- 设施页等设置型页面：卡片网格用 `motion-stagger` + `motion-reveal` 做首屏交错入场，刷新数据不重播。
-- 入场动画用 `animation-fill-mode: backwards`；`prefers-reduced-motion` 下位移/缩放归零（≤83ms 淡出）。
-- `prefers-reduced-transparency` / `forced-colors` 下关闭 Mica 与半透明（见 main.css 末段）。
-- 触屏：自有 `motion-*` 的 hover 反馈包在 `@media (hover: hover)`；交互控件 `touch-action: manipulation`。
+| 属性 | 取值 | 说明 |
+| --- | --- | --- |
+| `data-theme` | `light` / `dark` | 同时设置 `root.style.colorScheme` |
+| `data-accent` | 9 个 id 之一 | 对应 `tokens.css` 的强调色块 |
+| `data-background` | `preset` / `image` / `none` | `image` 时 `--app-backdrop: var(--panel-mica-thumb, none)`（仅环境画布，不是毛玻璃表面） |
+| `data-preset` | `aurora` / `dusk` / `mist` / `slate` | `base.css` 的 `:root[data-background='preset'][data-preset='…']` 径向渐变背景 |
+| `data-mica` | 保留旧值 | **仅为兼容旧设置数据**：`base.css` 对所有 `data-mica` 都强制 `--shell-surface: var(--color-surface)`、`--shell-blur: none`，无任何视觉效果、无 UI 开关 |
 
-## 共享 utility 层（强制）
+- `APPEARANCE_CACHE_KEY = 'panel.appearance.cache'` 只做首屏缓存，`GET/PUT /api/v1/settings/appearance` 是唯一真源；缓存读取做结构校验，非法值丢弃。
+- 图片背景：服务端上传前客户端校验 `image/jpeg`/`image/png`，上限 8 MiB，长边超过 2560 时缩放；缩略图 data URL 写入 `--panel-mica-thumb`（变量名是历史兼容保留）。`appearance.ts` 的 save 流程为乐观更新、失败回滚并抛错给调用方走全局错误 Dialog（`UI-SET-013`）；只改 accent 时不提交 background，保留已上传图片。
+- 旧 `lighthouse` / `ocean` 只在尚未初始化时一次性迁移到新预设/强调色，随后删除旧 localStorage 键。
+- 主题/背景/强调色默认值为 `system` / `none` / `blue`；`system` 由 `prefers-color-scheme` 解析。新增外观字段必须同步后端契约、`types/appearance.ts`、`design/appearance.ts`、本文件与 `seamark-web.md`。
 
-组件与页面不再各自拼裸尺寸/字体/圆角/阴影/过渡；以下语义 utility 定义在 `web/src/styles/main.css`，
-由 `web/src/styles/tokenGuard.test.ts` 守卫（出现任意 `text-[Npx]`、`w/h/min-*/max-*-[Npx|Nrem]`、
-`rounded-[…]`、`shadow-[…]`、`duration-[var(...)]`、`transition-[…]`、`bg-[var(...)]` 等即失败；
-`calc()/min()/max()/dvh/vw/vh/var()` 这类结构性视口表达式允许）：
+## 5. 表面、背景与阴影
 
-| 分组 | utility |
-| --- | --- |
-| 表面 | `surface-card`（8px + card-stroke + card 底）、`surface-panel`（8px + card-stroke）、`surface-control`（4px + stroke + control 底）、`surface-control-line`（4px + stroke）、`surface-flyout`（浮层表面 + shadow-flyout） |
-| 尺寸/间距 | `h-shell-header`（52px）、`w-indicator`（3px）、`max-h-list`（60dvh）、`top-17`/`w-73`/`max-w-72` 等 Tailwind 间距刻度（不再写任意 px/rem） |
-| 动效 | `duration-fade/fast/normal`、`ease-enter/exit/move`、`transition-fill/field/state/control/width/transform-fill` |
-| 焦点 | `focus-accent-underline`（2px 底部 accent 线）、`focus-danger-underline` |
-| 网格 | `grid-rows-page/page-footer/page-top/shell/shell-top/page-bottom/1-safe`、`grid-cols-field/safe/2-safe/main-aside/master/detail/detail-wide/settings/toolbar/shell` |
-| 其他 | `rounded-micro`（1px）、`rounded-inherit`、`z-dialog`（60）、`z-skip`（70）、`backdrop-blur-flyout`（20px）、`backdrop-blur-subtle`（2px） |
-| 色桥 | `bg-accent-strong` / `bg-accent-stronger`（accent hover/pressed 填充） |
+- 常驻表面（卡片、导航、输入框、表格容器、弹层）为 `--color-surface` 实色 + 1px `--color-border`；`--shell-surface` 始终实色，**没有 Mica / 磨砂 / `backdrop-filter`**。`prefers-reduced-transparency` 与 `forced-colors` 在 `base.css` 中继续降级为实色/系统色。
+- 大面积渐变只允许出现在 `base.css` 的环境背景（aurora/dusk/mist/slate 预设与图片背景）及登录/维护页背景（`--gradient-auth`/`--gradient-hero`）；不得给卡片、页头、侧栏加渐变。
+- 常驻卡片无投影、无悬浮位移；阴影只用于浮层（`--shadow-overlay`）与登录卡（`--shadow-auth`）。
+- 动效只用 `--duration-*` 与 `--ease-*`；`prefers-reduced-motion` 下关闭动画与过渡（`base.css`）。页面切换进场由 `.shell-page` 的 `shell-page-enter` 承担。
 
-新增可复用样式时先落到本层（或既有 token），再由业务/组件引用；禁止在业务代码直接写裸 CSS 值或临时 utility。
+## 6. 校验与未验证
 
-## 断点与滚动
-
-唯一布局断点 1024px：
-
-- `>=1024px`：AppShell 填满视口，页面级禁止滚动；滚动限制在列表、表格、详情、日志、编辑正文等内部区域。
-- `<1024px`：导航转抽屉，允许页面级滚动，双栏折叠为单栏。
-
-## 主题运行时（服务器持久化）
-
-- 选项：外观 `system|light|dark`；Mica 开/关；强调色 9 预设；背景 纯色/4 预设/上传图片（服务器存储）。
-- 存储：服务器 `appearance_settings` + `<dataRoot>/appearance/`（背景图），localStorage
-  `panel.appearance.cache` 仅作首屏缓存；服务器是唯一真源。
-- 运行时：`html[data-theme]`、`html[data-background]`、`html[data-mica]`、`html[data-accent]`、
-  `html[data-preset]`（预设背景 id）、`--panel-mica-thumb`（图片缩略图 URL）。
-- 旧 `lighthouse/ocean` 方案与 `data-scheme` 已删除；旧本地偏好由 `design/appearance.ts` 在首次登录时
-  一次性迁移（lighthouse→teal、ocean→blue），服务器 `initialized=true` 后不再迁移。
-- 首帧：`web/index.html` 内联脚本读缓存预置 data-* 与 `--panel-mica-thumb`，随后 `App.vue` 调用
-  `bootstrapAppearance()`：已登录 GET `/settings/appearance`，未登录 GET `/settings/public-appearance`
-  （仅主题/强调色/模糊缩略图，不含原图）。
+- `web/src/design/appearance.test.ts`（7 个用例，jsdom）读取 `tokens.css`/`base.css` 校验预设与强调色契约、主题 data 属性写入、图片校验、保存/回滚与旧值迁移；`i18n` 与页面测试见 [testing.md](testing.md)。
+- 新 `web/` **没有**旧 `styles/tokenGuard.test.ts` / `tokensContrast.test.ts` 等价守卫，也没有浏览器截图或自动对比度扫描。新增/修改 token 时需人工核对对比度（尤其是 12px 小字）并在交付「已验证与未验证」如实说明。
+- 2026-12-17 本次为纯文档重写，未运行测试/构建，未做浏览器视觉验证；以上 token 数值来自对 `tokens.css`、`base.css`、`appearance.ts` 的静态阅读。

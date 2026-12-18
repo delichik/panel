@@ -1,0 +1,353 @@
+/* DNS page — Seamark v3 tokens only (no raw colours).
+   Desktop: the page fills the area below the global header; list and record
+   views are stacked layers in one grid cell so switching views never changes
+   the table viewport height and nothing scrolls the document. */
+
+.dns-page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100%;
+  min-height: 0;
+}
+
+.dns-viewport {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.dns-layer {
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 1;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The hidden layer stays mounted (keeps scroll position and query state) but
+   must not be reachable by keyboard or pointer while the record view is open. */
+.dns-layer[inert],
+.dns-layer[aria-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── domain list ─────────────────────────────────────────────────────────── */
+.dns-toolbar {
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.dns-search {
+  flex: 0 1 340px;
+  width: 340px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dns-count {
+  white-space: nowrap;
+}
+
+.dns-table-region {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dns-table-region .ui-table-wrap.fill-scroll {
+  flex: 1 1 auto;
+  min-height: 220px;
+  overflow: auto;
+}
+
+.dns-table {
+  width: 100%;
+}
+
+.dns-table th {
+  white-space: nowrap;
+}
+
+.dns-table td {
+  vertical-align: middle;
+}
+
+.dns-col-actions,
+.dns-table th.dns-col-actions,
+.dns-table td.dns-col-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dns-col-type {
+  width: 92px;
+}
+
+.dns-col-ttl {
+  width: 96px;
+}
+
+.dns-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.dns-cell-name {
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.dns-cell-muted {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.dns-cell-mono {
+  display: block;
+  max-width: 26rem;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dns-cell-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.dns-loading {
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  color: var(--color-text-secondary);
+}
+
+.dns-state {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: var(--space-6) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+}
+
+.dns-pagination {
+  flex: 0 0 auto;
+}
+
+/* ── record view ─────────────────────────────────────────────────────────── */
+.dns-layer--detail {
+  overflow: hidden;
+}
+
+.dns-detail-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.dns-detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dns-detail-title {
+  margin: 0;
+  font-size: var(--text-group);
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.dns-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dns-notice {
+  flex: 0 0 auto;
+}
+
+/* ── dialog helpers shared with the certificate dialogs ──────────────────── */
+.page-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.page-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.page-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.page-confirm-target {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.dns-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* ── secret reveal dialog ────────────────────────────────────────────────── */
+.secret-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 120px;
+}
+
+.secret-reveal__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 120px;
+  color: var(--color-text-secondary);
+}
+
+.secret-reveal__retry {
+  margin-top: var(--space-2);
+}
+
+.secret-reveal__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.secret-reveal__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.secret-reveal__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.secret-reveal__label {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.secret-reveal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.secret-reveal__value {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.secret-reveal__value[data-masked="true"] {
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+  user-select: none;
+}
+
+/* ── narrow screens ──────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .dns-page {
+    height: auto;
+  }
+
+  .dns-viewport {
+    min-height: 420px;
+  }
+
+  .dns-search {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .dns-table-region .ui-table-wrap.fill-scroll {
+    min-height: 180px;
+  }
+
+  .dns-layer--detail {
+    overflow: visible;
+  }
+
+  .dns-cell-mono {
+    max-width: 16rem;
+  }
+
+  .dns-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

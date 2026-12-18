@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
 import { ApiError } from '@/api/client';
 
 const storage = new Map<string, string>();
@@ -30,17 +29,34 @@ import { useSessionStore } from './session';
 
 describe('useSessionStore.restore', () => {
   beforeEach(() => {
-    setActivePinia(createPinia());
     storage.clear();
     sessionMock.mockReset();
+    useSessionStore.setState({
+      username: '',
+      displayName: '',
+      token: '',
+      authenticated: false,
+      mustChangePassword: false,
+      authKind: '',
+      credentialScope: '',
+      allowManagement: false,
+      allowSecrets: false,
+      expiresAt: '',
+      user: null,
+      roles: [],
+      permissions: [],
+      setupRequired: null,
+      ready: false,
+    });
   });
 
   it('keeps stored token and leaves ready=false on transient network/5xx errors so later navigations retry', async () => {
     localStorageStub.setItem('panel.auth.token', 'stored-token');
+    useSessionStore.setState({ token: 'stored-token' });
     sessionMock.mockRejectedValueOnce(new ApiError('Bad Gateway', 502, 'bad_gateway'));
 
-    const store = useSessionStore();
-    await store.restore();
+    await useSessionStore.getState().restore();
+    let store = useSessionStore.getState();
 
     expect(store.token).toBe('stored-token');
     expect(store.authenticated).toBe(false);
@@ -55,7 +71,8 @@ describe('useSessionStore.restore', () => {
       permissions: ['overview.view'],
     });
 
-    await store.restore();
+    await useSessionStore.getState().restore();
+    store = useSessionStore.getState();
     expect(store.authenticated).toBe(true);
     expect(store.ready).toBe(true);
     expect(store.can('overview.view')).toBe(true);
@@ -63,10 +80,11 @@ describe('useSessionStore.restore', () => {
 
   it('clears stored token and marks ready=true on explicit 401 unauthorized', async () => {
     localStorageStub.setItem('panel.auth.token', 'expired-token');
+    useSessionStore.setState({ token: 'expired-token' });
     sessionMock.mockRejectedValueOnce(new ApiError('Unauthorized', 401, 'unauthorized'));
 
-    const store = useSessionStore();
-    await store.restore();
+    await useSessionStore.getState().restore();
+    const store = useSessionStore.getState();
 
     expect(store.token).toBe('');
     expect(store.authenticated).toBe(false);

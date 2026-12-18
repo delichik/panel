@@ -7,8 +7,19 @@ import { nginx } from '@codemirror/legacy-modes/mode/nginx';
 import { properties } from '@codemirror/legacy-modes/mode/properties';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
 
-export type CodeEditorLanguage = 'plain' | 'yaml' | 'json' | 'shell' | 'nginx' | 'properties' | 'dockerfile';
+export type CodeEditorLanguage =
+  | 'plain'
+  | 'yaml'
+  | 'json'
+  | 'shell'
+  | 'nginx'
+  | 'properties'
+  | 'dockerfile';
 
+/**
+ * Guess a CodeMirror language from a resource path and/or content type.
+ * Ported unchanged from the old app so file-type behaviour stays identical.
+ */
 export function inferCodeEditorLanguage(path: string, contentType = ''): CodeEditorLanguage {
   const name = path.trim().toLowerCase().split('/').pop() ?? '';
   const mime = contentType.toLowerCase();
@@ -17,7 +28,9 @@ export function inferCodeEditorLanguage(path: string, contentType = ''): CodeEdi
   if (/\.(ya?ml)$/.test(name) || mime.includes('yaml')) return 'yaml';
   if (name.endsWith('.json') || mime.includes('json')) return 'json';
   if (/\.(sh|bash|zsh|fish)$/.test(name) || mime.includes('shell')) return 'shell';
-  if (/\.(ini|cfg|conf|properties)$/.test(name) || mime.includes('properties') || mime.includes('ini')) return 'properties';
+  if (/\.(ini|cfg|conf|properties)$/.test(name) || mime.includes('properties') || mime.includes('ini')) {
+    return 'properties';
+  }
   return 'plain';
 }
 

@@ -7,7 +7,7 @@
 <p>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange?style=flat-square">
   <img alt="Go 1.25" src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
-  <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-4FC08D?style=flat-square&amp;logo=vuedotjs&amp;logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black">
   <img alt="Container image" src="https://img.shields.io/badge/ghcr.io-delichik%2Fpanel-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white">
   <img alt="Platforms" src="https://img.shields.io/badge/linux-amd64%20%7C%20arm64-lightgrey?style=flat-square">
 </p>
@@ -77,7 +77,7 @@ Browser
   │ HTTPS 8443
   ▼
 Seamark Panel ── SSH ─────────────────► managed servers
-  │ Go + Vue                          ├─ panel-agent :9786 (gRPC, mTLS)
+  │ Go + React                        ├─ panel-agent :9786 (gRPC, mTLS)
   │                                   │    ├─ Docker Engine API
   │                                   │    ├─ APT / systemd / UFW
   │                                   │    └─ Nginx gateway, NFS exports
@@ -159,7 +159,8 @@ internal/agent/                 agent runtime: gRPC, Docker, NFS, probes
 internal/orchestrator/          application desired/observed reconciliation
 internal/modules/               domain modules
 internal/platform/              config, SQLite/ORM, logging, SSH, Linux adapters
-web/                            Vue 3 + TypeScript frontend
+web/                            React 19 + TypeScript frontend
+web-old/                        Archived previous frontend (Seamark half-finished migration; reference only)
 docs/                           deployment, user guide, acceptance specs
 ```
 

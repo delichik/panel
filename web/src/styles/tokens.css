@@ -1,0 +1,247 @@
+@import "@fontsource/inter/latin.css";
+
+/*
+ * Seamark Web UI design tokens (v3 fresh React rewrite).
+ * Every colour, radius, motion and spacing value used by components or pages
+ * must come from this file. Components consume semantic tokens only.
+ */
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --text-caption: 12px;
+  --leading-caption: 18px;
+  --text-body: 13px;
+  --leading-body: 20px;
+  --text-group: 15px;
+  --leading-group: 22px;
+  --text-title: 23px;
+  --leading-title: 34px;
+  --text-title-lg: 28px;
+  --leading-title-lg: 36px;
+  --text-display: 40px;
+  --leading-display: 52px;
+
+  /* Spacing (4px baseline) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-auth: 16px;
+  --radius-pill: 999px;
+
+  /* Controls and shell */
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 44px;
+  --control-touch: 44px;
+  --header-height: 52px;
+  --panel-shell-header: 52px;
+  /* Seamark v1.1 (tokens.json layout): expanded pane 174px, compact rail 62px. */
+  --sidebar-width: 174px;
+  --sidebar-compact: 62px;
+  --panel-nav-width: 174px;
+  --panel-nav-width-compact: 62px;
+
+  /* Motion */
+  --duration-fade: 83ms;
+  --duration-fast: 167ms;
+  --duration-base: 167ms;
+  --duration-normal: 250ms;
+  --duration-slow: 333ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Light palette */
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f0f4f8;
+  --color-surface-hover: #f7fafd;
+  --color-surface-active: #eef4fc;
+  --color-surface-overlay: #ffffff;
+  --color-text: #132438;
+  --color-text-secondary: #607186;
+  /* Seamark smallText.secondary (#58697e) for captions / 12px helper copy. */
+  --color-text-tertiary: #58697e;
+  --color-text-disabled: #95a4b6;
+  --color-text-inverse: #ffffff;
+  --color-border: #e1e7ee;
+  --color-border-subtle: #edf1f5;
+  --color-border-strong: #c7d1dc;
+  --color-overlay: rgba(15, 30, 48, 0.42);
+
+  --color-neutral-soft: #edf1f5;
+  --color-success: #078466;
+  --color-success-soft: #e6f4f0;
+  --color-success-border: #b6e0d4;
+  /* Seamark smallText.warning (#99510a): #b6620b fails 4.5:1 for 12px text on white. */
+  --color-warning: #99510a;
+  --color-warning-soft: #fdf2e6;
+  --color-warning-border: #f0d1a9;
+  --color-danger: #cc4646;
+  --color-danger-soft: #fbecec;
+  --color-danger-border: #f2c4c4;
+  --color-danger-strong: #b43636;
+  --color-danger-strong-hover: #9c2c2c;
+  --color-danger-strong-active: #852525;
+  --color-on-danger: #ffffff;
+  --color-info: #1463d5;
+  --color-info-soft: #eaf2fd;
+  --color-info-border: #bcd5f5;
+
+  --gradient-hero: linear-gradient(110deg, #0a2542 0%, #10456a 64%, #237e99 100%);
+  --gradient-auth: linear-gradient(145deg, #0a2542 0%, #126084 100%);
+  --hero-text: #f4fbff;
+  --hero-text-muted: #c2dfef;
+
+  --shadow-overlay: 0 16px 40px rgba(15, 30, 48, 0.16), 0 2px 8px rgba(15, 30, 48, 0.08);
+  --shadow-auth: 0 24px 64px rgba(5, 20, 36, 0.28);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #0d151f;
+  --color-surface: #151f2b;
+  --color-surface-muted: #1a2635;
+  --color-surface-hover: #1c2a3a;
+  --color-surface-active: #1b2e44;
+  --color-surface-overlay: #192533;
+  --color-text: #e4edf6;
+  --color-text-secondary: #9baec2;
+  --color-text-tertiary: #abbdd1;
+  --color-text-disabled: #64788e;
+  --color-text-inverse: #0b1520;
+  --color-border: #2b3848;
+  --color-border-subtle: #22303f;
+  --color-border-strong: #3d4d61;
+  --color-overlay: rgba(0, 0, 0, 0.58);
+
+  --color-neutral-soft: #22303f;
+  --color-success: #48d8af;
+  --color-success-soft: #102f2c;
+  --color-success-border: #1d4f48;
+  --color-warning: #ffb35b;
+  --color-warning-soft: #332515;
+  --color-warning-border: #5a411f;
+  --color-danger: #ff8181;
+  --color-danger-soft: #351d22;
+  --color-danger-border: #62323a;
+  --color-danger-strong: #c14a4a;
+  --color-danger-strong-hover: #d35b5b;
+  --color-danger-strong-active: #a93c3c;
+  --color-on-danger: #ffffff;
+  --color-info: #7ebaff;
+  --color-info-soft: #162b43;
+  --color-info-border: #2c4a6b;
+
+  --gradient-hero: linear-gradient(110deg, #071a2c 0%, #0b3049 64%, #15536a 100%);
+  --gradient-auth: linear-gradient(145deg, #071a2c 0%, #0c3c55 100%);
+  --hero-text: #f4fbff;
+  --hero-text-muted: #b6d5e6;
+
+  --shadow-overlay: 0 18px 48px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-auth: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+/*
+ * Accent seeds. `--accent-strong*` is used for solid, white-on-colour
+ * surfaces and therefore stays dark enough in both themes. Link / focus
+ * colours (`--color-accent`) lighten in dark mode and are never used as a
+ * button background with white text.
+ */
+:root {
+  --accent-seed: #1463d5;
+  --accent-strong: #1463d5;
+  --accent-strong-hover: #0d50b4;
+  --accent-strong-active: #0a4298;
+  --accent-on-strong: #ffffff;
+  --color-accent: var(--accent-seed);
+  --color-accent-hover: #0d50b4;
+  --color-accent-soft: color-mix(in srgb, var(--accent-seed) 9%, var(--color-surface));
+  --color-accent-soft-hover: color-mix(in srgb, var(--accent-seed) 14%, var(--color-surface));
+  --color-accent-border: color-mix(in srgb, var(--accent-seed) 34%, var(--color-surface));
+  --color-focus: var(--accent-strong);
+  --color-primary: var(--accent-strong);
+  --color-primary-hover: var(--accent-strong-hover);
+  --color-primary-active: var(--accent-strong-active);
+  --color-primary-fg: var(--accent-on-strong);
+}
+
+[data-theme="dark"] {
+  --color-accent: color-mix(in srgb, var(--accent-seed) 58%, #ffffff);
+  --color-accent-hover: color-mix(in srgb, var(--accent-seed) 44%, #ffffff);
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 13%, var(--color-surface));
+  --color-accent-soft-hover: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface));
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 38%, var(--color-surface));
+  --color-focus: var(--color-accent);
+}
+
+[data-accent="blue"] {
+  --accent-seed: #1463d5;
+  --accent-strong: #1463d5;
+  --accent-strong-hover: #0d50b4;
+  --accent-strong-active: #0a4298;
+}
+[data-accent="teal"] {
+  --accent-seed: #038387;
+  --accent-strong: #038387;
+  --accent-strong-hover: #026c70;
+  --accent-strong-active: #02595c;
+}
+[data-accent="green"] {
+  --accent-seed: #107c10;
+  --accent-strong: #107c10;
+  --accent-strong-hover: #0d680d;
+  --accent-strong-active: #0a560a;
+}
+[data-accent="gold"] {
+  --accent-seed: #986f0b;
+  --accent-strong: #916a0a;
+  --accent-strong-hover: #7a5908;
+  --accent-strong-active: #624706;
+}
+[data-accent="orange"] {
+  --accent-seed: #ca5010;
+  --accent-strong: #c44d0f;
+  --accent-strong-hover: #a6410c;
+  --accent-strong-active: #87340a;
+}
+[data-accent="red"] {
+  --accent-seed: #c50f1f;
+  --accent-strong: #c50f1f;
+  --accent-strong-hover: #a70c1a;
+  --accent-strong-active: #890a15;
+}
+[data-accent="pink"] {
+  --accent-seed: #c239b3;
+  --accent-strong: #b334a5;
+  --accent-strong-hover: #982b8c;
+  --accent-strong-active: #7f2375;
+}
+[data-accent="purple"] {
+  --accent-seed: #8764b8;
+  --accent-strong: #8160b1;
+  --accent-strong-hover: #6e5098;
+  --accent-strong-active: #5b427e;
+}
+[data-accent="gray"] {
+  --accent-seed: #69797e;
+  --accent-strong: #657579;
+  --accent-strong-hover: #556367;
+  --accent-strong-active: #465255;
+}

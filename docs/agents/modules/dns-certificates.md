@@ -22,8 +22,8 @@
 - 证书服务与 handler：`internal/modules/certificates/certs/`
 - ACME 集成：`internal/modules/certificates/certs/acme.go`
 - 周期续签：`internal/modules/certificates/certs/tasks.go` 注册周期输入，由 `internal/modules/tasks/` 内部 worker 驱动
-- 前端 DNS 页面：`web/src/views/dns/index.vue`
-- 域名证书、自签证书与密钥资产页面：`web/src/views/certificates/index.vue`
+- 前端 DNS 页面：`web/src/pages/dns/DnsPage.tsx`（对话框 `DnsDialogs.tsx`、模型 `model.ts`）
+- 域名证书、自签证书与密钥资产页面：`web/src/pages/certificates/CertificatesPage.tsx`（`CertificateDialogs.tsx`、`SecretRevealDialog.tsx`、`assetImportEditor.ts`、`model.ts`）
 - API：`web/src/api/dns.ts`、`web/src/api/certificates.ts`、`web/src/api/keyAssets.ts`
 - 类型：`web/src/types/dns.ts`、`web/src/types/certificates.ts`、`web/src/types/keyAssets.ts`
 
@@ -81,7 +81,7 @@
 - 证书签发接口先持久化任务并返回 `taskId`，同时主动交给任务 manager 异步执行；后台 worker 只负责进程恢复和兜底唤醒，正常签发不得依赖轮询才开始运行。
 - 自签证书页面只管理用户 CA/TLS。系统内置 CA/TLS 位于独立的“设置 → 系统证书”页面，使用左侧选择器和右侧详情，仅提供查看状态与允许的重置操作；系统资产不能通过普通 key asset API 删除、重签、下载、导出或导入覆盖。Panel 自定义监听证书保存前必须是 RSA-2048+、覆盖 Panel 域名、包含 ServerAuth 且链签名使用常见 RSA 算法。
 - 自签证书与密钥页面的类型（CA/叶子、CA 证书/TLS 证书/SSH 密钥对）、下载文件类型和 CA 下拉标签均通过 i18n 提供，随界面语言切换。
-- v4 前端不再使用旧 `AppMasterDetailWorkspace`/`AppSelectorPanel` 组件名；使用 `ConsolePage` 与自有 primitives 组合主从工作台，并保持桌面内部滚动。
+- 新 `web/` 不再使用旧 `AppMasterDetailWorkspace`/`AppSelectorPanel`，也不再使用已归档的 `ConsolePage` 模板；使用 `Page`/`PageHeader`/`PageBody` 与共享 UI kit 组合页面，并保持桌面内部滚动。
 - 域名证书、自签证书和密钥资产必须通过路由子页呈现不同工作流，不能退回通用 `CollectionPage` 或同一参数化列表。
 - 自签证书和密钥的新增/生成是页面主操作或详情区操作；导入资产、导出和批量导入预检必须明确展示任务/冲突反馈，真实 API 不存在的能力必须禁用并说明，不能用 Mock 伪装成功。
 - 单个密钥资产导入使用 large Dialog：SSH 只编辑私钥材料，CA/TLS 通过私钥/证书 tab 切换并且只挂载当前 plain CodeMirror。tab 只属于本地展示状态，不进入导入 DTO；材料不会自动格式化或保存，导入失败必须在弹窗内可见并保留正文。

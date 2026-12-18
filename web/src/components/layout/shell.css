@@ -1,0 +1,678 @@
+/*
+ * Seamark console shell — Seamark v1.1 (SM-01 / SM-02).
+ *
+ * Solid surface, global 52px header, 174px navigation column (62px compact)
+ * and a transparent main region over the page canvas. No Mica/frost effects.
+ * The old WinUI 3 shell (320/48 rail, selected short vertical bar) is retired;
+ * functional behaviour (skip link, focus handoff, narrow Drawer) is retained.
+ */
+
+.shell {
+  --shell-nav: var(--panel-nav-width, 174px);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--shell-nav) minmax(0, 1fr);
+  grid-template-rows: var(--header-height, 52px) minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--color-text);
+}
+
+/* Keyboard-only skip link; appears above the header when focused. */
+.shell-skip {
+  position: fixed;
+  z-index: 1000;
+  top: 8px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control, 8px);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.shell-skip:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--color-focus);
+  outline-offset: 2px;
+  transform: none;
+}
+
+/* ── Global header ──────────────────────────────────────────────────────── */
+
+.shell-header {
+  position: relative;
+  z-index: 30;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  height: var(--header-height, 52px);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--shell-surface, var(--color-surface));
+  color: var(--color-text);
+}
+
+.shell-header__start,
+.shell-header__end {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.shell-header__start {
+  flex: 1 1 auto;
+  gap: 4px;
+}
+
+.shell-header__end {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.shell-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 2px;
+  color: var(--color-text);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.7px;
+  white-space: nowrap;
+}
+
+.shell-brand__logo {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.shell-brand__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-header .shell-menu-btn {
+  display: none;
+}
+
+.shell-header .shell-collapse-btn {
+  display: inline-flex;
+}
+
+/* Temporary credential indicator — warning tone from the Seamark palette. */
+.shell-temp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 300px;
+  min-height: 32px;
+  margin-right: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-warning-border, var(--color-warning));
+  border-radius: 8px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast, 120ms) var(--ease-standard, ease),
+    border-color var(--duration-fast, 120ms) var(--ease-standard, ease);
+}
+
+.shell-temp > svg {
+  flex: none;
+}
+
+.shell-temp:hover {
+  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+}
+
+.shell-temp:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.shell-temp__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-account__name {
+  display: inline-block;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+/* ── Sidebar navigation ─────────────────────────────────────────────────── */
+
+.shell-aside {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--color-border);
+  background: var(--shell-surface, var(--color-surface));
+}
+
+.shell-aside__scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 12px 12px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.nav:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.nav__group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nav__group + .nav__group {
+  margin-top: 12px;
+}
+
+.nav__group-title {
+  min-height: 18px;
+  margin: 0 12px 4px;
+  padding-top: 2px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav__group:first-child .nav__group-title {
+  margin-top: 0;
+}
+
+.nav__group-rule {
+  display: none;
+}
+
+.nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 18px;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast, 120ms) var(--ease-standard, ease),
+    color var(--duration-fast, 120ms) var(--ease-standard, ease);
+}
+
+.nav__item:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.nav__item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  text-decoration: none;
+}
+
+/*
+ * Current item: light brand wash, brand text and bold label. The old selected
+ * short vertical bar is intentionally gone (SM-02). On a dark surface the
+ * accent token already resolves to the lighter #7EBAFF, keeping contrast high.
+ */
+.nav__item--active,
+.nav__item--active:hover {
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.nav__item--active:focus-visible {
+  outline-color: var(--color-accent);
+}
+
+.nav__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.nav__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Compact rail: 62px column, centred icon targets, group captions become rules
+ * with an sr-only group label (see NavList). */
+.nav--collapsed {
+  align-items: center;
+  padding: 12px 8px 16px;
+}
+
+.nav--collapsed .nav__group {
+  align-items: center;
+  width: 100%;
+}
+
+.nav--collapsed .nav__group + .nav__group {
+  margin-top: 10px;
+}
+
+.nav--collapsed .nav__group-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  margin: 0 0 6px;
+  padding: 0;
+}
+
+.nav--collapsed .nav__group-rule {
+  display: block;
+  width: 24px;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.nav--collapsed .nav__list {
+  align-items: center;
+  width: 100%;
+  gap: 3px;
+}
+
+.nav--collapsed .nav__item {
+  justify-content: center;
+  gap: 0;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.nav--collapsed .nav__label {
+  display: none;
+}
+
+/* ── Main region ────────────────────────────────────────────────────────── */
+
+.shell-main {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  background: transparent;
+}
+
+.shell-page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  animation: shell-page-enter var(--duration-normal, 180ms) var(--ease-standard, ease) both;
+}
+
+@keyframes shell-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-page {
+    animation: none;
+  }
+}
+
+/* Boot overlay while the authenticated shell resolves session state. */
+.shell-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  background: var(--color-canvas);
+  color: var(--color-text-secondary);
+}
+
+/* ── Drawer navigation (narrow screens) ─────────────────────────────────── */
+
+.shell-drawer .ui-drawer__panel {
+  max-width: 86vw;
+  background: var(--color-surface);
+}
+
+.shell-drawer .ui-drawer__header {
+  padding: 14px 16px 12px 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.shell-drawer .ui-drawer__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.shell-drawer .ui-drawer__body {
+  padding: 8px 0 20px;
+}
+
+.shell-drawer .nav {
+  flex: none;
+  min-height: auto;
+  padding: 6px 12px;
+  overflow: visible;
+}
+
+.shell-drawer .nav__item {
+  min-height: 44px;
+  padding-block: 12px;
+}
+
+.shell-drawer .nav__icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ── Appearance flyout ──────────────────────────────────────────────────── */
+
+.ui-popover.appearance-popover {
+  width: 280px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel, 12px);
+  background: var(--color-surface-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.appearance-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.appearance-panel__label {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.appearance-panel__label--spaced {
+  margin-top: 16px;
+}
+
+.appearance-panel__label + .ui-segmented,
+.appearance-panel__label + .appearance-swatches {
+  margin-top: 0;
+}
+
+.appearance-panel .ui-segmented {
+  width: 100%;
+}
+
+.appearance-panel .ui-segmented__item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.appearance-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.appearance-swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-text) 16%, transparent);
+  border-radius: 50%;
+  background: var(--swatch, var(--color-accent));
+  color: #fff;
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast, 120ms) var(--ease-standard, ease),
+    box-shadow var(--duration-fast, 120ms) var(--ease-standard, ease);
+}
+
+.appearance-swatch:hover {
+  transform: scale(1.06);
+}
+
+.appearance-swatch:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.appearance-swatch--selected,
+.appearance-swatch[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--swatch, var(--color-accent));
+}
+
+.appearance-panel__divider {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.appearance-panel__hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.appearance-panel__link {
+  justify-content: flex-start;
+  width: 100%;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ── Responsive behaviour ───────────────────────────────────────────────── */
+
+@media (pointer: coarse) {
+  .shell-header .ui-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nav__item {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell-aside {
+    display: none;
+  }
+
+  .shell-main {
+    grid-column: 1;
+  }
+
+  .shell-header .shell-menu-btn {
+    display: inline-flex;
+  }
+
+  .shell-header .shell-collapse-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 767.98px) {
+  /*
+   * Narrow screens may scroll the page as a whole (SM-02); the header stays
+   * reachable at the top and page internals release their fixed heights.
+   */
+  .shell {
+    grid-template-rows: auto minmax(0, 1fr);
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .shell-header {
+    position: sticky;
+    top: 0;
+  }
+
+  .shell-main {
+    overflow: visible;
+  }
+
+  .shell-page {
+    flex: 1 0 auto;
+  }
+
+  .shell-temp {
+    max-width: 180px;
+  }
+}
+
+@media (max-width: 640px) {
+  .shell-header {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .shell-account__name {
+    display: none;
+  }
+
+  .shell-brand {
+    gap: 7px;
+    font-size: 18px;
+  }
+
+  .shell-temp {
+    max-width: 128px;
+    margin-right: 0;
+    padding: 4px 8px;
+  }
+}
+
+@media (max-width: 430px) {
+  .shell-header__end {
+    gap: 0;
+  }
+
+  /* Keep the indicator (warning icon + accessible name); text is in `title`. */
+  .shell-temp {
+    max-width: 34px;
+    padding: 6px 8px;
+  }
+
+  .shell-temp__text {
+    display: none;
+  }
+
+  .shell-brand__name {
+    max-width: 96px;
+  }
+}
+
+@media (max-width: 340px) {
+  .shell-brand {
+    font-size: 17px;
+    letter-spacing: -0.4px;
+  }
+}

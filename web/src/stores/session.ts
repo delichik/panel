@@ -1,135 +1,189 @@
-import { defineStore } from 'pinia';
+import { create } from 'zustand';
 import { ApiError } from '@/api/client';
 import { authApi, setupApi, type AuthRole, type AuthSession, type AuthUser, type AccountUpdateInput } from '@/api/auth';
 
 const tokenStorageKey = 'panel.auth.token';
 
-function storedToken() {
-  return localStorage.getItem(tokenStorageKey) || '';
+function tokenStorage(): Storage | null {
+  return typeof localStorage !== 'undefined' ? localStorage : null;
 }
 
-export const useSessionStore = defineStore('session', {
-  state: () => ({
-    username: '',
-    displayName: '',
-    token: storedToken(),
-    authenticated: false,
-    mustChangePassword: false,
-    authKind: '' as '' | 'session' | 'credential',
-    credentialScope: '' as '' | 'readonly' | 'readwrite',
-    allowManagement: false,
-    allowSecrets: false,
-    expiresAt: '',
-    user: null as AuthUser | null,
-    roles: [] as AuthRole[],
-    permissions: [] as string[],
-    setupRequired: null as boolean | null,
-    ready: false,
-  }),
-  actions: {
-    applySession(session: AuthSession) {
-      this.authenticated = Boolean(session.authenticated && session.token);
-      this.username = session.user?.username ?? session.username ?? '';
-      this.displayName = session.user?.displayName ?? '';
-      this.authKind = this.authenticated ? (session.authKind ?? 'session') : '';
-      this.credentialScope = this.authenticated ? (session.credentialScope ?? '') : '';
-      this.allowManagement = Boolean(this.authenticated && session.allowManagement);
-      this.allowSecrets = Boolean(this.authenticated && session.allowSecrets);
-      this.expiresAt = this.authenticated ? (session.expiresAt ?? '') : '';
-      this.user = session.user ?? null;
-      this.roles = session.roles ?? [];
-      this.permissions = session.permissions ?? [];
-      this.mustChangePassword = Boolean(session.mustChangePassword);
-      this.token = session.token ?? '';
-      if (this.token) localStorage.setItem(tokenStorageKey, this.token);
-      else localStorage.removeItem(tokenStorageKey);
-    },
-    clearSession() {
-      this.username = '';
-      this.displayName = '';
-      this.token = '';
-      this.authenticated = false;
-      this.mustChangePassword = false;
-      this.authKind = '';
-      this.credentialScope = '';
-      this.allowManagement = false;
-      this.allowSecrets = false;
-      this.expiresAt = '';
-      this.user = null;
-      this.roles = [];
-      this.permissions = [];
-      localStorage.removeItem(tokenStorageKey);
-    },
-    can(key: string) {
-      return this.permissions.includes(key);
-    },
-    canAny(keys: string[]) {
-      return keys.some((key) => this.permissions.includes(key));
-    },
-    async ensureSetupStatus() {
-      if (this.setupRequired !== null) return this.setupRequired;
-      try {
-        this.setupRequired = (await setupApi.status()).required;
-      } catch {
-        // Do not trap the user on the setup page when the status probe fails;
-        // login will surface the real error.
-        this.setupRequired = false;
-      }
-      return this.setupRequired;
-    },
-    markSetupComplete() {
-      this.setupRequired = false;
-    },
-    async restore() {
-      try {
-        this.applySession(await authApi.session());
-        this.ready = true;
-      } catch (error) {
-        // Only an explicit 401/unauthorized invalidates the stored token.
-        // Transient network/5xx errors keep the token and leave ready=false
-        // so the next navigation retries session restoration instead of
-        // trapping the SPA in an unauthenticated state.
-        const apiError = error instanceof ApiError ? error : null;
-        if (apiError?.status === 401 || apiError?.code === 'unauthorized') {
-          this.clearSession();
-          this.ready = true;
-        } else if (!this.token) {
-          this.ready = true;
-        }
-      }
-    },
-    async signIn(username: string, password: string) {
-      this.applySession(await authApi.login(username, password));
-      this.ready = true;
-    },
-    async signInWithCredential(credential: string) {
-      this.applySession(await authApi.loginWithCredential(credential));
-      this.ready = true;
-    },
-    signOut() {
-      this.clearSession();
-    },
-    async logout() {
-      try {
-        if (this.token && this.authKind !== 'credential') await authApi.logout();
-      } finally {
-        this.clearSession();
-        this.ready = true;
-      }
-    },
-    /** Global 401 handler entry point: drop the session so guards redirect to login. */
-    onUnauthorized() {
-      this.clearSession();
-    },
-    async updateAccount(input: AccountUpdateInput) {
-      const result = await authApi.updateAccount(input);
-      this.clearSession();
-      return result;
-    },
-    async updateJwtSecret() {
-      const result = await authApi.updateJwtSecret();
-      this.clearSession();
-      return result;
-    },
+function storedToken() {
+  return tokenStorage()?.getItem(tokenStorageKey) || '';
+}
+
+export interface SessionState {
+  username: string;
+  displayName: string;
+  token: string;
+  authenticated: boolean;
+  mustChangePassword: boolean;
+  authKind: '' | 'session' | 'credential';
+  credentialScope: '' | 'readonly' | 'readwrite';
+  allowManagement: boolean;
+  allowSecrets: boolean;
+  expiresAt: string;
+  user: AuthUser | null;
+  roles: AuthRole[];
+  permissions: string[];
+  setupRequired: boolean | null;
+  ready: boolean;
+  applySession(session: AuthSession): void;
+  clearSession(): void;
+  can(key: string): boolean;
+  canAny(keys: string[]): boolean;
+  ensureSetupStatus(): Promise<boolean>;
+  markSetupComplete(): void;
+  restore(): Promise<void>;
+  signIn(username: string, password: string): Promise<void>;
+  signInWithCredential(credential: string): Promise<void>;
+  signOut(): void;
+  logout(): Promise<void>;
+  onUnauthorized(): void;
+  updateAccount(input: AccountUpdateInput): Promise<AuthSession>;
+  updateJwtSecret(): Promise<unknown>;
+}
+
+export const useSessionStore = create<SessionState>((set, get) => ({
+  username: '',
+  displayName: '',
+  token: storedToken(),
+  authenticated: false,
+  mustChangePassword: false,
+  authKind: '',
+  credentialScope: '',
+  allowManagement: false,
+  allowSecrets: false,
+  expiresAt: '',
+  user: null,
+  roles: [],
+  permissions: [],
+  setupRequired: null,
+  ready: false,
+
+  applySession(session) {
+    const authenticated = Boolean(session.authenticated && session.token);
+    const token = session.token ?? '';
+    const storage = tokenStorage();
+    if (token) storage?.setItem(tokenStorageKey, token);
+    else storage?.removeItem(tokenStorageKey);
+    set({
+      authenticated,
+      username: session.user?.username ?? session.username ?? '',
+      displayName: session.user?.displayName ?? '',
+      authKind: authenticated ? (session.authKind ?? 'session') : '',
+      credentialScope: authenticated ? (session.credentialScope ?? '') : '',
+      allowManagement: Boolean(authenticated && session.allowManagement),
+      allowSecrets: Boolean(authenticated && session.allowSecrets),
+      expiresAt: authenticated ? (session.expiresAt ?? '') : '',
+      user: session.user ?? null,
+      roles: session.roles ?? [],
+      permissions: session.permissions ?? [],
+      mustChangePassword: Boolean(session.mustChangePassword),
+      token,
+    });
   },
-});
+
+  clearSession() {
+    tokenStorage()?.removeItem(tokenStorageKey);
+    set({
+      username: '',
+      displayName: '',
+      token: '',
+      authenticated: false,
+      mustChangePassword: false,
+      authKind: '',
+      credentialScope: '',
+      allowManagement: false,
+      allowSecrets: false,
+      expiresAt: '',
+      user: null,
+      roles: [],
+      permissions: [],
+    });
+  },
+
+  can(key) {
+    return get().permissions.includes(key);
+  },
+
+  canAny(keys) {
+    const permissions = get().permissions;
+    return keys.some((key) => permissions.includes(key));
+  },
+
+  async ensureSetupStatus() {
+    const current = get().setupRequired;
+    if (current !== null) return current;
+    let required = false;
+    try {
+      required = (await setupApi.status()).required;
+    } catch {
+      // Do not trap the user on the setup page when the status probe fails.
+      required = false;
+    }
+    set({ setupRequired: required });
+    return required;
+  },
+
+  markSetupComplete() {
+    set({ setupRequired: false });
+  },
+
+  async restore() {
+    try {
+      get().applySession(await authApi.session());
+      set({ ready: true });
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : null;
+      if (apiError?.status === 401 || apiError?.code === 'unauthorized') {
+        get().clearSession();
+        set({ ready: true });
+      } else if (!get().token) {
+        set({ ready: true });
+      }
+    }
+  },
+
+  async signIn(username, password) {
+    get().applySession(await authApi.login(username, password));
+    set({ ready: true });
+  },
+
+  async signInWithCredential(credential) {
+    get().applySession(await authApi.loginWithCredential(credential));
+    set({ ready: true });
+  },
+
+  signOut() {
+    get().clearSession();
+  },
+
+  async logout() {
+    try {
+      const state = get();
+      if (state.token && state.authKind !== 'credential') await authApi.logout();
+    } finally {
+      get().clearSession();
+      set({ ready: true });
+    }
+  },
+
+  onUnauthorized() {
+    get().clearSession();
+  },
+
+  async updateAccount(input) {
+    const result = await authApi.updateAccount(input);
+    get().clearSession();
+    return result;
+  },
+
+  async updateJwtSecret() {
+    const result = await authApi.updateJwtSecret();
+    get().clearSession();
+    return result;
+  },
+}));
+
+export const sessionStore = useSessionStore;

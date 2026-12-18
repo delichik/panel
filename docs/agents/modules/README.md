@@ -11,7 +11,7 @@
 | 启动装配、API 路由、配置、存储、认证、运行时设置、系统版本与更新检查 | [backend-core.md](backend-core.md) |
 | 轻量 ORM（模型注册、链式查询、CRUD、AutoMigrate、迁移步骤） | [database-orm.md](database-orm.md) |
 | 全量备份导出、维护模式、启动期覆盖还原、恢复模式页面 | [backup-restore.md](backup-restore.md) |
-| Vue 页面、API client、Pinia store、路由、样式和前端测试 | [frontend.md](frontend.md) |
+| React 页面、API client、Zustand store、路由、样式和前端测试 | [frontend.md](frontend.md) |
 | 服务器、SSH 凭据、系统探测、UFW、概览指标、APT 软件包 | [servers.md](servers.md) |
 | 后台任务、任务步骤、任务日志、重试、手动运行、周期调度 | [tasks-scheduler.md](tasks-scheduler.md) |
 | 统一只追加日志、事件流、操作聚合、证据、查询与导出 | [activity.md](activity.md) |

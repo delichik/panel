@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { useSyncExternalStore } from 'react';
 import { appearanceApi } from '@/api/appearance';
 import { ApiError } from '@/api/client';
 import type {
@@ -22,9 +22,9 @@ const BACKGROUND_TYPES = ['image/jpeg', 'image/png'];
 
 export const ACCENT_IDS: readonly AccentId[] = ['blue', 'teal', 'green', 'gold', 'orange', 'red', 'pink', 'purple', 'gray'];
 
-/** Windows personalization accent seeds (must match the `[data-accent]` rules in main.css). */
+/** 9 accent seeds (must match the `[data-accent]` rules in tokens.css). */
 export const ACCENT_PRESETS: readonly { id: AccentId; seed: string }[] = [
-  { id: 'blue', seed: '#0078D4' },
+  { id: 'blue', seed: '#1463D5' },
   { id: 'teal', seed: '#038387' },
   { id: 'green', seed: '#107C10' },
   { id: 'gold', seed: '#986F0B' },
@@ -38,8 +38,7 @@ export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 /**
  * Built-in abstract backgrounds. These must stay in sync with the
- * `[data-background='preset'][data-preset='…']` rules in `styles/main.css`:
- * the same CSS value renders the Mica base layer and the settings preview tile.
+ * `[data-background='preset'][data-preset='…']` rules in `styles/base.css`.
  */
 export const PRESET_BACKGROUNDS: readonly PresetBackground[] = [
   {
@@ -67,12 +66,27 @@ export const PRESET_BACKGROUNDS: readonly PresetBackground[] = [
 const preferredDarkMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-color-scheme: dark)')
   : null;
-const prefersDark = ref(preferredDarkMedia?.matches ?? false);
-preferredDarkMedia?.addEventListener('change', (event) => {
-  prefersDark.value = event.matches;
-  const current = appearance.value;
-  if (current) applyAppearanceToDocument(current);
-});
+let prefersDarkState = preferredDarkMedia?.matches ?? false;
+let appearanceState: Appearance | null = null;
+let readyState = false;
+let previewUrlState: string | null = null;
+let inFlight: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function emit() {
+  snapshot = {
+    appearance: appearanceState,
+    ready: readyState,
+    resolvedTheme: appearanceState ? resolveTheme(appearanceState) : (prefersDarkState ? 'dark' : 'light'),
+    previewUrl: previewUrlState,
+  };
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 function isThemeMode(value: unknown): value is ThemeMode {
   return value === 'system' || value === 'light' || value === 'dark';
@@ -128,7 +142,7 @@ export function writeAppearanceCache(appearance: Appearance) {
 }
 
 export function resolveTheme(appearance: Appearance): ResolvedTheme {
-  if (appearance.themeMode === 'system') return prefersDark.value ? 'dark' : 'light';
+  if (appearance.themeMode === 'system') return prefersDarkState ? 'dark' : 'light';
   return appearance.themeMode;
 }
 
@@ -190,17 +204,22 @@ function clearLegacyKeys() {
   localStorage.removeItem(LEGACY_SCHEME_KEY);
 }
 
-const appearance = ref<Appearance | null>(readAppearanceCache());
-if (appearance.value) applyAppearanceToDocument(appearance.value);
-const ready = ref(false);
-const previewUrl = ref<string | null>(null);
-let inFlight: Promise<void> | null = null;
+appearanceState = readAppearanceCache();
+if (appearanceState) applyAppearanceToDocument(appearanceState);
 
 function commit(next: Appearance) {
-  appearance.value = next;
+  appearanceState = next;
   writeAppearanceCache(next);
   applyAppearanceToDocument(next);
+  emit();
 }
+
+preferredDarkMedia?.addEventListener('change', (event) => {
+  prefersDarkState = event.matches;
+  const current = appearanceState;
+  if (current) applyAppearanceToDocument(current);
+  emit();
+});
 
 async function fetchAppearance(): Promise<void> {
   const fetched = await appearanceApi.get();
@@ -220,17 +239,17 @@ async function fetchAppearance(): Promise<void> {
   }
 }
 
-/** Authenticated load; call from AppShell. Deduplicated while in flight. */
+/** Authenticated load; deduplicated while in flight. */
 export function loadAppearance(): Promise<void> {
   if (!inFlight) {
     inFlight = fetchAppearance()
       .catch((error: unknown) => {
-        // Keep the cached appearance on transient failures; 401 is handled globally.
         if (!(error instanceof ApiError)) console.warn('Failed to load appearance', error);
       })
       .finally(() => {
-        ready.value = true;
+        readyState = true;
         inFlight = null;
+        emit();
       });
   }
   return inFlight;
@@ -245,7 +264,6 @@ export async function loadPublicAppearance(): Promise<void> {
   }
 }
 
-/** App bootstrap: authenticated users read the full settings, others read the public subset. */
 export function bootstrapAppearance(): Promise<void> {
   const hasToken = Boolean(localStorage.getItem(SESSION_TOKEN_KEY));
   return hasToken ? loadAppearance() : loadPublicAppearance();
@@ -279,14 +297,8 @@ function optimistic(current: Appearance, input: AppearanceUpdate): Appearance {
   };
 }
 
-/**
- * Persist theme/mica/accent. `background` is optional: omitting it keeps the
- * current background (including an uploaded image). Optimistically applies the
- * change, rolls back on failure and rethrows so the caller can raise the
- * blocking-error dialog (never the top-right toast).
- */
 export async function saveAppearance(input: AppearanceUpdate): Promise<void> {
-  const current = appearance.value;
+  const current = appearanceState;
   if (!current) throw new Error('Appearance is not loaded yet');
   const rollback = current;
   commit(optimistic(current, input));
@@ -299,26 +311,25 @@ export async function saveAppearance(input: AppearanceUpdate): Promise<void> {
 }
 
 export function setThemeMode(themeMode: ThemeMode) {
-  const current = appearance.value;
+  const current = appearanceState;
   if (!current) return Promise.reject(new Error('Appearance is not loaded yet'));
   return saveAppearance({ themeMode, mica: current.mica, accent: current.accent });
 }
 
 export function setMica(mica: boolean) {
-  const current = appearance.value;
+  const current = appearanceState;
   if (!current) return Promise.reject(new Error('Appearance is not loaded yet'));
   return saveAppearance({ themeMode: current.themeMode, mica, accent: current.accent });
 }
 
 export function setAccent(accent: AccentId) {
-  const current = appearance.value;
+  const current = appearanceState;
   if (!current) return Promise.reject(new Error('Appearance is not loaded yet'));
   return saveAppearance({ themeMode: current.themeMode, mica: current.mica, accent });
 }
 
-/** Switch to solid / preset background (keeps an uploaded image asset for later reuse). */
 export function setBackground(kind: 'none' | 'preset', presetId: string | null) {
-  const current = appearance.value;
+  const current = appearanceState;
   if (!current) return Promise.reject(new Error('Appearance is not loaded yet'));
   return saveAppearance({
     themeMode: current.themeMode,
@@ -328,9 +339,8 @@ export function setBackground(kind: 'none' | 'preset', presetId: string | null) 
   });
 }
 
-/** Re-enable the already uploaded image after switching to solid/preset. */
 export function enableImageBackground() {
-  const current = appearance.value;
+  const current = appearanceState;
   if (!current || !current.background.hasImage) {
     return Promise.reject(new Error('No uploaded background image is available'));
   }
@@ -342,7 +352,6 @@ export function enableImageBackground() {
   });
 }
 
-/** Returns a stable client-side validation error key, or null when the file is acceptable. */
 export function validateBackgroundFile(file: File): 'type' | 'size' | 'dimensions' | null {
   if (!BACKGROUND_TYPES.includes(file.type)) return 'type';
   if (file.size > MAX_BACKGROUND_BYTES) return 'size';
@@ -351,12 +360,6 @@ export function validateBackgroundFile(file: File): 'type' | 'size' | 'dimension
 
 const MAX_BACKGROUND_EDGE = 2560;
 
-/**
- * Browser-side normalization before upload: `createImageBitmap` applies the
- * JPEG EXIF orientation and `canvas.toBlob` re-encodes without metadata, so the
- * server never needs an EXIF parser. Falls back to the original file when the
- * browser lacks these APIs (e.g. jsdom tests).
- */
 export async function normalizeBackgroundFile(file: File): Promise<File> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
   try {
@@ -401,43 +404,63 @@ export async function removeBackgroundImage(): Promise<void> {
   clearBackgroundPreview();
 }
 
-/** Restore defaults: remove the uploaded image and reset theme/mica/accent to the default mist preset. */
 export async function resetAppearance(): Promise<void> {
-  if (appearance.value?.background.hasImage) {
+  if (appearanceState?.background.hasImage) {
     await removeBackgroundImage();
   }
-  await saveAppearance({ themeMode: 'system', mica: true, accent: 'blue', background: { kind: 'preset', presetId: 'mist' } });
+  await saveAppearance({ themeMode: 'system', mica: true, accent: 'blue', background: { kind: 'none', presetId: null } });
 }
 
 export async function loadBackgroundPreview(): Promise<string | null> {
-  if (!appearance.value?.background.hasImage) {
+  if (!appearanceState?.background.hasImage) {
     clearBackgroundPreview();
     return null;
   }
   const result = await appearanceApi.backgroundContent('full');
   clearBackgroundPreview();
-  previewUrl.value = URL.createObjectURL(result.blob);
-  return previewUrl.value;
+  previewUrlState = URL.createObjectURL(result.blob);
+  emit();
+  return previewUrlState;
 }
 
 export function clearBackgroundPreview() {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
-  previewUrl.value = null;
+  if (previewUrlState) URL.revokeObjectURL(previewUrlState);
+  previewUrlState = null;
+  emit();
+}
+
+interface AppearanceSnapshot {
+  appearance: Appearance | null;
+  ready: boolean;
+  resolvedTheme: ResolvedTheme;
+  previewUrl: string | null;
+}
+
+let snapshot: AppearanceSnapshot = {
+  appearance: appearanceState,
+  ready: readyState,
+  resolvedTheme: appearanceState ? resolveTheme(appearanceState) : (prefersDarkState ? 'dark' : 'light'),
+  previewUrl: previewUrlState,
+};
+
+function subscribeSnapshot(listener: () => void) {
+  return subscribe(listener);
+}
+
+function getSnapshot() {
+  return snapshot;
+}
+
+export function getAppearanceSnapshot() {
+  return snapshot;
 }
 
 export function useAppearance() {
-  const resolvedTheme = computed<ResolvedTheme>(() => {
-    const current = appearance.value;
-    return current ? resolveTheme(current) : (prefersDark.value ? 'dark' : 'light');
-  });
-
+  const state = useSyncExternalStore(subscribeSnapshot, getSnapshot, getSnapshot);
   return {
-    appearance,
-    ready,
-    resolvedTheme,
+    ...state,
     presetBackgrounds: PRESET_BACKGROUNDS,
     accentPresets: ACCENT_PRESETS,
-    previewUrl,
     load: loadAppearance,
     loadPublic: loadPublicAppearance,
     bootstrap: bootstrapAppearance,

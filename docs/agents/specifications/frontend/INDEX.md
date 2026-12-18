@@ -1,32 +1,32 @@
 # 前端组件设计规范索引
 
-> **v4 基础设施于 2026-07-21 建立。** 前端保留 Vue 3 / Vite / Vue Router / Pinia / lucide / ECharts / YAML，移除 Naive UI，不恢复 Vuetify。新体系采用 Tailwind + Panel 自有 CSS token + 自有 UI primitives；复杂无样式交互可使用 headless 组件，但业务页面不得直接依赖旧 UI 框架。
+> 当前前端技术栈：**React 19 + Vite + React Router + Zustand**，自有 UI kit + `lucide-react` 图标 + CodeMirror 6 编辑器 + ECharts/SVG 图表（`web/`）。
+> 视觉标准：**Seamark UI v1.1**，唯一视觉真源为 `web/src/styles/tokens.css`（`--color-*`、`--accent-*` 等语义 token，9 个强调色经 `[data-accent]` 切换）与 `web/src/styles/base.css`（aurora/dusk/mist/slate 环境背景、实色外壳、无毛玻璃）。**项目不使用 Tailwind 工具类，没有 `styles/main.css`**；不得引入第三方 UI 框架，不得恢复 `web-old/` 的 `@theme inline`/Tailwind 工具类/`--panel-*` 变量/WinUI-Mica 约定。
+> 自 2026-12-17 起，旧前端（React 19 + Vite + Tailwind 4 的 Seamark 半成品迁移）整体归档为 `web-old/`（只读参考，不构建、不测试、不作证据、不修补不搬运）；设计包来源 `tmp/Seamark-UI-v1.1/` 是设计基线，不是已测试的组件库。旧 [winui3-conformance.md](winui3-conformance.md) 已标 superseded，仅作历史参考。
 
 ## 规范索引
 
 | 范围 | 文档 | 主要源码 |
 | --- | --- | --- |
-| 色彩、字体、圆角、阴影、间距、控件高度、断点、Mica 背景与 WinUI 3 动效 | [visual-tokens.md](visual-tokens.md) | `web/src/styles/main.css`、`web/src/design/appearance.ts`（服务器持久化外观；CSS 变量为真源） |
-| AppShell、NavList、PageHeader、页面模板（TableDetailLayout/覆盖式详情为实体与操作/任务标准壳；日志为 ListPage+Dialog；设置页为单页 + 顶部 Tabs + SettingsSection/SettingsCard；MasterDetailLayout 仅遗留等）的使用边界与反例 | [layout-system.md](layout-system.md) | `web/src/components/shell/`、`web/src/components/templates/`、`web/src/components/patterns/SettingsSection.vue`、`SettingsCard.vue` |
-| 操作分级、列表查询进 URL、编辑脏状态、异步两阶段与规划失败/系统核实中反馈、后台清理状态恢复、反馈分层（事件通知 / 阻塞错误 Dialog / 就地状态）、加载骨架屏、浮层与键盘焦点模型、覆盖式详情开合与焦点归还 | [interaction-model.md](interaction-model.md) | 页面族目录、`web/src/components/ui/`、`web/src/composables/useOverlayBehavior.ts` |
-| 搜索、游标分页、只读事件时间线、Toast 操作深链、确认、上传下载、状态、服务器选择、主从列表、表格行操作与名称列打开覆盖式详情、连续配置流、应用文件与设施资产管理、指标图表、设置卡行、设置分区 500ms 自动保存与 AutoSaveStatus、详情分区/属性、列表命令栏、InfoBar、ProgressBar、ChartCard、RatioRing、NumberBox/RadioButton/ToggleButton/Expander/BreadcrumbBar | [interaction-patterns.md](interaction-patterns.md) | `web/src/components/ui/`、`web/src/components/patterns/`（含 `SettingsSection`、`SettingsCard`、`AutoSaveStatus`、`FormField`、`DetailSection`、`PropertyList`、`ListCommandBar`、`InfoBar`、`ProgressBar`、`ChartCard`、`RatioRing`）、`web/src/composables/useDebouncedAutoSave.ts` |
-
-> **视觉真源**：WinUI 3 官方规范。`winui3-conformance.md` 是按 UX 维度组织的符合性检查表（页面几何、导航、主题/平台态、控件状态、动效、页面模式、验证证据）；`visual-tokens.md` / `layout-system.md` / `interaction-patterns.md` 是落地说明；历史 P0/P2 配方、tmp/winui3-contract v1 与冲突条目废止。
-| 测试命令、单测组织、e2e/a11y 重建约定、Mock 体系 | [testing.md](testing.md) | `web/vitest.unit.config.ts`、`web/src/mocks/`、Taskfile |
+| Seamark UI v1.1 视觉、字阶、间距、动效、共享 UI kit、主题外观、交付格式与 SM-07/SM-08 约束（**权威**） | [seamark-web.md](seamark-web.md) | `web/src/styles/tokens.css`、`web/src/styles/base.css`、`web/src/components/ui/`、`web/src/design/appearance.ts` |
+| 视觉 token 摘要与主题/外观变量、9 强调色、4 背景预设、历史映射 | [visual-tokens.md](visual-tokens.md) | `web/src/styles/tokens.css`、`web/src/styles/base.css`、`web/src/design/appearance.ts` |
+| AppShell / NavList / 174·62px 侧栏 / 52px 顶栏、`Page`/`PageHeader`/`PageBody`/`PageToolbar`、设置页与滚动契约 | [layout-system.md](layout-system.md) | `web/src/components/layout/`、`web/src/pages/settings/SettingsPrimitives.tsx`、`web/src/hooks/` |
+| 操作分级、URL 查询状态、编辑脏状态、异步两阶段、反馈分层、加载骨架、浮层焦点与各页详情模式 | [interaction-model.md](interaction-model.md) | `web/src/components/ui/`、`web/src/components/layout/`、`web/src/pages/**` |
+| 搜索、分页、确认、上传下载、状态、表格、表单字段、设置卡、自动保存、图表、设施资产等复用模式 | [interaction-patterns.md](interaction-patterns.md) | `web/src/components/ui/`、`web/src/pages/settings/`、`web/src/pages/servers/`、`web/src/pages/applications/` 等页面族组件 |
+| 测试命令、单测组织、jsdom/Testing Library、Mock 体系、i18n key 覆盖守卫 | [testing.md](testing.md) | `web/vitest.unit.config.ts`、`web/src/test/setup.ts`、`web/src/mocks/`、`web/src/i18n/keyCoverage.test.ts` |
+| ~~WinUI 3 / Fluent / Mica 规范~~（已废止，仅历史参考） | [winui3-conformance.md](winui3-conformance.md) | 无；以 `seamark-web.md` 为准 |
 
 ## 使用要求
 
-应用容器日志的实例选择与弹窗交互见 [interaction-patterns.md](interaction-patterns.md) 当前接入记录。
+1. **先选骨架**：所有页面用 `@/components/layout/Page` 的 `Page` + `PageHeader` + `PageBody`（+ `PageToolbar`），不再使用 `ConsolePage` / `ListPage` / `EditorPage` / `WorkspacePage` / `TableDetailLayout` / `MasterDetailLayout`（已随 `web-old` 归档）。`Page` 是唯一页面级 padding 来源；桌面端页面填满顶栏以下视口，滚动只在 `PageBody`/列表/表格/编辑区内部，窄屏（`<768px`）才恢复整页滚动。
+2. **只用共享 kit**：界面 primitives 一律从 `@/components/ui` 导入（`Button`、`IconButton`、`Spinner`、`Input`、`Textarea`、`Select`、`FormField`、`Checkbox`、`Switch`、`RadioGroup`、`SearchInput`、`SegmentedControl`、`Tabs`、`Pagination`、`Table`、`TableEmptyRow`、`Badge`、`StatusBadge`、`InfoBar`、`ProgressBar`、`RatioRing`、`PropertyList`、`Dialog`、`ConfirmDialog`、`Drawer`、`Popover`、`Menu`、`ToastProvider`/`useToast`、`useErrorDialog`/`ErrorDialogHost`、`CodeEditor`、`Chart`、`Skeleton`、`EmptyState`、`statusTone`/`resolveStatusTone`、`cn`）；`ui.css` 由 barrel 自动引入。旧 `components/patterns/` 下的 `SettingsSection`/`SettingsCard`/`AutoSaveStatus`/`AssetFileManager`/`ServerMultiPicker` 等不再是共享组件（设置页改用 `web/src/pages/settings/SettingsPrimitives.tsx` 等页面族组合）；`Tooltip` 暂无共享实现。
+3. **视觉走 token**：颜色/圆角/间距/控件尺寸/动效只用 `tokens.css` 变量，业务代码禁止裸色值、裸尺寸、自造阴影与重复样式；常驻卡片一层 1px 描边、无 Mica/磨砂/静态阴影；图标统一 `@/icons`（Lucide 轮廓）。
+4. **页面族保持独立**：`web/src/pages/` 下为 `overview`、`credentials`、`servers`、`applications`、`facilities`、`registries`、`dns`、`certificates`、`events`、`logs`、`debug`、`settings`、`account`、`access`、`backups`、`webdav`、`auth`、`maintenance`、`forbidden`、`not-found`（`activity` 只保留重定向模型）。路由/权限/懒加载在 `web/src/app/`（`router.tsx`、`navigation.ts`、`pageLoaders.ts`、`lazyPage.tsx`）；资源/安全并入服务器详情 tabs，旧 activity 双视图不得恢复。详情模式按页面族区分（服务器 `ServerDetailDialog`、证书/DNS 页内 `inert` 详情层、应用路由详情、注册表 `Drawer`、事件/日志 `EventDetailDialog`/`LogDetailDialog`），不强制统一 `TableDetailLayout`。
+5. **外观数据不变**：`GET/PUT /api/v1/settings/appearance` 仍是真源，`localStorage['panel.appearance.cache']` 只作首屏缓存；默认 `system`/`blue`/`none`，9 强调色、4 预设 `aurora/dusk/mist/slate` + 上传图；旧 `mica` 字段与 `data-mica` 仅兼容保留（无开关、无视觉效果），旧 `lighthouse/ocean` 仅一次性迁移。
+6. **反馈分层**：右上角 Toast 只承载事件通知与用户操作成功提示；用户阻塞操作失败用全局错误 Dialog（`useErrorDialog` / `ErrorDialogHost`）；页面/区块加载失败、自动刷新与自动保存失败使用就地状态 + 重试。验收编号见 `UI-SHELL-065`、`ENG-EVT-011`、`ENG-LOG-009`。
+7. 新增或修改用户可见文案遵守 [i18n-guide.md](../../i18n-guide.md)，文案在 `web/src/i18n/messages/*.ts`；新增/调整可跨页面复用组件或 token 时，按 `seamark-web.md` 的 SM-08 门槛同步规范与本索引（新增组件需登记稳定编号、源码路径、变体、状态、键盘行为、窄屏策略、样例与引用）。
 
-操作/任务/日志三分：意图页用覆盖式详情；日志页用 ListPage + Dialog、默认 warning/error、手动游标分页；不使用共享定时刷新或统计横幅。
+## 测试口径（摘要，详见 testing.md）
 
-设施逐节点诊断、失败运行日志和按需代理错误样本的反馈规则见 [interaction-model.md](interaction-model.md)。
-
-右上角反馈只承载事件通知与用户操作成功提示；用户当前阻塞操作失败用全局错误 Dialog，页面/区块加载失败与后台自动刷新、自动保存失败用就地状态，HTTP 请求日志保持 `debug`。实现为 `EventNotificationBridge.vue`（长轮询 `GET /api/v1/notifications`）、`useErrorDialog`/`ErrorDialogHost.vue` 与 `toastPolicy.test.ts` 守卫，验收见 `UI-SHELL-065`、`ENG-EVT-011`、`ENG-LOG-009`；不得恢复“所有异常统一 toast”。
-
-1. 写页面先选模板：Dashboard / List / Editor / Settings / Workspace。实体工作台与操作/任务使用 `TableDetailLayout`；日志 `/logs` 使用 `ListPage` + Dialog。`MasterDetailLayout` 不得再接入新交付页。
-2. 视觉一律经 token：业务代码禁止裸色值、裸尺寸和自造阴影。颜色、状态和控件层级来自 `web/src/styles/main.css` 中的 `--panel-*` / Tailwind theme 变量。
-3. 组件一律经自有 primitives：Button、IconButton、Input、Textarea、Select、Dialog、Dropdown、Tabs、Badge、Table、Toast、Skeleton、EmptyState、Tooltip、Switch 位于 `web/src/components/ui/`。业务页面不得引入 Naive UI 或 Vuetify。
-4. 页面族必须独立：overview、servers、credentials、applications、dns、certificates、operations、tasks、logs、settings、auth、maintenance、debug。资源/安全并入服务器详情；旧 activity 双视图不得恢复。
-5. 新增或修改用户可见文案遵守 `docs/agents/i18n-guide.md`。
-6. 新增可跨页面复用的组件或模式时，新增或更新规范并维护本索引。
+- `task test:web` 目前等价于 `task test:web:unit`（`npm --prefix web run test:unit` → `vitest run --config vitest.unit.config.ts`）；`task build:web` 为 `tsc --noEmit -p tsconfig.json && vite build`。
+- 新 `web/` 尚无 Playwright e2e、axe 扫描与多断点视觉回归；浏览器视觉/触控证据未验证。文档/规范类改动不运行测试或构建。

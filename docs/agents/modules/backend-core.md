@@ -40,7 +40,7 @@
 - 应用部署控制面：`internal/orchestrator/`（Planner、Job lease、ObservationWriter、RuntimeReconcile worker）
 - 认证：`internal/modules/identity/`
 - 运行时设置：`internal/modules/settings/`
-- 外观设置：`internal/modules/appearance/`（服务器持久化主题/Mica/强调色 + 背景图上传/归一化/缩略图/公开外观；表 `appearance_settings`，文件 `<dataRoot>/appearance/<assetId>/`）
+- 外观设置：`internal/modules/appearance/`（服务器持久化主题/Seamark 毛玻璃/强调色 + 背景图上传/归一化/缩略图/公开外观；表 `appearance_settings`，文件 `<dataRoot>/appearance/<assetId>/`）
 - 指标设施：`internal/modules/observability/metricsfacility/`（单行配置、迁移播种、ReportConfig、清理设置）；指标采集/查询/清理：`internal/modules/observability/metrics/`（清理 provider 由设施提供）
 - 统一 HTTP 响应与路由注册契约：`internal/platform/http/`
 - 统一错误：`internal/platform/errors/`

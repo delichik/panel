@@ -1,4 +1,4 @@
-import { useI18n } from '@/i18n';
+import { t } from '@/i18n';
 
 export interface ApiEnvelope<T> {
   data?: T;
@@ -49,8 +49,6 @@ export interface DownloadResult {
 const defaultBaseUrl = '/api/v1';
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 120_000;
-
-const { t } = useI18n();
 
 let authTokenProvider: (() => string) | null = null;
 

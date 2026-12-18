@@ -1,0 +1,74 @@
+/* Seamark v1.1 — standalone restore-maintenance frame (UI-MAINT). */
+
+.maint-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.maint-head__text {
+  min-width: 0;
+}
+
+.maint-head .auth-hint {
+  margin-bottom: 0;
+}
+
+.maint-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.maint-meta {
+  padding: 6px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-canvas);
+}
+
+.maint-password {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.maint-password__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.maint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.maint-actions__primary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 430px) {
+  .maint-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .maint-actions__primary {
+    flex-direction: column;
+  }
+
+  .maint-actions__primary > *,
+  .maint-actions > .ui-button {
+    width: 100%;
+  }
+}

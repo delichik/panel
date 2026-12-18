@@ -40,7 +40,7 @@
 
 ## 5. 恢复维护认证与最小路由
 
-- `RST-MNT-001`：RestoreApp只注册独立login/session/logout、status/password/retry/clear-pending及 `/maintenance/restore`（托管前端 `web/dist` Vue 恢复页与静态资源）；未知API返回JSON404，业务页面与其他设置页不得SPA回退。
+- `RST-MNT-001`：RestoreApp只注册独立login/session/logout、status/password/retry/clear-pending及 `/maintenance/restore`（托管前端 `web/dist` React 恢复页与静态资源）；未知API返回JSON404，业务页面与其他设置页不得SPA回退。
 - `RST-MNT-002`：status/password/retry/clear全部要求restore maintenance token；普通JWT不可用，前端必须使用独立sessionStorage key（`panel.maintenance.restore.token`）。
 - `RST-MNT-003`：维护登录先使用pending认证快照；旧pending无快照时依次尝试仍可读app.db和显式非默认配置哈希；数据库损坏且仅默认admin/admin时必须拒绝启动维护应用。
 - `RST-MNT-004`：维护登录按来源IP连续5次失败锁15分钟，成功清零；最多保留32个内存session，过期验证时清理，logout只撤销当前维护上下文。

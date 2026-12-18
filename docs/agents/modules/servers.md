@@ -37,21 +37,21 @@
 
 ## 前端入口
 
-- 服务器页面位于 `web/src/views/servers/index.vue`（列表表格 + 覆盖式详情 + `tabs/` 资源与安全能力），SSH 凭据独立页面位于 `web/src/views/credentials/index.vue`；分别通过 `/servers` 与 `/credentials` 进入，不共享页面内 tab。
+- 服务器页面位于 `web/src/pages/servers/ServersPage.tsx`（列表表格 + `ServerDetailDialog` 详情 + 各 `*Tab.tsx` 资源与安全能力），SSH 凭据独立页面位于 `web/src/pages/credentials/`；分别通过 `/servers` 与 `/credentials` 进入，不共享页面内 tab。
 - 服务器列表为表格 + 覆盖式详情：搜索/分页/选中与 `tab` 同步 URL；行操作提供详情/编辑/测试连接/删除，Agent 部署与重启在 Agent tab。
-- 服务器添加/编辑由 `web/src/views/servers/index.vue` 内的表单对话框承载（含 `POST /servers/probe`）；凭据添加/编辑由 `web/src/views/credentials/index.vue` 内的表单对话框承载。凭据按 password/private_key 类型裁剪字段，编辑时 secret 留空 = 不更新；私钥类型使用 large Dialog 和共享 plain CodeMirror，password 类型仍使用普通输入与默认 Dialog。
-- 凭据页面：`web/src/views/credentials/index.vue`（表格 + 覆盖式详情）；列表引用计数、详情引用列表与删除前引用预检都基于已加载服务器摘要中的 `credentialId` 客户端匹配，后端 409 `credential_in_use` 兜底；详情展示密钥摘要（私钥的算法、长度、SHA256 指纹与密钥注释/名称）和引用服务器列表，不再展示“密钥策略”卡片。
-- 纯函数逻辑：`serverTraits.ts`（traits/网卡解析、Agent/UFW 状态判定）、`serverProbe.ts`（probe 结果映射）、`serverInitPolling.ts`（创建后初始化轮询状态机）、`credentialReferences`（引用预检，位于 `web/src/views/servers/model.ts`）、`useTaskMessage.ts`（任务反馈 + "查看任务"跳转）。
-- 防火墙与 Fail2Ban（v4 阶段 4A；2026-10-13 起并入服务器详情）：`web/src/views/servers/tabs/FirewallTab.vue`，URL 使用 `server` + `tab=firewall`（子视图 `subtab=fail2ban`，仅 dev）。规则/状态区提供 UFW 放行规则增删与「安装与启用由 Agent 部署自动完成」说明（不再有启用/安装入口）；Fail2Ban 提供托管状态、检测到的 jail、预设、可视草稿、使用共享 CodeMirror 的 YAML 高级模式、保存草稿、应用/安装/释放接管确认。YAML 编辑仅更新草稿，仍需显式保存或启用，不自动格式化；纯函数和 `parseSimpleJailsFromYaml` 边界位于 `web/src/views/servers/tabs/securityModel.ts`。
-- 软件包能力（v4 阶段 4A；2026-10-13 起并入服务器详情）：位于 `web/src/views/servers/tabs/PackagesTab.vue`（`tab=packages`）；支持客户端搜索、刷新 metadata、升级已选/全部和 root/免密 sudo 准入阻断。纯函数在 `web/src/views/servers/tabs/resourceModel.ts`。
-- 概览页面（v4）：`web/src/views/overview/index.vue`；概览卡片布局使用 6 列整数网格，卡片配置中的 `width`/`height` 分别对应 1x1 方格跨度，宽度上限 6、高度上限 4；浏览态只展示指标内容，编辑态支持带实时顺序预览的拖动重排、拖拽缩放、添加/删除和单卡属性编辑。卡片可通过 `serverIds` 选择一台或多台服务器，空数组表示全部服务器；卡片元信息显示服务器数量，多服务器指标通过 ECharts 独立 series 和悬停 tooltip 标识服务器与数值，tooltip 挂到 body 并使用 Panel popover token，不能受卡片 `overflow` 裁切；`networkDirection` 只在网络卡片编辑时展示。多服务器折线图中，某台服务器在某个桶缺失数据时按空缺（gap）渲染，不填充 0，避免出现虚假的“真实值/0”锯齿。图表数据由后端按卡片 kind 只返回对应序列并降采样为固定时间桶，前端在数据落地时一次性派生 `{labels, series, latestValue, peakValue}` 缓存（`web/src/views/overview/model.ts` 的 `deriveCardView`），渲染期只读缓存，单卡派生复杂度与总点数线性，不做逐点查找或参数展开求最大值。保存时继续通过 `PUT /api/v1/overview/cards` 持久化有序卡片配置；容器、镜像、网络、卷等资源能力位于 `web/src/views/servers/tabs/` 的服务器详情 tabs。
+- 服务器添加/编辑由 `web/src/pages/servers/ServersPage.tsx` 调起的 `ServerFormDialog.tsx` 承载（含 `POST /servers/probe`）；凭据添加/编辑由 `web/src/pages/credentials/` 的页面对话框承载。凭据按 password/private_key 类型裁剪字段，编辑时 secret 留空 = 不更新；私钥类型使用 large Dialog 和共享 plain CodeMirror，password 类型仍使用普通输入与默认 Dialog。
+- 凭据页面：`web/src/pages/credentials/`（表格 + 详情对话框）；列表引用计数、详情引用列表与删除前引用预检都基于已加载服务器摘要中的 `credentialId` 客户端匹配，后端 409 `credential_in_use` 兜底；详情展示密钥摘要（私钥的算法、长度、SHA256 指纹与密钥注释/名称）和引用服务器列表，不再展示“密钥策略”卡片。
+- 纯函数逻辑：新 `web/` 在 `web/src/pages/servers/` 下按领域拆分 `model.ts`、`metricsModel.ts`、`resourceModel.ts`、`securityModel.ts`、`tabUtils.ts`、`probeSummary.ts`、`osMarkModel.ts` 等（实际导出以源码为准）；旧 `serverTraits.ts`、`serverProbe.ts`、`serverInitPolling.ts`、`useTaskMessage.ts` 已随 `web-old/` 归档。
+- 防火墙与 Fail2Ban（v4 阶段 4A；2026-10-13 起并入服务器详情）：`web/src/pages/servers/FirewallTab.tsx`，URL 使用 `server` + `tab=firewall`（子视图 `subtab=fail2ban`，仅 dev）。规则/状态区提供 UFW 放行规则增删与「安装与启用由 Agent 部署自动完成」说明（不再有启用/安装入口）；Fail2Ban 提供托管状态、检测到的 jail、预设、可视草稿、使用共享 CodeMirror 的 YAML 高级模式、保存草稿、应用/安装/释放接管确认。YAML 编辑仅更新草稿，仍需显式保存或启用，不自动格式化；纯函数位于 `web/src/pages/servers/securityModel.ts`；新 React 版安全/SSH 访问 UI 以同目录 `FirewallTab.tsx` 与 `SshAccessTab.tsx` 为准（本段其余为早期 UI 行为记录，实际交互以验收合同为准）。
+- 软件包能力（v4 阶段 4A；2026-10-13 起并入服务器详情）：位于 `web/src/pages/servers/PackagesTab.tsx`（`tab=packages`）；支持客户端搜索、刷新 metadata、升级已选/全部和 root/免密 sudo 准入阻断。纯函数在 `web/src/pages/servers/resourceModel.ts`（实际导出以源码为准）。
+- 概览页面：`web/src/pages/overview/OverviewPage.tsx`。新 `web/` 的概览为**固定只读状态页**（节点情况/应用/容量摘要 + 服务器卡片网格，使用 `SummaryHeader`、`ServerCard`、`MetricCell`、`HistoryStrip`、`StatChip`、`RatioRing`），不再提供可编辑 6 列仪表盘、拖拽卡片或 `PUT /api/v1/overview/cards` 保存路径；自动刷新为 `off/10m/30m/1h`（默认 10m）。容器、镜像、网络、卷等资源能力位于 `web/src/pages/servers/` 服务器详情 tabs。
 - 概览折线图自动刷新：页头刷新按钮旁提供共享自动刷新控件 `AutoRefreshControl`（见前端规范「自动刷新模式」，设置全局共享、默认 5 秒），开启后只对 CPU/内存/磁盘/网络折线卡片生效。轮询防重入、标签页不可见暂停；进入编辑态时停止自动刷新，保存成功后恢复并整卡重载，卡片加载中跳过本轮；每次请求 `GET /api/v1/overview/cards/{cardId}/data?since=<RFC3339Nano>` 只拉取 `since` 所在桶及其后重算的降采样桶，前端按桶对现有序列做后缀替换（丢弃不早于首个新桶的旧点再追加），并按卡片时间范围滑动清理旧桶（例如 1d 卡片始终只保留最近一天），不重新加载整段范围。响应携带 `bucketSeconds`，与现有数据不一致时整卡重载，避免混用两种桶网格。`since` 缺省时返回整段范围；非法时间戳返回 422；后端把 `since` 向下对齐到桶起点后再比较，避免 SQLite 文本时间精度问题。 自动刷新失败时静默保留旧数据并下个周期重试，不弹 toast。
 - API：`web/src/api/servers.ts`、`web/src/api/security.ts`、`web/src/api/packages.ts`、`web/src/api/containers.ts`、`web/src/api/overview.ts`
 - 类型：`web/src/types/api.ts`
 
 ## 前端布局约定
 
-- 服务器与凭据页均使用 `TableDetailLayout`：表格在自身容器内滚动并保留搜索/分页/选中于 URL；覆盖详情覆盖整个内容区并在内部滚动，凭据详情按需加载 `GET /api/v1/credentials/{id}`。
+- 服务器列表 + `ServerDetailDialog`（`?server=`/`?tab=`/`?subtab=`，详情正文内部滚动）；凭据列表 + 凭据详情/表单对话框。两者表格都在自身容器内滚动，并保留搜索/分页/选中态于 URL；凭据详情按需加载 `GET /api/v1/credentials/{id}`。旧 `TableDetailLayout` 已随 `web-old/` 归档。
 - 创建服务器保存成功即关对话框：新记录加入列表并打开其覆盖详情，前端以概况 tab 跟踪 `initialTaskId` 到终态；成功刷新数据，失败在服务器记录上保留不可达原因。
 - 任务类操作（Agent 部署 / 重启 / 防火墙规则变更）反馈只承诺 execution 已提交；可通过 `/events` 看进程行、`/logs` 看 JSONL 行，服务器详情 Agent 卡片继续提供当前服务器的就地诊断。
 
@@ -196,7 +196,7 @@
 - 探测：`POST /servers/probe` 在原有连接字段上增加代理草稿字段与探测专用可选 `serverId`；`serverId` 只用于编辑时密码留空复用已存密文和把待保存服务器纳入成环检测，保存接口忽略该字段。探测目标地址仍取请求中的 ipv4/ipv6 + port，隧道服务器按其已保存配置递归解析；探测不写服务器、不创建任务。
 - 连接路径接入：`internal/platform/ssh/` 的 `Exec`/`ExecSudo`/`Upload`/`TrustHostKey` 等全部拨号经代理链（SOCKS5 dialer 与 SSH 跳板 hop 可串联），未配置代理时与改动前完全一致；`internal/agent/client/` 的 gRPC 拨号按目标 agent 地址（`host:port`）匹配服务器记录并取其代理链，匹配不到或直连时使用默认 `net.Dialer`，`internal/agent/endpoint` 的地址派生与证书/SAN 规则不变；经代理建立连接失败映射为 `server_proxy_dial_failed`（502，不得含凭据明文）；执行器装配未注入代理链解析器时返回内部配置错误 `server_proxy_unavailable`，不得静默直连。探测、连通性测试、Agent 部署、软件包维护与设施 SSH 操作复用同一 SSH 执行器，因此自动获得代理能力。
 - 代理配置变化视为连接方式变化：保存成功后必须重新探测并更新可达性与错误，不得沿用旧的可达结论。
-- 代码入口追踪线索：后端代理链解析/校验与保存用例在 `internal/modules/servers/`（域名、仓储端口与 SQLite 映射分别在 `domain/`、`ports/`、`store/sqlite/`），拨号接入点在 `internal/platform/ssh/`（`proxy.go` 展开 hop 并串联 SOCKS5/SSH 拨号）、`internal/agent/client/`，错误码中文翻译在 `internal/platform/i18n/i18n.go`；前端代理表单位于 `web/src/views/servers/ServerFormDialog.vue`（文案前缀 `serversPage.proxy.*`），隧道服务器候选来源为全量服务器列表（打开表单时加载，失败降级为已加载列表，排除自身），并支持按名称/地址远程搜索（防抖 250ms 复用 `GET /api/v1/servers?page=1&pageSize=50&q=`，结果按 id 合并进候选集，可命中预载集之外服务器，已选项不在候选集时保留占位项），搜索能力复用共享 `Select` 的可选搜索模式（`searchable`/`searchPlaceholder`/`searchEmptyText` + `search` 事件，见前端交互组件模式）；详情“连接方式”与失效警告位于 `web/src/views/servers/tabs/OverviewTab.vue`，校验/展示辅助在 `web/src/views/servers/model.ts`，类型与 API 在 `web/src/types/servers.ts`、`web/src/api/servers.ts`（probe 输入）。具体文件名以本次实现为准，行为以验收编号为准。
+- 代码入口追踪线索：后端代理链解析/校验与保存用例在 `internal/modules/servers/`（域名、仓储端口与 SQLite 映射分别在 `domain/`、`ports/`、`store/sqlite/`），拨号接入点在 `internal/platform/ssh/`（`proxy.go` 展开 hop 并串联 SOCKS5/SSH 拨号）、`internal/agent/client/`，错误码中文翻译在 `internal/platform/i18n/i18n.go`；前端代理表单位于 `web/src/views/servers/ServerFormDialog.tsx`（文案前缀 `serversPage.proxy.*`），隧道服务器候选来源为全量服务器列表（打开表单时加载，失败降级为已加载列表，排除自身），并支持按名称/地址远程搜索（防抖 250ms 复用 `GET /api/v1/servers?page=1&pageSize=50&q=`，结果按 id 合并进候选集，可命中预载集之外服务器，已选项不在候选集时保留占位项），搜索能力复用共享 `Select` 的可选搜索模式（`searchable`/`searchPlaceholder`/`searchEmptyText` + `search` 事件，见前端交互组件模式）；详情“连接方式”与失效警告位于 `web/src/views/servers/tabs/OverviewTab.tsx`，校验/展示辅助在 `web/src/views/servers/model.ts`，类型与 API 在 `web/src/types/servers.ts`、`web/src/api/servers.ts`（probe 输入）。具体文件名以本次实现为准，行为以验收编号为准。
 
 ## 验证
 

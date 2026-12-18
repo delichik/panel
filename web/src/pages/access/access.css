@@ -1,0 +1,523 @@
+/*
+ * Access management — panel users and roles.
+ * Seamark v1.1: solid surfaces, 1px borders, 8px controls / 12px panels,
+ * brand tokens only. Desktop keeps the page fixed to the remaining viewport
+ * and scrolls tables internally; narrow screens fall back to page scrolling.
+ */
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+
+.access-page {
+  min-width: 0;
+}
+
+.access-viewport {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.access-tabs {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.access-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.access-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── Toolbar ────────────────────────────────────────────────────────────── */
+
+.access-toolbar {
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.access-search {
+  flex: 1 1 240px;
+  max-width: 420px;
+  min-width: 0;
+}
+
+.access-status-filter {
+  flex: 0 0 auto;
+  width: 168px;
+}
+
+.access-count {
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Inline notices ─────────────────────────────────────────────────────── */
+
+.access-notice {
+  flex: 0 0 auto;
+}
+
+.access-notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.access-notice-body p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+
+.access-table-region {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.access-table-region .ui-table-wrap {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Server-paginated users footer stays pinned below the scrolling table body. */
+.access-pagination {
+  flex: 0 0 auto;
+}
+
+.access-table {
+  min-width: 680px;
+}
+
+.access-table th.access-col-actions,
+.access-table td.access-col-actions {
+  text-align: right;
+}
+
+.access-col-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.access-col-permissions,
+.access-col-role-users {
+  width: 1%;
+}
+
+.access-col-permissions {
+  min-width: 96px;
+}
+
+.access-col-role-users {
+  min-width: 72px;
+}
+
+.access-nowrap {
+  white-space: nowrap;
+}
+
+.access-muted {
+  color: var(--color-text-secondary);
+}
+
+.access-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.access-time {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.access-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+/* User cell */
+
+.access-user {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.access-user__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.access-user__username {
+  color: var(--color-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.access-user__display {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  overflow-wrap: anywhere;
+}
+
+.access-role-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Role cell */
+
+.access-role {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.access-role__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.access-role__title {
+  color: var(--color-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.access-role__description {
+  max-width: 52ch;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  overflow-wrap: anywhere;
+}
+
+/* Row actions */
+
+.access-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.access-actions-placeholder {
+  display: inline-block;
+  padding-inline-end: var(--space-2);
+}
+
+/* ── Dialog forms ───────────────────────────────────────────────────────── */
+
+.access-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.access-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.access-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.access-fieldset__legend {
+  margin: 0;
+  padding: 0;
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: var(--leading-body);
+}
+
+.access-required {
+  margin-inline-start: 2px;
+  color: var(--color-danger);
+}
+
+.access-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.access-check-list .ui-checkbox {
+  display: flex;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.access-check-list .ui-checkbox:hover {
+  border-color: var(--color-border-strong);
+}
+
+.access-check-list .ui-checkbox.is-disabled,
+.access-check-list .ui-checkbox.is-disabled:hover {
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-muted);
+}
+
+.access-check-list .ui-checkbox__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.access-check-list .ui-checkbox__label {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.access-check-list .ui-checkbox__description {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  overflow-wrap: anywhere;
+}
+
+.access-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  overflow-wrap: anywhere;
+}
+
+.access-inline-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.access-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  overflow-wrap: anywhere;
+}
+
+.access-field-error > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+
+/* Permission picker */
+
+.access-permission-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+  min-width: 0;
+}
+
+.access-permission-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.access-permission-group__title {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: var(--leading-caption);
+}
+
+.access-permission-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.access-permission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px var(--space-2);
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+.access-permission + .access-permission {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.access-permission .ui-checkbox {
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.access-permission .ui-checkbox__box {
+  margin-top: 0;
+}
+
+.access-permission .ui-checkbox__label {
+  overflow-wrap: anywhere;
+}
+
+.access-permission__meta {
+  color: var(--color-text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  overflow-wrap: anywhere;
+}
+
+/* ── Responsive ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .access-permission-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .access-viewport {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .access-section,
+  .access-panel,
+  .access-table-region {
+    flex: 0 0 auto;
+  }
+
+  .access-table-region .ui-table-wrap.fill-scroll {
+    flex: 0 0 auto;
+    max-height: none;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .access-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .access-status-filter {
+    width: 160px;
+  }
+
+  .access-notice-body {
+    align-items: flex-start;
+  }
+
+  .access-permission-groups {
+    gap: var(--space-3);
+  }
+}
+
+@media (max-width: 420px) {
+  .access-toolbar {
+    align-items: stretch;
+  }
+
+  .access-status-filter {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .access-count {
+    flex: 1 1 auto;
+    align-self: center;
+  }
+
+  .access-dialog-actions {
+    justify-content: stretch;
+  }
+
+  .access-dialog-actions > * {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .access-check-list .ui-checkbox {
+    transition: none;
+  }
+}

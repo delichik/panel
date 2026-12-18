@@ -1,0 +1,126 @@
+import { useId, useRef, type ReactNode, type RefObject } from 'react';
+import { X } from '@/icons';
+import { useI18n } from '@/i18n';
+import { cn } from '@/utils/cn';
+import { IconButton } from './Button';
+import { useModalDialog } from './modal';
+
+export type DialogSize = 'sm' | 'md' | 'lg';
+
+export interface DialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  /** sm = 400px, md = 548px, lg = 1024px. */
+  size?: DialogSize;
+  footer?: ReactNode;
+  closeLabel?: string;
+  /**
+   * Whether clicking the backdrop closes the dialog. Defaults to `false` per
+   * UI-SHELL-039 (a backdrop click keeps ordinary dialogs open); Esc and the
+   * close button still close. Pass `true` only for special confirm-style flows.
+   */
+  closeOnBackdrop?: boolean;
+  children: ReactNode;
+  className?: string;
+  /** Optional extra class on the inner panel. */
+  panelClassName?: string;
+  /** Hide the header close button (e.g. custom footer actions only). */
+  hideCloseButton?: boolean;
+  /** When false, Esc is ignored too (e.g. while a submit is in flight). */
+  dismissible?: boolean;
+  /** Optional element to focus right after the dialog opens (defaults to the panel). */
+  initialFocusRef?: RefObject<HTMLElement | null>;
+}
+
+/**
+ * Modal dialog built on native `<dialog>.showModal()`: top-layer stacking,
+ * inert background, focus containment and Esc handling come from the browser.
+ * Focus returns to the opener when the dialog closes; long bodies scroll inside
+ * the panel and never grow the page.
+ */
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  size = 'md',
+  footer,
+  closeLabel,
+  closeOnBackdrop = false,
+  children,
+  className,
+  panelClassName,
+  hideCloseButton = false,
+  dismissible = true,
+  initialFocusRef,
+}: DialogProps) {
+  const { t } = useI18n();
+  const titleId = useId();
+  const descriptionId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const { dialogRef, handleCancel, handlePointerDown, handleClick } = useModalDialog({
+    open,
+    onOpenChange,
+    dismissible,
+    closeOnBackdrop,
+    initialFocusRef: initialFocusRef ?? panelRef,
+  });
+  const resolvedCloseLabel = closeLabel ?? t('ui.closeDialog');
+  const hasHeader = Boolean(title) || Boolean(description) || !hideCloseButton;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={cn('ui-dialog', `ui-dialog--${size}`, className)}
+      aria-modal={open ? 'true' : undefined}
+      aria-labelledby={title ? titleId : undefined}
+      aria-describedby={description ? descriptionId : undefined}
+      aria-label={title ? undefined : t('ui.focusRegion')}
+      onCancel={handleCancel}
+      onPointerDown={handlePointerDown}
+      onClick={handleClick}
+    >
+      <div ref={panelRef} tabIndex={-1} className={cn('ui-dialog__panel', panelClassName)}>
+        {hasHeader ? (
+          <header className={cn('ui-dialog__header', !title && !description && 'ui-dialog__header--bare')}>
+            {title || description ? (
+              <div className="ui-dialog__heading">
+                {title ? (
+                  <h2 id={titleId} className="ui-dialog__title">
+                    {title}
+                  </h2>
+                ) : null}
+                {description ? (
+                  <p id={descriptionId} className="ui-dialog__description">
+                    {description}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <span className="ui-dialog__heading-spacer" />
+            )}
+            {!hideCloseButton ? (
+              <IconButton
+                className="ui-dialog__close"
+                label={resolvedCloseLabel}
+                icon={<X aria-hidden="true" />}
+                size="sm"
+                variant="ghost"
+                disabled={!dismissible}
+                onClick={() => {
+                  if (dismissible) onOpenChange(false);
+                }}
+              />
+            ) : null}
+          </header>
+        ) : null}
+        <div className="ui-dialog__body">{children}</div>
+        {footer ? <footer className="ui-dialog__footer">{footer}</footer> : null}
+      </div>
+    </dialog>
+  );
+}
+
+export default Dialog;

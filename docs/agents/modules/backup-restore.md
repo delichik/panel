@@ -14,8 +14,8 @@
 - 正常运行期路由装配：`internal/bootstrap/panel/app.go`
 - 前端 API：`web/src/api/backups.ts`
 - 前端类型：`web/src/types/api.ts`
-- 设置页入口：`web/src/views/settings/backups/index.vue`
-- 导出维护页：`web/src/views/maintenance/BackupMaintenancePage.vue`（v3 重写：AuthCardLayout + n-steps 步骤流，维护会话登录卡走 `backupMaintenanceSession`，维护 API 走 `backupMaintenanceApi`）
+- 设置页入口：`web/src/pages/settings/components/BackupSettingsSection.tsx`（`/settings/backups` 分区）
+- 导出维护页：`web/src/pages/maintenance/MaintenancePage.tsx`（`/maintenance/restore`；新 React 实现，维护/灾备恢复流程与 API 走 `web/src/api/maintenance.ts`；旧 `AuthCardLayout`/n-steps 模板已归档）
 
 ## 行为约定
 
@@ -106,7 +106,7 @@
 
 ## Maintenance V2 frontend isolation
 
-- The isolated Vue implementation lives under `web/src/views/maintenance/_v2/` and is not connected to the production router or main entry before the G4 atomic frontend switch.
+- Historical note (superseded): the earlier isolated React prototype from the `web-old` era is replaced by the new `web/` frontend, which is connected to the production router and main entry (including `/maintenance/restore`); see `docs/agents/modules/frontend.md`.
 - Backup export and restore use separate maintenance session clients and token stores. Neither context may reuse the normal runtime token or the other maintenance token.
 - Runtime status is accepted only when `schemaVersion=1`, mode and phase are compatible, revision/progress/polling fields are valid, capability combinations are legal for that exact mode/phase, RFC3339 timestamps and manifest/file metadata are well formed, consumed booleans are typed, and downloadable status includes a safe non-empty export ID. Unsupported or malformed status disables commands instead of deriving behavior from legacy strings or formatting invalid dates.
 - Every V2 command sends the observed `expectedRevision` and a fresh `clientOperationId`. HTTP 409 refreshes status; HTTP 401 clears only the active maintenance context and returns to the embedded login on the same maintenance URL.
