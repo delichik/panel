@@ -2103,6 +2103,19 @@
   --ui-dialog-width: 1024px;
 }
 
+/* Extra-large detail surface (server / event / log / file preview). Unlike the
+   smaller dialogs it has a fixed viewport-relative height: the panel fills it,
+   the header and footer stay pinned and the body scrolls internally. */
+.ui-dialog--xl {
+  --ui-dialog-width: 1280px;
+  height: min(920px, calc(100dvh - 32px));
+}
+
+.ui-dialog--xl .ui-dialog__panel {
+  height: 100%;
+  max-height: none;
+}
+
 .ui-dialog__panel {
   display: flex;
   flex-direction: column;
@@ -2820,6 +2833,10 @@
 
   .ui-dialog__panel {
     max-height: calc(100dvh - 24px);
+  }
+
+  .ui-dialog--xl {
+    height: calc(100dvh - 24px);
   }
 
   .ui-dialog__header {

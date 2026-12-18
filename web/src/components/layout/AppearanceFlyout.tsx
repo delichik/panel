@@ -23,7 +23,13 @@ export default function AppearanceFlyout() {
   const notifyError = useErrorDialog();
   const { appearance, resolvedTheme, setThemeMode, setAccent } = useAppearance();
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
+  // Number of writes still in flight. Clicks are never dropped while a save is
+  // pending: every click becomes an optimistic intent, and the appearance store
+  // serializes them in click order, so only the newest intent decides the
+  // final UI state and the error dialog. This keeps a slow PUT from making the
+  // panel look unresponsive (previously `if (saving) return` swallowed clicks,
+  // which is the "switch to light then cannot switch again" symptom).
+  const [saving, setSaving] = useState(0);
 
   const themeMode: ThemeMode = appearance?.themeMode ?? 'system';
   const accent: AccentId = appearance?.accent ?? 'blue';
@@ -31,14 +37,14 @@ export default function AppearanceFlyout() {
   const ready = appearance !== null;
 
   async function persist(action: () => Promise<void>) {
-    if (!ready || saving) return;
-    setSaving(true);
+    if (!ready) return;
+    setSaving((count) => count + 1);
     try {
       await action();
     } catch (error) {
       notifyError(t('appearance.errors.save'), error);
     } finally {
-      setSaving(false);
+      setSaving((count) => Math.max(0, count - 1));
     }
   }
 
@@ -81,7 +87,7 @@ export default function AppearanceFlyout() {
       }
     >
       {() => (
-        <div className="appearance-panel" aria-busy={saving ? 'true' : undefined}>
+        <div className="appearance-panel" aria-busy={saving > 0 ? 'true' : undefined}>
           <p className="appearance-panel__label">{t('appearance.theme.label')}</p>
           <SegmentedControl
             ariaLabel={t('appearance.theme.label')}

@@ -7,6 +7,14 @@
   min-height: 0;
 }
 
+/* The settings header aligns with the 800px tab strip and content column;
+   without this it spans the full main region and looks left-shifted. */
+.settings-page > .page-header {
+  width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+}
+
 .settings-page__header-actions {
   display: flex;
   flex-wrap: wrap;

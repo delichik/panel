@@ -71,7 +71,30 @@ let appearanceState: Appearance | null = null;
 let readyState = false;
 let previewUrlState: string | null = null;
 let inFlight: Promise<void> | null = null;
+/**
+ * Serialized appearance writes. Every local intent gets a monotonically
+ * increasing sequence number so concurrent saves cannot commit out of order:
+ * only the newest intent may commit its response or roll the UI back, while an
+ * older (superseded) request still runs first so the server applies intents in
+ * click order and its final state always matches the last click.
+ */
+let writeSeq = 0;
+let pendingWrites = 0;
+let confirmedState: Appearance | null = null;
+let writeChain: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
+
+function enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
+  pendingWrites += 1;
+  const run = writeChain.then(task, task);
+  writeChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run.finally(() => {
+    pendingWrites -= 1;
+  });
+}
 
 function emit() {
   snapshot = {
@@ -222,19 +245,31 @@ preferredDarkMedia?.addEventListener('change', (event) => {
 });
 
 async function fetchAppearance(): Promise<void> {
+  const seqAtStart = writeSeq;
+  // A load must never race ahead of queued/failed local writes: wait for the
+  // write chain and drop the snapshot if the user edited while it was running.
+  if (pendingWrites > 0) await writeChain;
+  if (writeSeq !== seqAtStart) return;
   const fetched = await appearanceApi.get();
+  if (writeSeq !== seqAtStart) return;
+  confirmedState = fetched;
   commit(fetched);
   if (fetched.initialized) {
     clearLegacyKeys();
   } else {
     const migration = legacyMigrationInput(fetched);
     if (migration) {
-      try {
-        await appearanceApi.update(migration);
-        clearLegacyKeys();
-      } catch {
-        // Keep the legacy keys so the next load can retry the one-time migration.
-      }
+      await enqueueWrite(async () => {
+        if (writeSeq !== seqAtStart) return;
+        try {
+          const migrated = await appearanceApi.update(migration);
+          confirmedState = migrated;
+          if (writeSeq === seqAtStart) commit(migrated);
+          clearLegacyKeys();
+        } catch {
+          // Keep the legacy keys so the next load can retry the one-time migration.
+        }
+      });
     }
   }
 }
@@ -297,17 +332,30 @@ function optimistic(current: Appearance, input: AppearanceUpdate): Appearance {
   };
 }
 
-export async function saveAppearance(input: AppearanceUpdate): Promise<void> {
+export function saveAppearance(input: AppearanceUpdate): Promise<void> {
   const current = appearanceState;
-  if (!current) throw new Error('Appearance is not loaded yet');
-  const rollback = current;
+  if (!current) return Promise.reject(new Error('Appearance is not loaded yet'));
+  const seq = ++writeSeq;
+  const payload = updatePayload(current, input);
+  const fallback = confirmedState ?? current;
   commit(optimistic(current, input));
-  try {
-    commit(await appearanceApi.update(updatePayload(current, input)));
-  } catch (error) {
-    commit(rollback);
-    throw error;
-  }
+  return enqueueWrite(async () => {
+    try {
+      const saved = await appearanceApi.update(payload);
+      confirmedState = saved;
+      if (seq === writeSeq) commit(saved);
+    } catch (error) {
+      // A superseded intent no longer owns the UI: a newer click is already
+      // shown optimistically and its own request will decide the final state.
+      if (seq !== writeSeq) return;
+      // Roll back to the latest server-confirmed state rather than the snapshot
+      // captured at click time: an earlier queued write may have succeeded while
+      // this request was in flight, and reverting past it would desync the UI
+      // from the server (which would then make later toggles appear ignored).
+      commit(confirmedState ?? fallback);
+      throw error;
+    }
+  });
 }
 
 export function setThemeMode(themeMode: ThemeMode) {
@@ -387,21 +435,32 @@ export async function normalizeBackgroundFile(file: File): Promise<File> {
   }
 }
 
-export async function uploadBackgroundImage(file: File): Promise<void> {
+export function uploadBackgroundImage(file: File): Promise<void> {
   const invalid = validateBackgroundFile(file);
   if (invalid) {
     const error = new Error(`background_${invalid}`);
     (error as Error & { code?: string }).code = `appearance_${invalid}`;
-    throw error;
+    return Promise.reject(error);
   }
-  const normalized = await normalizeBackgroundFile(file);
-  const saved = await appearanceApi.uploadBackground(normalized);
-  commit(saved);
+  const seq = ++writeSeq;
+  return enqueueWrite(async () => {
+    const normalized = await normalizeBackgroundFile(file);
+    const saved = await appearanceApi.uploadBackground(normalized);
+    confirmedState = saved;
+    if (seq === writeSeq) commit(saved);
+  });
 }
 
-export async function removeBackgroundImage(): Promise<void> {
-  commit(await appearanceApi.removeBackground());
-  clearBackgroundPreview();
+export function removeBackgroundImage(): Promise<void> {
+  const seq = ++writeSeq;
+  return enqueueWrite(async () => {
+    const saved = await appearanceApi.removeBackground();
+    confirmedState = saved;
+    if (seq === writeSeq) {
+      commit(saved);
+      clearBackgroundPreview();
+    }
+  });
 }
 
 export async function resetAppearance(): Promise<void> {

@@ -1,18 +1,25 @@
 import { useId, useRef, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from '@/icons';
 import { useI18n } from '@/i18n';
 import { cn } from '@/utils/cn';
 import { IconButton } from './Button';
 import { useModalDialog } from './modal';
 
-export type DialogSize = 'sm' | 'md' | 'lg';
+export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title?: ReactNode;
   description?: ReactNode;
-  /** sm = 400px, md = 548px, lg = 1024px. */
+  /**
+   * sm = 400px, md = 548px, lg = 1024px, xl = 超大详情浮窗 (1280×920 max,
+   * filling the viewport minus 32px; body scrolls inside the fixed-height
+   * panel). Use `xl` for read-only detail views (server / event / log /
+   * container file preview) so every detail surface shares one large shape.
+   * Forms and confirmations keep `md`/`lg`/`sm`.
+   */
   size?: DialogSize;
   footer?: ReactNode;
   closeLabel?: string;
@@ -39,6 +46,13 @@ export interface DialogProps {
  * inert background, focus containment and Esc handling come from the browser.
  * Focus returns to the opener when the dialog closes; long bodies scroll inside
  * the panel and never grow the page.
+ *
+ * The `<dialog>` is portaled to `document.body` so a dialog opened from inside
+ * another dialog or drawer (e.g. the container log viewer inside the server
+ * detail dialog, or a confirm dialog inside a form dialog) is not styled by
+ * the ancestor's scoped CSS selectors such as
+ * `.srv-detail-dialog .ui-dialog__body`. It keeps the shared dialog chrome;
+ * top-layer stacking and nested popovers (modal.ts) are unaffected.
  */
 export function Dialog({
   open,
@@ -70,7 +84,7 @@ export function Dialog({
   const resolvedCloseLabel = closeLabel ?? t('ui.closeDialog');
   const hasHeader = Boolean(title) || Boolean(description) || !hideCloseButton;
 
-  return (
+  return createPortal(
     <dialog
       ref={dialogRef}
       className={cn('ui-dialog', `ui-dialog--${size}`, className)}
@@ -119,7 +133,8 @@ export function Dialog({
         <div className="ui-dialog__body">{children}</div>
         {footer ? <footer className="ui-dialog__footer">{footer}</footer> : null}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 

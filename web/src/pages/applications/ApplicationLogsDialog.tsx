@@ -125,7 +125,7 @@ export function ApplicationLogsDialog({ open, applicationId, applicationName, on
       open={open}
       title={`${t('applicationsPage.logs')} - ${applicationName}`}
       description={t('appsUi.logs.description')}
-      size="lg"
+      size="xl"
       onOpenChange={onOpenChange}
       footer={<Button variant="secondary" onClick={() => onOpenChange(false)}>{t('v3.common.close')}</Button>}
     >

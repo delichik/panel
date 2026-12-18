@@ -337,7 +337,7 @@ export function ContainerFileBrowser({ applicationId, instances, loading = false
         onOpenChange={(next) => { if (!next) closePreview(); }}
         title={previewEntry ? `${t('applicationsPage.containerFilesPreview')} · ${previewEntry.name}` : t('applicationsPage.containerFilesPreview')}
         description={previewEntry?.path}
-        size="lg"
+        size="xl"
         footer={(
           <>
             {previewEntry && !preview?.isBinary && !previewError ? (

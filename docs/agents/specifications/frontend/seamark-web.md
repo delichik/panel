@@ -87,7 +87,7 @@
 ```
 
 - `Page` / `PageHeader` / `PageBody` / `PageToolbar` 从 `@/components/layout/Page` 导入；`Page` 提供 `data-page-frame`。旧模板的页头/工具条/正文语义分别由 `PageHeader`、`PageToolbar`、`PageBody` 承接。
-- 实体工作台不再强制统一 `TableDetailLayout`：服务器用 `ServerDetailDialog`（`Dialog size="lg"`，`?server=` 驱动，`.srv-detail-body` 内滚动）；证书/DNS 用页内详情层（列表 `inert` + `aria-hidden`，详情层 `inert` 反向，`?selected=`/`?domain=`）；应用用路由详情（`/applications/apps/:applicationId`，列表与详情切换）；注册表用 `Drawer`；事件/日志用 `EventDetailDialog`/`LogDetailDialog`；访问页用 `AccessDialogs`。
+- 实体工作台不再强制统一 `TableDetailLayout`：服务器用 `ServerDetailDialog`（`Dialog size="xl"`，`?server=` 驱动，`.srv-detail-body` 内滚动）；事件/日志/应用容器日志/容器文件预览/服务器容器日志的只读浮窗统一为 `Dialog size="xl"`（1280×920 上限、四周 16px 安全边距，`EventDetailDialog`/`LogDetailDialog`/`ApplicationLogsDialog`/`ContainerFileBrowser` 等；表单与确认仍用 `md/lg/sm`）；证书/DNS 用页内详情层（列表 `inert` + `aria-hidden`，详情层 `inert` 反向，`?selected=`/`?domain=`）；应用用路由详情（`/applications/apps/:applicationId`，列表与详情切换）；注册表用 `Drawer`；访问页用 `AccessDialogs`。
 - 设置页单路由 `/settings/:section` + 顶部 `Tabs`；分区由 `SettingsPrimitives.tsx`（`SettingsSection`/`SettingsCard`/`AutoSaveStatus` 的新实现）与 `useDebouncedAutoSave.ts`（500ms 防抖、分区串行、保存中、成功确认、就地失败重试）承担；外观分区在 `AppearanceSection.tsx`（明暗、9 色板、背景纯色/4 预设/上传，无 Mica 开关）。危险操作与显式动作仍保留独立确认。
 - 页签换行：页面级 `line` Tabs 对齐 Seamark 设计稿 `.tabs { flex-wrap: wrap }`，窄屏与长本地化文案不再把页签藏进横向滚动（390px 下 9 个设置分区折成两行，320px 折成三行，无页签溢出）。`Tabs.tsx` 同时测量 `offsetTop` 并经 `--ui-tab-top` 下发，选中指示条跟随选中页签所在行（不在换行后留在首行）；`variant="pill"` 与弹层/抽屉/详情卡内（`.ui-dialog`、`.ui-drawer`、`.apps-tab-panel`、`.srv-detail-topbar__actions`）的 `line` Tabs 仍保持单行、容器内横向滚动，避免顶栏高度跳动；这些容器内指示条贴 `bottom`。
 - 概览（SM-03，必须保留）：`OverviewPage` + `SummaryHeader` + `ServerCard` + `MetricCell` + `HistoryStrip` + `StatChip` + `useAutoRefresh`；十项指标、三条 24 段历史、探测源标识、离线/告警/更新入口齐全；未知显示 `—`（不得当 0/正常），历史每小时一段不合并；`overview.css` 只做组合与颜色 token 引用。演示的 4 张卡/8 节点/摘要数字不是产品上限或默认值。
@@ -128,7 +128,7 @@
 | 按钮与图标 | 默认、悬停、按下、键盘焦点、禁用、处理中；sm 32 / md 40 / lg 44，触控热区 ≥44；忙碌有文字或可读名称 | 用禁用态冒充加载、点击后宽度跳动 |
 | 输入与表单 | vertical / horizontal（`FormField`），空、已填、只读、无效、禁用；错误绑定 `aria-describedby`，提交后定位首错 | 只靠占位符传递标签，禁用仍提交陈旧值 |
 | 选择类 | 未选、选中、禁用、键盘焦点；单选互斥；切换按钮保留按下状态 | 擅自改变单选、多选、立即生效语义 |
-| 弹层 | 详情、提示、浮层、对话框、通知统一由宿主管理；默认对话框最大约 548、大型 1024；Esc 只处理顶层，关闭归还焦点，模态内循环 | 业务页手写全局层级、危险确认默认聚焦删除、弹层遮挡错误恢复入口 |
+| 弹层 | 详情、提示、浮层、对话框、通知统一由宿主管理；默认对话框约 548、大型 1024、只读详情/日志超大浮窗 1280（高上限 920、四周留 16px）；Esc 只处理顶层，关闭归还焦点，模态内循环 | 业务页手写全局层级、危险确认默认聚焦删除、弹层遮挡错误恢复入口 |
 | 列表与图表 | 初载、已加载、空结果、失败重试、后台刷新、旧数据/过期提示、无权限；窄屏先保留身份、状态和操作 | 把无数据画为零，刷新时清空整页 |
 | 状态与反馈 | 状态经 `resolveStatusTone`/`StatusBadge` 取 tone，未知中性；InfoBar 支持 info/success/warning/danger | 按字符串猜测成功、将所有错误转成 Toast |
 | 进度与指标 | ProgressBar/RatioRing 支持 accent 及四种提示色；保留文本值 | 未知进度显示为 100% |

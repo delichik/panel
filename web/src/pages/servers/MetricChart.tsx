@@ -40,16 +40,24 @@ interface ChartTheme {
   highContrast: boolean;
 }
 
-const EMPTY_THEME: ChartTheme = {
-  palette: [],
-  surface: '',
-  border: '',
-  text: '',
-  textMuted: '',
-  gridLine: '',
-  danger: '',
+/**
+ * 令牌缺失（样式尚未加载、测试环境未注入 tokens.css）时的兜底主题。
+ * 必须是完整、canvas 可解析的具体颜色：首帧就在 effect 之前渲染 option，
+ * 空 palette 会让 zrender 拿到 `undefined` 而丢掉整条曲线。
+ */
+const FALLBACK_THEME: ChartTheme = {
+  // 与 tokens.css 的浅色语义色顺序一致：accent、info、success、warning、danger、text-secondary。
+  palette: ['#1463d5', '#1463d5', '#078466', '#99510a', '#cc4646', '#607186'],
+  surface: '#ffffff',
+  border: '#c7d1dc',
+  text: '#132438',
+  textMuted: '#607186',
+  gridLine: '#e1e7ee',
+  danger: '#cc4646',
   highContrast: false,
 };
+
+const EMPTY_THEME: ChartTheme = FALLBACK_THEME;
 
 /** Canvas 需要具体颜色；CSS token 可能是 `color-mix(...)`/`var(...)`。 */
 function tokenColor(styles: CSSStyleDeclaration, name: string): string {
@@ -94,23 +102,23 @@ function readHighContrastTheme(): ChartTheme {
 
 function readTokenTheme(): ChartTheme {
   const styles = window.getComputedStyle(document.documentElement);
-  const token = (name: string) => tokenColor(styles, name);
+  const token = (name: string, fallback: string) => tokenColor(styles, name) || fallback;
   return {
     // 首序列优先取 accent ramp（随 data-accent 变化），其余沿用语义状态色。
     palette: [
-      token('--color-accent'),
-      token('--color-info'),
-      token('--color-success'),
-      token('--color-warning'),
-      token('--color-danger'),
-      token('--color-text-secondary'),
-    ].filter(Boolean),
-    surface: token('--color-surface-overlay'),
-    border: token('--color-border-strong'),
-    text: token('--color-text'),
-    textMuted: token('--color-text-secondary'),
-    gridLine: token('--color-border'),
-    danger: token('--color-danger'),
+      token('--color-accent', FALLBACK_THEME.palette[0]!),
+      token('--color-info', FALLBACK_THEME.palette[1]!),
+      token('--color-success', FALLBACK_THEME.palette[2]!),
+      token('--color-warning', FALLBACK_THEME.palette[3]!),
+      token('--color-danger', FALLBACK_THEME.palette[4]!),
+      token('--color-text-secondary', FALLBACK_THEME.palette[5]!),
+    ],
+    surface: token('--color-surface-overlay', FALLBACK_THEME.surface),
+    border: token('--color-border-strong', FALLBACK_THEME.border),
+    text: token('--color-text', FALLBACK_THEME.text),
+    textMuted: token('--color-text-secondary', FALLBACK_THEME.textMuted),
+    gridLine: token('--color-border', FALLBACK_THEME.gridLine),
+    danger: token('--color-danger', FALLBACK_THEME.danger),
     highContrast: false,
   };
 }
@@ -292,7 +300,7 @@ function buildOption(input: {
   theme: ChartTheme;
 }): EChartsOption {
   const { series: seriesData, valueKind, threshold, bandLabels, theme } = input;
-  const colors = theme.palette;
+  const colors = theme.palette.length ? theme.palette : FALLBACK_THEME.palette;
   const hc = theme.highContrast;
   const timeSpanMs = timeSpanOf(seriesData);
   const hasBands = seriesData.some((item) => Boolean(item.band && item.band.min.length));
@@ -429,13 +437,13 @@ function buildOption(input: {
                 ? `${labels.minimum} ${formatValueFor(valueKind, minimum)} – ${labels.maximum} ${formatValueFor(valueKind, maximum)}`
                 : `${formatValueFor(valueKind, minimum)} – ${formatValueFor(valueKind, maximum)}`);
             }
-            return `<div class="metric-chart-tooltip__row">${markers.get(item.id) ?? markers.get(`${item.id}-over`) ?? ''}<span class="metric-chart-tooltip__name">${escapeHtml(item.name)}</span><span class="metric-chart-tooltip__value">${escapeHtml(pieces.join(' · '))}</span></div>`;
+            return `<div class="metric-chart-tooltip__row"><span class="metric-chart-tooltip__marker">${markers.get(item.id) ?? markers.get(`${item.id}-over`) ?? ''}</span><span class="metric-chart-tooltip__name">${escapeHtml(item.name)}</span><span class="metric-chart-tooltip__value">${escapeHtml(pieces.join(' · '))}</span></div>`;
           }).join('');
           return `<div class="metric-chart-tooltip__body">${time ? `<div class="metric-chart-tooltip__time">${escapeHtml(time)}</div>` : ''}${body}</div>`;
         }
         const body = rendered.map((row) => {
           const value = Array.isArray(row.value) ? Number(row.value.at(-1)) : Number(row.value);
-          return `<div class="metric-chart-tooltip__row">${row.marker ?? ''}<span class="metric-chart-tooltip__name">${escapeHtml(String(row.seriesName ?? ''))}</span><span class="metric-chart-tooltip__value">${formatValueFor(valueKind, value)}</span></div>`;
+          return `<div class="metric-chart-tooltip__row"><span class="metric-chart-tooltip__marker">${row.marker ?? ''}</span><span class="metric-chart-tooltip__name">${escapeHtml(String(row.seriesName ?? ''))}</span><span class="metric-chart-tooltip__value">${formatValueFor(valueKind, value)}</span></div>`;
         }).join('');
         return `<div class="metric-chart-tooltip__body">${time ? `<div class="metric-chart-tooltip__time">${escapeHtml(time)}</div>` : ''}${body}</div>`;
       },
@@ -472,6 +480,100 @@ function buildOption(input: {
   } as unknown as EChartsOption;
 }
 
+/**
+ * 组件自带尺寸与 tooltip 样式，不依赖所在页面加载 servers.css：
+ * 服务器详情、概览首页的延迟/丢包图与设施页（MetricsFacility/NetworkProbeFacility）
+ * 都直接挂载 MetricChart，任何一处漏写高度都会让 ECharts 拿到 0 高画布。
+ * 父级若需要接管高度（如 `.srv-metric-chart > .metric-chart`）可用更高优先级覆盖。
+ */
+const METRIC_CHART_CSS = `
+.metric-chart {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 176px;
+  min-height: 168px;
+}
+.metric-chart__host {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.metric-chart-tooltip {
+  /* appendToBody leaves an empty, still-static div at the end of <body>
+     before the first show; those placeholders would each add border height to
+     the document. ECharts sets an inline display:block when showing, which
+     overrides this default. */
+  display: none;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-overlay) !important;
+  border: 1px solid var(--color-border-strong) !important;
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+}
+.metric-chart-tooltip__body {
+  display: grid;
+  gap: 6px;
+  min-width: 150px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 10px;
+}
+.metric-chart-tooltip__time {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.metric-chart-tooltip__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.metric-chart-tooltip__marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+.metric-chart-tooltip__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+.metric-chart-tooltip__value {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .metric-chart-tooltip {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+    box-shadow: none !important;
+  }
+  .metric-chart-tooltip__time,
+  .metric-chart-tooltip__name,
+  .metric-chart-tooltip__value {
+    color: CanvasText;
+  }
+}
+`;
+
 export function MetricChart({ series, valueKind, label, threshold, bandLabels }: MetricChartProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ReturnType<typeof init> | null>(null);
@@ -483,14 +585,24 @@ export function MetricChart({ series, valueKind, label, threshold, bandLabels }:
   }, []);
 
   // ECharts 实例：挂载时 init、容器尺寸变化时 resize、卸载时 dispose（替代 vue-echarts 的 autoresize）。
+  // 容器为 0 尺寸（隐藏的后台 tab、首帧布局未完成）时跳过 resize，避免 ECharts 反复告警；
+  // 待 ResizeObserver / window resize 带来非零尺寸后再恢复。
   useEffect(() => {
     const element = hostRef.current;
     if (!element) return;
     const chart = init(element);
     chartRef.current = chart;
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => chart.resize()) : null;
+    const resizeIfVisible = () => {
+      if (!chartRef.current) return;
+      if (element.clientWidth <= 0 || element.clientHeight <= 0) return;
+      chartRef.current.resize();
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resizeIfVisible) : null;
     observer?.observe(element);
+    window.addEventListener('resize', resizeIfVisible);
+    resizeIfVisible();
     return () => {
+      window.removeEventListener('resize', resizeIfVisible);
       observer?.disconnect();
       chart.dispose();
       chartRef.current = null;
@@ -552,6 +664,7 @@ export function MetricChart({ series, valueKind, label, threshold, bandLabels }:
 
   return (
     <>
+      <style>{METRIC_CHART_CSS}</style>
       <div className="metric-chart" role="img" aria-label={label} data-testid="metric-chart">
         <div ref={hostRef} className="metric-chart__host" aria-hidden="true" />
       </div>

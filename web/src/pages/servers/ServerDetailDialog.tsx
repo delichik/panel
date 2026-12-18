@@ -384,7 +384,7 @@ export function ServerDetailDialog({
         }}
         className="srv-detail-dialog"
         panelClassName="srv-detail-panel"
-        size="lg"
+        size="xl"
         title={
           server ? (
             <span className="srv-detail-head__title-row">

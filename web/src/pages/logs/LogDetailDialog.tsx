@@ -103,7 +103,7 @@ export function LogDetailDialog({
         if (!value) onClose();
       }}
       title={t('logsPage.detailTitle')}
-      size="md"
+      size="xl"
       closeLabel={t('common.close')}
       footer={
         <div className="ops-dialog__footer-actions">

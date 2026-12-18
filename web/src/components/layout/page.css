@@ -13,14 +13,19 @@
   box-sizing: border-box;
 }
 
+/* A constrained page column must be centered in the main region; without
+   `margin-inline: auto` the whole header + body hugs the left edge on wide
+   screens (the flex parent stretches its children but does not center them). */
 .page--narrow {
   width: 100%;
   max-width: 1000px;
+  margin-inline: auto;
 }
 
 .page--form {
   width: 100%;
   max-width: 800px;
+  margin-inline: auto;
 }
 
 .page-header {

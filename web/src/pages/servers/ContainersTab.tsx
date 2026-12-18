@@ -312,7 +312,8 @@ export function ContainersTab({ server }: ContainersTabProps) {
         onOpenChange={(open) => { if (!open) { logsTokenRef.current += 1; setLogsFor(null); } }}
         title={`${t('resourcesPage.logs')}${logsFor ? ` · ${containerName(logsFor)}` : ''}`}
         description={t('resourcesPage.logsDescription')}
-        size="lg"
+        size="xl"
+        className="srv-logs-dialog"
         footer={<Button variant="secondary" onClick={() => setLogsFor(null)}>{t('common.close')}</Button>}
       >
         {logsError ? (
@@ -329,7 +330,7 @@ export function ContainersTab({ server }: ContainersTabProps) {
         ) : logsLoading ? (
           <div className="srv-container-logs"><Skeleton width="100%" height={14} lines={6} /></div>
         ) : logs ? (
-          <pre className="srv-container-logs" tabIndex={0} aria-label={t('resourcesPage.logs')}>{logs}</pre>
+          <pre className="srv-container-logs srv-logs" tabIndex={0} aria-label={t('resourcesPage.logs')}>{logs}</pre>
         ) : (
           <EmptyState compact icon={<ScrollText size={22} />} title={t('resourcesPage.logs')} description={t('resourcesPage.logsDescription')} />
         )}

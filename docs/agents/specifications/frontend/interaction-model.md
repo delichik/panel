@@ -105,7 +105,7 @@
 
 ## 附：对话框与浮层
 
-- `Dialog`（`web/src/components/ui/Dialog.tsx`）：原生 `<dialog>` 顶层显示；`sm` 400px / `md` 548px / `lg` 1024px；`title`/`description`/`footer`/`closeLabel`；默认 `closeOnBackdrop=false`（遮罩点击不关闭，Esc 与关闭按钮可关）；`dismissible=false` 时提交中忽略 Esc 与关闭；`initialFocusRef` 可指定初始焦点；固定 header/footer、唯一可滚动 body，关闭后焦点归还触发点。打开期间锁定背景滚动。
+- `Dialog`（`web/src/components/ui/Dialog.tsx`）：原生 `<dialog>` 顶层显示；`sm` 400px / `md` 548px / `lg` 1024px / `xl` 1280px（`xl` 只读详情与日志超大浮窗，高上限 920px 且四周至少 16px，正文内部滚动）；`title`/`description`/`footer`/`closeLabel`；默认 `closeOnBackdrop=false`（遮罩点击不关闭，Esc 与关闭按钮可关）；`dismissible=false` 时提交中忽略 Esc 与关闭；`initialFocusRef` 可指定初始焦点；固定 header/footer、唯一可滚动 body，关闭后焦点归还触发点。打开期间锁定背景滚动。
 - `ConfirmDialog`：基于 `Dialog`，`tone` 默认 `danger`（实心危险确认、初始焦点取消），`loading` 时不可关闭；必须传 `confirmLabel`/`cancelLabel`，影响说明用 `description`/`children`。不可逆/危险操作必须用它，普通编辑用标准 `Dialog` 承载完整字段表单。
 - `Drawer`：`side` 左/右（默认右）、`width` 默认 440px、窄屏不超过视口；同样默认 `closeOnBackdrop=false`、Esc/关闭按钮/焦点归还/滚动锁；窄屏导航抽屉与注册表详情复用。
 - `Popover` / `Menu`：传送/顶层定位并按触发控件对齐、视口边界收敛；`Menu` 项为 `role="menuitem"`，支持 ArrowUp/ArrowDown/Home/End/Enter/Space，Esc/Tab/外部点击关闭并把焦点还给触发器，`href` 项渲染真实链接，`aria-disabled` 项不可聚焦。`Popover` 支持 `trigger`/`open`/`onOpenChange`/`side`/`align` 等（见 `Popover.tsx`），左侧/下方碰撞收敛由 `anchored.ts` 计算。

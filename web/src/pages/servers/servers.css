@@ -348,30 +348,8 @@
 .srv-chart-card__stat-value { color: var(--color-text); font-weight: 600; }
 .srv-chart-card__hint { overflow-wrap: anywhere; }
 
-/* MetricChart ECharts tooltip (rendered inside the chart host). */
-.metric-chart-tooltip {
-  min-width: 150px;
-  padding: 8px 10px;
-  background: var(--color-surface-overlay);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-control);
-  box-shadow: var(--shadow-overlay);
-  color: var(--color-text);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 18px;
-}
-.metric-chart-tooltip__time { margin-bottom: 4px; color: var(--color-text-secondary); font-weight: 500; white-space: nowrap; }
-.metric-chart-tooltip__row { display: flex; align-items: center; justify-content: space-between; gap: 14px; white-space: nowrap; }
-.metric-chart-tooltip__name { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
-.metric-chart-tooltip__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.metric-chart-tooltip__value { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.metric-chart-tooltip__range { color: var(--color-text-secondary); font-size: 11px; }
-.metric-chart-tooltip__range-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; white-space: nowrap; }
-@media (forced-colors: active) {
-  .metric-chart-tooltip { border: 1px solid CanvasText; background: Canvas; color: CanvasText; box-shadow: none; }
-  .metric-chart-tooltip__time, .metric-chart-tooltip__name, .metric-chart-tooltip__range, .metric-chart-tooltip__range-row { color: CanvasText; }
-}
+/* MetricChart 自带基础尺寸与 tooltip 样式（含设施页等未加载本文件的场景），
+   这里只保留服务器详情/概览的卡片布局覆盖。 */
 
 /* ── Probe overview ──────────────────────────────────────────────────────── */
 .srv-probe { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }

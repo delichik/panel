@@ -389,6 +389,33 @@
   animation: shell-page-enter var(--duration-normal, 180ms) var(--ease-standard, ease) both;
 }
 
+/*
+ * Scroll chaining inside the console shell.
+ *
+ * Page-level scrollers and list/table/log panes used to declare
+ * `overscroll-behavior: contain` independently (page.css, base.css, ui.css,
+ * servers.css, settings.css, ops-shared.css, applications.css). That kept a
+ * wheel gesture trapped inside a list once it reached its top or bottom edge,
+ * so the enclosing `.page-body` / page could never take over — including on
+ * narrow screens where the whole page is supposed to scroll (UI-SHELL-013).
+ *
+ * Inside the shell, allow vertical chaining along the natural scroll ancestor
+ * chain so leftover wheel travel moves the next outer scroller. Horizontal
+ * containment is kept, and modal/overlay/nav scrollers keep `contain` so a
+ * dialog body, drawer body, popover or the navigation rail never leaks its
+ * wheel to the page behind it.
+ */
+.shell .page-body,
+.shell .u-internal-scroll,
+.shell .fill-scroll,
+.shell .ui-table-wrap,
+.shell .srv-tab__scroll,
+.shell .settings-page__body,
+.shell .ops-pre,
+.shell .apps-log-pre {
+  overscroll-behavior-y: auto;
+}
+
 @keyframes shell-page-enter {
   from {
     opacity: 0;

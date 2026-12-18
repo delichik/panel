@@ -43,7 +43,7 @@
 
 | 组件 | 结构/规则 |
 | --- | --- |
-| `Page` | 渲染 `.page` + `data-page-frame`；`width: 'full' \| 'narrow' \| 'form'`（`page--narrow` max 1000px、`page--form` max 800px；表单页面不超过 800px 合同宽度）。桌面 `display:flex; flex-direction:column; flex:1 1 auto; height:100%; min-height:0; gap:16px; padding:24px`；`≤1099px` padding 16 / gap 12；`≤767px` height auto、padding 14、gap 12 |
+| `Page` | 渲染 `.page` + `data-page-frame`；`width: 'full' \| 'narrow' \| 'form'`（`page--narrow` max 1000px、`page--form` max 800px；表单页面不超过 800px 合同宽度）。收窄列必须在主区域水平居中：`.page--narrow` / `.page--form` 同时设 `width:100%` 与 `margin-inline:auto`，页头 + 正文同列居中，不得整列左贴。桌面 `display:flex; flex-direction:column; flex:1 1 auto; height:100%; min-height:0; gap:16px; padding:24px`；`≤1099px` padding 16 / gap 12；`≤767px` height auto、padding 14、gap 12 |
 | `PageHeader` | `<header class="page-header">`：可选 `back` 行、`eyebrow`、`<h1 class="page-header__title">`（23px / 650）、`description`（13px，max 76ch）、右侧 `actions`（可换行）；窄屏标题 20px，actions 占满整行左对齐 |
 | `PageBody` | `.page-body` 默认**自身纵向滚动**（`overflow:auto; overscroll-behavior: contain`；gap 16）；`fill=true` 加 `.page-body--fill` 改为 `overflow:hidden` 的 flex 列，由内部列表/表格/编辑器拥有滚动；窄屏恢复 `overflow: visible` |
 | `PageToolbar` | `.page-toolbar` 弹性换行行（gap 8/12），用于列表上方的搜索、筛选与页面级操作，不承担卡片边框 |
@@ -51,7 +51,7 @@
 ### 2.1 滚动契约
 
 1. 桌面/中大屏（`≥768px`）：`.shell` 固定 `100dvh` 不滚动；页面最外层 `Page` 不滚动；滚动只发生在 `PageBody` 或 `PageBody fill` 内部的表格/列表/编辑器区（`Table` 外层 `.ui-table-wrap` 自带内部滚动；需要占满剩余高度时传 `wrapClassName="fill-scroll"`、`stickyHeader`）。公用工具类 `.fill-col`、`.fill-scroll`、`.u-internal-scroll` 来自 `base.css`。
-2. 窄屏（`<768px`）允许整页滚动（`shell.css` 恢复 `overflow: visible`，`page.css` 让 `.page-body` 可见）；顶栏 sticky 保持可达。
+2. 窄屏（`<768px`）允许整页滚动（`shell.css` 恢复 `overflow: visible`，`page.css` 让 `.page-body` 可见）；顶栏 sticky 保持可达。滚轮在列表/表格/日志等内层滚动容器的顶部或底部继续向下/向上时必须回链：`useContentWheelForward` 将未消耗的纵向 delta 依次交给仍可滚动的外层祖先，最后到文档页面（仅在实际移动时 `preventDefault`、不隐形吞掉手势）；`shell.css` 对 shell 内主滚动容器恢复纵向 `overscroll-behavior-y:auto`。`Dialog`/`Drawer`/导航/弹出浮层仍保持 `contain`，手势不穿透到背景页面。
 3. 宽表格只允许在表格容器内横向滚动，不允许整页横向溢出；长文本用 `.u-truncate` / `.u-break`，标题区用 flex-wrap 防止长名称挤掉操作。
 4. 不按设计稿 820/610px 预览宽度整体缩放；按项目断点（1024 / 768 / 640 / 430）与可用宽度适配。
 
@@ -59,7 +59,7 @@
 
 页面目录：`web/src/pages/{overview,credentials,servers,applications,facilities,registries,dns,certificates,events,logs,debug,settings,account,backups,webdav,access,auth,maintenance,forbidden,not-found}`（`activity` 仅保留重定向/模型）。路由与懒加载在 `web/src/app/`：`router.tsx` 定义路由、`pageLoaders.ts` 静态映射 `lazyPage`、`lazyPage.tsx` 统一 Suspense 占位、`RoutePageFallback.tsx` + `route-fallback.css` 作为错误/加载回退、`routeMeta.ts` 提供标题与描述；`App.tsx` 组合 `AppShell` / `AppearanceFlyout` / `EventNotificationBridge` / `ToastProvider` / `ErrorDialogHost`。
 
-详情模式按页面族区分，不强制统一壳：服务器用 `ServerDetailDialog`（`?server=`，并兼容 `serverId`，`?tab=`/`?subtab=`）；证书与 DNS 为页内覆写详情层（`?selected=` 等）；应用是路由详情/编辑页；注册表用 `Drawer`（`?q=` 列表状态）；事件与日志用 `EventDetailDialog` / `LogDetailDialog`。旧 `TableDetailLayout` 的 `inert` 列表 + 路由/查询参数切换、"push 打开 / replace 关闭"只作为交互原则，具体实现以各页面为准。
+详情模式按页面族区分，不强制统一壳：服务器用 `ServerDetailDialog`（`?server=`，并兼容 `serverId`，`?tab=`/`?subtab=`）；事件、日志、应用容器日志、容器文件预览与服务器容器日志使用共享 `Dialog size="xl"` 只读超大浮窗（1280×920 上限、四周 16px 安全边距、固定 header/footer、正文内部滚动）；普通表单/确认仍用 `md`/`lg`/`sm`。证书与 DNS 为页内覆写详情层（`?selected=` 等）；应用是路由详情/编辑页；注册表用 `Drawer`（`?q=` 列表状态）。旧 `TableDetailLayout` 的 `inert` 列表 + 路由/查询参数切换、"push 打开 / replace 关闭"只作为交互原则，具体实现以各页面为准。
 
 ## 3. 设置页布局（`web/src/pages/settings/SettingsPage.tsx`）
 
@@ -78,9 +78,9 @@
 
 - `web/src/hooks/index.ts`：`useDebouncedValue`、`useMediaQuery`。
 - `web/src/pages/overview/useAutoRefresh.ts`：概览自动刷新控制器（`AutoRefreshMode = 'off' | '10m' | '30m' | '1h'`，默认 `10m`，localStorage `panel.autoRefresh`）；服务器概览指标面板与设施指标/探测结果复用同一偏好，不另造设置。
-- `web/src/composables/useContentWheelForward.ts`：`AppShell` 用于把顶栏/内容区的滚轮事件转发给内部滚动容器；`useOverlayBehavior.ts` 仍在 `composables/`，但当前 `Dialog`/`Drawer` 走 `components/ui/modal.ts` 的 `useModalDialog`，浮层通用逻辑在 `ui/anchored.ts`，新代码不要重复实现焦点/Esc 栈。
+- `web/src/composables/useContentWheelForward.ts`：`AppShell` 用于把顶栏/空白边距的滚轮事件转发给内部滚动容器，并在内层到边界时向仍可滚动外层及页面传递剩余 delta；不会抢占仍能原生移动的内层滚动、会跳过 `inert`/`aria-hidden` 子树，并尊重 `Dialog`/`Drawer`/导航等 `contain` 屏障。`useOverlayBehavior.ts` 仍在 `composables/`，但当前 `Dialog`/`Drawer` 走 `components/ui/modal.ts` 的 `useModalDialog`，浮层通用逻辑在 `ui/anchored.ts`，新代码不要重复实现焦点/Esc 栈。
 - 旧 `web/src/composables/useAutoRefresh.ts`、`useDebouncedAutoSave.ts`、`components/templates` 等已随 `web-old` 归档，路径不可再用。
 
 ## 6. 验证口径
 
-- 本次仅基于源码静态核对（`AppShell.tsx`、`shell.css`、`page.css`、`Page.tsx`、`AuthLayout.tsx`/`auth.css`、`navModel.ts`、`SettingsPage.tsx`）；未运行测试/构建，也未做 1440/1024/768/390/320 浏览器/截图验证。布局类改动仍须按 `AGENTS.md` 走真实检查并在交付说明「已验证与未验证」中如实记录。
+- 首次重写时仅基于源码静态核对（`AppShell.tsx`、`shell.css`、`page.css`、`Page.tsx`、`AuthLayout.tsx`/`auth.css`、`navModel.ts`、`SettingsPage.tsx`），未当时运行浏览器；布局类改动仍须按 `AGENTS.md` 走真实检查并在交付说明「已验证与未验证」中如实记录。2026-12-18 晚间修复后已有补充证据：`composables/useContentWheelForward.test.tsx` 17 例，Mock + headless Chrome 在 390/1440 实测列表到顶/底后页面继续滚动、宽屏文档不滚，服务器详情 4 宽度用 `xl` 并内部滚动（`tmp/web-rewrite/scroll-verify-rerun.log`、`probe-xl-rerun-takeover.log`、`verify-tooltip-fix.mjs`）；仍无 Playwright E2E/axe 阶段。

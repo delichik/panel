@@ -93,7 +93,7 @@ export function EventDetailDialog({
         if (!next) onClose();
       }}
       title={title}
-      size="md"
+      size="xl"
       className="ev-detail-dialog"
       footer={footer}
     >
