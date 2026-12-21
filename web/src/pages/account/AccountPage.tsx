@@ -74,6 +74,9 @@ export default function AccountPage() {
   const credentialsLoadingRef = useRef(false);
   credentialsLoadingRef.current = credentialsLoading;
   const autoRefreshingExpired = useRef(false);
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const expiredRefreshSentRef = useRef<Set<string>>(new Set());
 
   const isTempCredential = session.authKind === 'credential';
   const canManageAccess = session.canAny([
@@ -98,15 +101,25 @@ export default function AccountPage() {
   })();
 
   const loadCredentials = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setCredentialsLoading(true);
     setCredentialsError('');
     try {
       const result = await accessCredentialsApi.list();
-      setCredentials(Array.isArray(result?.items) ? result.items : []);
+      if (!mountedRef.current || seq !== requestSeqRef.current) return;
+      const items = Array.isArray(result?.items) ? result.items : [];
+      setCredentials(items);
+      const activeIds = new Set(items.filter((item) => item.status === 'active').map((item) => item.id));
+      for (const id of expiredRefreshSentRef.current) {
+        if (!activeIds.has(id)) expiredRefreshSentRef.current.delete(id);
+      }
     } catch (err) {
+      if (!mountedRef.current || seq !== requestSeqRef.current) return;
       setCredentialsError(err instanceof Error && err.message ? err.message : t('account.credentials.loadFailed'));
     } finally {
-      setCredentialsLoading(false);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setCredentialsLoading(false);
+      }
     }
   }, [t]);
 
@@ -114,21 +127,31 @@ export default function AccountPage() {
   loadCredentialsRef.current = loadCredentials;
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadCredentialsRef.current();
     const timer = window.setInterval(() => {
       const now = Date.now();
       setNowMs(now);
-      const hasNewlyExpired = credentialsRef.current.some(
-        (item) => item.status === 'active' && remainingSeconds(item.expiresAt, now) === 0,
-      );
-      if (hasNewlyExpired && !autoRefreshingExpired.current && !credentialsLoadingRef.current) {
+      const newlyExpiredIds = credentialsRef.current
+        .filter(
+          (item) =>
+            item.status === 'active' &&
+            remainingSeconds(item.expiresAt, now) === 0 &&
+            !expiredRefreshSentRef.current.has(item.id),
+        )
+        .map((item) => item.id);
+      if (newlyExpiredIds.length > 0 && !autoRefreshingExpired.current && !credentialsLoadingRef.current) {
+        for (const id of newlyExpiredIds) expiredRefreshSentRef.current.add(id);
         autoRefreshingExpired.current = true;
         void loadCredentialsRef.current().finally(() => {
           autoRefreshingExpired.current = false;
         });
       }
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+    };
   }, []);
 
   function formatCredentialOwner(row: AccessCredential) {
