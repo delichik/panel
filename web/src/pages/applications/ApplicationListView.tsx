@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  MoreHorizontal,
   Pencil,
   Play,
   Plus,
@@ -18,13 +19,16 @@ import {
   Checkbox,
   ConfirmDialog,
   EmptyState,
+  IconButton,
   InfoBar,
+  Menu,
   Pagination,
   SearchInput,
   Skeleton,
   StatusBadge,
   Table,
   useToast,
+  type MenuItem,
 } from '@/components/ui';
 import { useErrorDialog } from '@/components/ui/errorDialog';
 import { Page, PageBody, PageHeader, PageToolbar } from '@/components/layout/Page';
@@ -354,6 +358,53 @@ export function ApplicationListView({ onCreate, onOpenDetail }: ApplicationListV
                     const planning = item.planningError;
                     const nodeSummary = applicationNodeCounts(item);
                     const status = applicationStatus(item);
+                    const rowMenu: MenuItem[] = [];
+                    if (canEdit) {
+                      rowMenu.push({
+                        label: t('v3.common.edit'),
+                        icon: <Pencil size={15} aria-hidden="true" />,
+                        onSelect: () => navigate(`/applications/apps/${encodeURIComponent(item.id)}/edit`),
+                      });
+                    }
+                    if (canDeploy) {
+                      rowMenu.push(
+                        {
+                          label: t('applicationsPage.sync'),
+                          icon: <Play size={15} aria-hidden="true" />,
+                          disabled: rowBusy,
+                          onSelect: () => void runOperation(item, 'deploy'),
+                        },
+                        {
+                          label: t('applicationsPage.disable'),
+                          icon: <Square size={15} aria-hidden="true" />,
+                          disabled: rowBusy || !item.enabled,
+                          onSelect: () => setStopTarget(item),
+                        },
+                        {
+                          label: item.imageUpdateAvailable ? t('applicationsPage.updateImage') : t('applicationsPage.imageUpToDate'),
+                          icon: <UploadCloud size={15} aria-hidden="true" />,
+                          disabled: rowBusy || !item.imageUpdateAvailable,
+                          onSelect: () => void runOperation(item, 'update'),
+                        },
+                      );
+                    }
+                    rowMenu.push({
+                      label: t('applicationsPage.logs'),
+                      icon: <ScrollText size={15} aria-hidden="true" />,
+                      disabled: rowBusy,
+                      separatorBefore: canEdit || canDeploy,
+                      onSelect: () => setLogsTarget({ id: item.id, name: item.name }),
+                    });
+                    if (canEdit) {
+                      rowMenu.push({
+                        label: t('v3.common.delete'),
+                        icon: <Trash2 size={15} aria-hidden="true" />,
+                        danger: true,
+                        disabled: rowBusy,
+                        separatorBefore: true,
+                        onSelect: () => void requestDelete(item),
+                      });
+                    }
                     return (
                       <tr key={item.id} data-application-id={item.id} data-selected={selected ? 'true' : undefined} className={selected ? 'is-selected' : undefined}>
                         <td>
@@ -410,70 +461,20 @@ export function ApplicationListView({ onCreate, onOpenDetail }: ApplicationListV
                         <td>
                           <div className="apps-row-actions">
                             <Button size="sm" variant="secondary" onClick={() => openDetail(item.id)}>{t('v3.common.details')}</Button>
-                            {canEdit ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                icon={<Pencil size={15} />}
-                                aria-label={`${t('v3.common.edit')} ${item.name}`}
-                                title={t('v3.common.edit')}
-                                onClick={() => navigate(`/applications/apps/${encodeURIComponent(item.id)}/edit`)}
-                              />
-                            ) : null}
-                            {canDeploy ? (
-                              <>
-                                <Button
-                                  size="sm"
+                            <Menu
+                              trigger={
+                                <IconButton
+                                  label={`${t('ui.moreActions')} ${item.name}`}
+                                  icon={<MoreHorizontal size={16} aria-hidden="true" />}
                                   variant="ghost"
-                                  icon={<Play size={15} />}
-                                  aria-label={`${t('applicationsPage.sync')} ${item.name}`}
-                                  title={t('applicationsPage.sync')}
-                                  loading={busyKey === `deploy:${item.id}`}
+                                  size="sm"
                                   disabled={rowBusy}
-                                  onClick={() => void runOperation(item, 'deploy')}
                                 />
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  icon={<Square size={15} />}
-                                  aria-label={`${t('applicationsPage.disable')} ${item.name}`}
-                                  title={t('applicationsPage.disable')}
-                                  disabled={rowBusy || !item.enabled}
-                                  onClick={() => setStopTarget(item)}
-                                />
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  icon={<UploadCloud size={15} />}
-                                  aria-label={`${t('applicationsPage.updateImage')} ${item.name}`}
-                                  title={item.imageUpdateAvailable ? t('applicationsPage.updateImage') : t('applicationsPage.imageUpToDate')}
-                                  loading={busyKey === `update:${item.id}`}
-                                  disabled={rowBusy || !item.imageUpdateAvailable}
-                                  onClick={() => void runOperation(item, 'update')}
-                                />
-                              </>
-                            ) : null}
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={<ScrollText size={15} />}
-                              aria-label={`${t('applicationsPage.logs')} ${item.name}`}
-                              title={t('applicationsPage.logs')}
-                              disabled={rowBusy}
-                              onClick={() => setLogsTarget({ id: item.id, name: item.name })}
+                              }
+                              items={rowMenu}
+                              align="end"
+                              ariaLabel={`${t('ui.moreActions')} ${item.name}`}
                             />
-                            {canEdit ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                icon={<Trash2 size={15} />}
-                                aria-label={`${t('v3.common.delete')} ${item.name}`}
-                                title={t('v3.common.delete')}
-                                loading={busyKey === `delete-prepare:${item.id}`}
-                                disabled={rowBusy}
-                                onClick={() => void requestDelete(item)}
-                              />
-                            ) : null}
                           </div>
                         </td>
                       </tr>
