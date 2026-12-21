@@ -67,7 +67,7 @@
 
 .account-table .ui-table {
   width: 100%;
-  min-width: 860px;
+  min-width: 640px;
 }
 
 .account-table .ui-table th,
@@ -164,7 +164,7 @@
   color: var(--color-text-secondary);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .account-page {
     gap: var(--space-4);
     padding-bottom: var(--space-4);
@@ -176,6 +176,6 @@
   }
 
   .account-table .ui-table {
-    min-width: 720px;
+    min-width: 580px;
   }
 }

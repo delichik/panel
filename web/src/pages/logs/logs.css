@@ -52,15 +52,15 @@
 }
 
 .logs-table {
-  min-width: 860px;
+  min-width: 680px;
 }
 
 .logs-col-time {
-  width: 196px;
+  width: 164px;
 }
 
 .logs-col-event {
-  width: 168px;
+  width: 140px;
 }
 
 .logs-col-message {
@@ -84,7 +84,7 @@
 }
 
 .logs-cell-event {
-  max-width: 180px;
+  max-width: 160px;
 }
 
 .logs-event-link {
@@ -110,7 +110,7 @@
 }
 
 .logs-event-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring, var(--color-primary));
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
   border-radius: var(--radius-sm, 4px);
 }
@@ -179,7 +179,7 @@
   white-space: nowrap;
 }
 
-.logs-cell-actions .ui-button {
+.logs-cell-actions .ui-btn {
   white-space: nowrap;
 }
 
@@ -205,7 +205,7 @@
   color: var(--color-text-secondary);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .logs-field--search {
     flex: 1 1 100%;
     max-width: none;
@@ -217,14 +217,14 @@
   }
 
   .logs-table {
-    min-width: 760px;
+    min-width: 640px;
   }
 
   .logs-col-time {
-    width: 172px;
+    width: 156px;
   }
 
   .logs-col-event {
-    width: 140px;
+    width: 128px;
   }
 }

@@ -123,19 +123,19 @@
 /* ── Table ─────────────────────────────────────────────────────────────── */
 
 .ev-table {
-  min-width: 820px;
+  min-width: 680px;
 }
 
 .ev-col-time {
-  width: 170px;
+  width: 156px;
 }
 
 .ev-col-module {
-  width: 150px;
+  width: 124px;
 }
 
 .ev-col-state {
-  width: 120px;
+  width: 100px;
 }
 
 .ev-row {
