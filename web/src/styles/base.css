@@ -367,7 +367,7 @@ ol {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .form-pair {
     gap: var(--space-3);
   }

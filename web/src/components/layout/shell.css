@@ -625,7 +625,7 @@
 /* ── Responsive behaviour ───────────────────────────────────────────────── */
 
 @media (pointer: coarse) {
-  .shell-header .ui-button {
+  .shell-header .ui-btn {
     min-width: 44px;
     min-height: 44px;
   }
