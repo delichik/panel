@@ -62,8 +62,8 @@ export default function AppearanceFlyout() {
     if (event.key === 'End') next = ids.length - 1;
     const target = ids[next]!;
     if (target !== accent) void persist(() => setAccent(target));
+    const root = event.currentTarget;
     requestAnimationFrame(() => {
-      const root = event.currentTarget;
       focusWithoutScroll(root.querySelector<HTMLElement>(`[data-accent-id="${target}"]`));
     });
   }

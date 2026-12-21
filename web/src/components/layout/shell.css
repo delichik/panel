@@ -583,11 +583,43 @@
 }
 
 .appearance-panel__link {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
+  gap: 8px;
   width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--color-accent);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast, 120ms) var(--ease-standard, ease),
+    color var(--duration-fast, 120ms) var(--ease-standard, ease);
+}
+
+.appearance-panel__link > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.appearance-panel__link > svg {
+  flex: none;
+}
+
+.appearance-panel__link:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-accent-hover);
+}
+
+.appearance-panel__link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 /* ── Responsive behaviour ───────────────────────────────────────────────── */
