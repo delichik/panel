@@ -150,7 +150,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  max-width: 18rem;
+  max-width: 14rem;
 }
 
 .cert-name-button {
