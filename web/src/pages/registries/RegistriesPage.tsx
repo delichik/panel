@@ -558,7 +558,7 @@ export default function RegistriesPage() {
           </>
         }
       />
-      <PageBody className="reg-body">
+      <PageBody fill className="reg-body">
         {!canManage ? (
           <InfoBar tone="info" title={t('registriesPage.readOnlyTitle')}>
             {t('registriesPage.readOnlyDescription')}
