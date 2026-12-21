@@ -101,7 +101,7 @@
   padding: 4px;
   border: 0;
   border-radius: 10px;
-  background: var(--color-canvas);
+  background: var(--color-surface-muted);
   overflow: hidden;
 }
 

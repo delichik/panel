@@ -1635,6 +1635,13 @@
   animation: ui-skeleton-shimmer 1.4s var(--ease-standard) infinite;
 }
 
+.ui-skeleton--switch {
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+}
+
 .ui-skeleton-lines {
   display: flex;
   flex-direction: column;
