@@ -69,10 +69,10 @@
   min-height: 220px;
   overflow: auto;
 }
-/* Keep all five list columns at readable widths; the region scrolls
- * horizontally when the content column is narrower than 800px. */
+/* Keep all five list columns at readable widths; fit 768px tablets without
+ * clipping row actions and scroll horizontally below that if needed. */
 .srv-list-table {
-  min-width: 800px;
+  min-width: 680px;
 }
 .srv-list-table .srv-cell-sub {
   display: block;
@@ -104,6 +104,7 @@
 .srv-cell-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .srv-cell-sub { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); overflow-wrap: anywhere; }
 .srv-cell-address { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+.srv-cell-address .u-mono { white-space: nowrap; }
 .srv-list-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .srv-list-stability { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-caption); color: var(--color-text-secondary); }
 .srv-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); flex-wrap: nowrap; }
@@ -290,7 +291,7 @@
 .srv-metrics { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .srv-metrics__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
 .srv-metrics__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.srv-metrics__auto { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.srv-metrics__auto { width: auto; min-width: 112px; display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
 .srv-metrics__auto-select { min-width: 128px; }
 .srv-metrics__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 @media (min-width: 1080px) {
@@ -560,7 +561,7 @@
 .srv-form__error-bar { flex: none; }
 
 /* Responsive: narrow screens may scroll, but never horizontally. */
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   .srv-toolbar__search { max-width: none; flex-basis: 100%; }
   .srv-toolbar__end { margin-left: 0; }
   /* Narrow screens turn each list row into a compact identity card:
@@ -766,7 +767,8 @@
 
 /* Firewall tab */
 .srv-firewall-facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border-radius: var(--radius-control); }
-.srv-firewall-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); }
+.srv-firewall-add { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); }
+.srv-firewall-add__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .srv-firewall-add .srv-firewall-add__input { width: 160px; }
 
 /* SSH access tab */
