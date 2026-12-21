@@ -170,29 +170,27 @@ export function FirewallTab({ server }: FirewallTabProps) {
 
           <div className="srv-firewall-add">
             <FormField label={t('securityPage.port')} hint={t('securityPage.addRuleDescription')} error={formError || undefined} required>
-              <div className="srv-firewall-add__row">
-                <Input
-                  value={portInput}
-                  onChange={(event) => { setPortInput(event.target.value); if (formError) setFormError(null); }}
-                  inputMode="numeric"
-                  placeholder="22"
-                  invalid={Boolean(formError)}
-                  disabled={adding || !canEdit}
-                  autoComplete="off"
-                  className="srv-firewall-add__input"
-                />
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon={<Plus size={14} />}
-                  loading={adding}
-                  disabled={!canEdit || adding || !portInput.trim()}
-                  onClick={() => { void addRule(); }}
-                >
-                  {t('securityPage.addRule')}
-                </Button>
-              </div>
+              <Input
+                value={portInput}
+                onChange={(event) => { setPortInput(event.target.value); if (formError) setFormError(null); }}
+                inputMode="numeric"
+                placeholder="22"
+                invalid={Boolean(formError)}
+                disabled={adding || !canEdit}
+                autoComplete="off"
+                className="srv-firewall-add__input"
+              />
             </FormField>
+            <Button
+              variant="primary"
+              size="md"
+              icon={<Plus size={15} />}
+              loading={adding}
+              disabled={!canEdit || adding || !portInput.trim()}
+              onClick={() => { void addRule(); }}
+            >
+              {t('securityPage.addRule')}
+            </Button>
           </div>
         </section>
 

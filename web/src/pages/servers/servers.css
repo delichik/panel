@@ -104,7 +104,8 @@
 .srv-cell-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .srv-cell-sub { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); overflow-wrap: anywhere; }
 .srv-cell-address { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
-.srv-cell-address .u-mono { white-space: nowrap; }
+.srv-cell-address .u-mono,
+.srv-col-address .u-mono { white-space: nowrap; }
 .srv-list-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .srv-list-stability { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-caption); color: var(--color-text-secondary); }
 .srv-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); flex-wrap: nowrap; }
@@ -767,9 +768,12 @@
 
 /* Firewall tab */
 .srv-firewall-facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border-radius: var(--radius-control); }
-.srv-firewall-add { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); }
-.srv-firewall-add__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.srv-firewall-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); }
+.srv-firewall-add > .ui-btn { margin-top: 25.5px; }
 .srv-firewall-add .srv-firewall-add__input { width: 160px; }
+@media (max-width: 560px) {
+  .srv-firewall-add > .ui-btn { margin-top: 0; }
+}
 
 /* SSH access tab */
 .srv-ssh__toolbar { padding: 0; border-bottom: 0; background: transparent; }
