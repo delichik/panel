@@ -56,10 +56,11 @@ export function SearchInput({
           }
         }}
       />
-      {value ? (
+      {value && !disabled ? (
         <button
           type="button"
           className="ui-search__clear"
+          disabled={disabled}
           aria-label={t('ui.clearSearch')}
           title={t('ui.clearSearch')}
           onMouseDown={(event) => event.preventDefault()}
