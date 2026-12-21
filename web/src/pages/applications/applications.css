@@ -154,6 +154,11 @@
   flex: 0 0 auto;
 }
 
+.apps-list .ui-table th,
+.apps-list .ui-table td {
+  padding: 7px 9px;
+}
+
 .apps-list .ui-table td {
   vertical-align: middle;
 }
@@ -199,7 +204,7 @@
 }
 
 .apps-name-cell__sub .apps-ellipsis {
-  max-width: 190px;
+  max-width: 150px;
   color: var(--color-text-secondary);
 }
 
@@ -213,7 +218,7 @@
 
 .apps-error-text {
   display: block;
-  max-width: 170px;
+  max-width: 130px;
   color: var(--color-danger);
   font-size: var(--text-caption);
   line-height: 1.5;
