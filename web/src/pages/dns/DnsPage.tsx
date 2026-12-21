@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Eye, Pencil, Plus, RefreshCw, Trash2 } from '@/icons';
+import { ArrowLeft, Eye, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from '@/icons';
 import { Page, PageBody, PageHeader, PageToolbar } from '@/components/layout/Page';
 import {
   Badge,
   Button,
   ConfirmDialog,
   EmptyState,
+  IconButton,
   InfoBar,
+  Menu,
   Pagination,
   SearchInput,
   Spinner,
   Table,
   TableEmptyRow,
   useToast,
+  type MenuItem,
 } from '@/components/ui';
 import { dnsApi } from '@/api/dns';
 import { useI18n } from '@/i18n';
@@ -549,7 +552,29 @@ export default function DnsPage() {
                           />
                         </TableEmptyRow>
                       ) : null}
-                      {domains.map((domain) => (
+                      {domains.map((domain) => {
+                        const domainMenu: MenuItem[] = canManage
+                          ? [
+                              {
+                                label: t('secrets.reveal'),
+                                icon: <Eye size={15} aria-hidden="true" />,
+                                onSelect: () => void openSecret(domain),
+                              },
+                              {
+                                label: t('common.edit'),
+                                icon: <Pencil size={15} aria-hidden="true" />,
+                                onSelect: () => setDomainDialog({ mode: 'edit', domain }),
+                              },
+                              {
+                                label: t('common.delete'),
+                                icon: <Trash2 size={15} aria-hidden="true" />,
+                                danger: true,
+                                separatorBefore: true,
+                                onSelect: () => askDelete({ kind: 'domain', domain }),
+                              },
+                            ]
+                          : [];
+                        return (
                         <tr key={domain.id} data-domain-id={domain.id}>
                           <td>
                             <strong className="dns-cell-name">{domain.name}</strong>
@@ -565,38 +590,26 @@ export default function DnsPage() {
                               <Button variant="secondary" size="sm" onClick={() => openDomain(domain)}>
                                 {t('dnsPage.manageRecords')}
                               </Button>
-                              {canManage ? (
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    icon={<Eye aria-hidden="true" />}
-                                    onClick={() => void openSecret(domain)}
-                                  >
-                                    {t('secrets.reveal')}
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    icon={<Pencil aria-hidden="true" />}
-                                    onClick={() => setDomainDialog({ mode: 'edit', domain })}
-                                  >
-                                    {t('common.edit')}
-                                  </Button>
-                                  <Button
-                                    variant="danger"
-                                    size="sm"
-                                    icon={<Trash2 aria-hidden="true" />}
-                                    onClick={() => askDelete({ kind: 'domain', domain })}
-                                  >
-                                    {t('common.delete')}
-                                  </Button>
-                                </>
+                              {domainMenu.length > 0 ? (
+                                <Menu
+                                  trigger={
+                                    <IconButton
+                                      label={`${t('ui.moreActions')} ${domain.name}`}
+                                      icon={<MoreHorizontal size={16} aria-hidden="true" />}
+                                      variant="ghost"
+                                      size="sm"
+                                    />
+                                  }
+                                  items={domainMenu}
+                                  align="end"
+                                  ariaLabel={`${t('ui.moreActions')} ${domain.name}`}
+                                />
                               ) : null}
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </Table>
                 </div>

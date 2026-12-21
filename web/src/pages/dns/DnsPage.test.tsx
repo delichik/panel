@@ -236,7 +236,8 @@ describe('DnsPage – domain list and records', () => {
 
     /* Editing keeps the stored token when the token field is left blank. */
     const row = screen.getByText('example.com').closest('tr')!;
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await user.click(within(row).getByRole('button', { name: 'More actions example.com' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
     const editDialog = await screen.findByRole('dialog');
     expect(within(editDialog).getByLabelText(/^API token\b/)).toHaveValue('');
     const editName = within(editDialog).getByLabelText(/^Domain name\b/);
@@ -254,7 +255,8 @@ describe('DnsPage – domain list and records', () => {
 
     /* The domain secret is masked until the operator reveals it. */
     const updatedRow = screen.getByText('example.net').closest('tr')!;
-    await user.click(within(updatedRow).getByRole('button', { name: 'View secret' }));
+    await user.click(within(updatedRow).getByRole('button', { name: 'More actions example.net' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'View secret' }));
     const secretDialog = await screen.findByRole('dialog');
     expect(mocks.dns.domainSecret).toHaveBeenCalledWith('d1');
 

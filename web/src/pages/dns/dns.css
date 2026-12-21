@@ -107,9 +107,11 @@
 }
 
 .dns-cell-name {
+  display: block;
+  min-width: 150px;
   font-weight: 600;
   color: var(--color-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .dns-cell-muted {
