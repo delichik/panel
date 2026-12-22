@@ -4,19 +4,38 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
 
+	agentdocker "panel/internal/agent/docker"
 	agentpb "panel/internal/agent/pb"
 	agentprobe "panel/internal/agent/probe"
+	agentsshsessions "panel/internal/agent/sshsessions"
 	agentsystem "panel/internal/agent/system"
 	"panel/internal/platform/linux"
 
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func newIsolatedReportHub(t *testing.T, collector reportCollector, runtime *agentdocker.LocalRuntime) *reportHub {
+	t.Helper()
+	missing := filepath.Join(t.TempDir(), "missing")
+	hub := newReportHub(collector, runtime)
+	hub.sshOptions = agentsshsessions.Options{
+		UTMPPath:        missing,
+		WTMPPath:        missing,
+		WTMPRotatedPath: missing,
+		BTMPPath:        missing,
+		BTMPRotatedPath: missing,
+		AuthLogPath:     missing,
+		DisableJournal:  true,
+	}
+	return hub
+}
 
 func TestNextAlignedUsesUnixIntervalBoundary(t *testing.T) {
 	got := nextAligned(time.Unix(10, 800_000_000), 3*time.Second)
@@ -35,7 +54,7 @@ func TestNextAlignedKeepsExactBoundary(t *testing.T) {
 }
 
 func TestReportHubRunsOnlyWhileWatched(t *testing.T) {
-	hub := newReportHub(agentsystem.LocalCollector{}, nil)
+	hub := newIsolatedReportHub(t, agentsystem.LocalCollector{}, nil)
 	if hub.isRunning() {
 		t.Fatal("hub should not collect without watchers")
 	}
@@ -128,7 +147,7 @@ func (okReportCollector) PackageUpdates(context.Context) ([]linux.PackageUpdate,
 }
 
 func TestReportHubKeepsSchedulingWhenWatchersChurn(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	w := hub.add(reportConfig{serverID: "s1", metricsInterval: 1 * time.Second})
 	defer hub.remove(w.id)
 	for i := 0; i < 50; i++ {
@@ -167,7 +186,7 @@ func (failingReportCollector) PackageUpdates(context.Context) ([]linux.PackageUp
 }
 
 func TestCollectAndBroadcastKeepsFailedCollectionsNil(t *testing.T) {
-	hub := newReportHub(failingReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, failingReportCollector{}, nil)
 	watcher := hub.add(reportConfig{serverID: "s1", metricsInterval: time.Second, containerInterval: time.Second})
 	defer hub.remove(watcher.id)
 
@@ -254,7 +273,7 @@ func TestMetricCacheSkipsNetworkCounterReset(t *testing.T) {
 }
 
 func TestCollectAndBroadcastUsesCachedMetrics(t *testing.T) {
-	hub := newReportHub(failingReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, failingReportCollector{}, nil)
 	hub.metrics.setCPU(42)
 	hub.metrics.setMemory(2048, 1024)
 	hub.metrics.setDisk(8192, 4096)
@@ -453,7 +472,7 @@ func metricReport(at time.Time) *agentpb.AgentReport {
 }
 
 func TestSpoolUnsentDrainsQueueAndKeepsOnlyMetrics(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	now := time.Now().UTC()
 	watcher := &reportWatcher{ch: make(chan *agentpb.AgentReport, 4)}
 	failed := metricReport(now)
@@ -478,7 +497,7 @@ func TestSpoolUnsentDrainsQueueAndKeepsOnlyMetrics(t *testing.T) {
 }
 
 func TestMetricsSpoolKeepsNewestSamplesAndDropsAged(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	now := time.Now().UTC()
 	watcher := &reportWatcher{ch: make(chan *agentpb.AgentReport, 1)}
 	hub.spoolUnsent(watcher, metricReport(now.Add(-metricsSpoolMaxAge-time.Minute)))
@@ -503,7 +522,7 @@ func TestMetricsSpoolKeepsNewestSamplesAndDropsAged(t *testing.T) {
 }
 
 func TestTakeSpoolSortsBySampleTimeAndClears(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	now := time.Now().UTC()
 	hub.spool = []*agentpb.AgentReport{
 		metricReport(now.Add(-2 * time.Second)),
@@ -525,7 +544,7 @@ func TestTakeSpoolSortsBySampleTimeAndClears(t *testing.T) {
 }
 
 func TestReplaySpoolSendsAscendingAndMarksReplayed(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	now := time.Now().UTC()
 	hub.spool = []*agentpb.AgentReport{
 		metricReport(now.Add(-2 * time.Second)),
@@ -550,7 +569,7 @@ func TestReplaySpoolSendsAscendingAndMarksReplayed(t *testing.T) {
 }
 
 func TestReplaySpoolRestoresRemainingOnSendFailure(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	now := time.Now().UTC()
 	hub.spool = []*agentpb.AgentReport{
 		metricReport(now.Add(-3 * time.Second)),
@@ -578,7 +597,7 @@ func TestReplaySpoolRestoresRemainingOnSendFailure(t *testing.T) {
 }
 
 func TestHandlerReportReplaysSpoolOnReconnect(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	handler := &Handler{reports: hub}
 	now := time.Now().UTC()
 	hub.spool = []*agentpb.AgentReport{
@@ -607,7 +626,7 @@ func TestHandlerReportReplaysSpoolOnReconnect(t *testing.T) {
 }
 
 func TestHandlerReportSpoolsUnsentMetricsOnSendFailure(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	handler := &Handler{reports: hub}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -722,7 +741,7 @@ func TestNormalizeReportConfigParsesProbe(t *testing.T) {
 }
 
 func TestReportHubUpdateReplacesProbeConfig(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	hub.probeRunner = func(context.Context, string) (string, error) { return probeSamplerPingOutput, nil }
 	watcher := hub.add(reportConfig{serverID: "s1", probeSet: true, probe: probeConfig{
 		enabled:            true,
@@ -769,7 +788,7 @@ rtt min/avg/max/mdev = 1.0/2.0/3.0/0.1 ms
 `
 
 func TestRunProbeSamplerBroadcastsToEnabledWatchersOnly(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	hub.probeRunner = func(context.Context, string) (string, error) { return probeSamplerPingOutput, nil }
 	disabled := hub.add(reportConfig{serverID: "s1", probeSet: true, probe: probeConfig{enabled: false}})
 	enabled := hub.add(reportConfig{serverID: "s2", probeSet: true, probe: probeConfig{
@@ -802,7 +821,7 @@ func TestRunProbeSamplerBroadcastsToEnabledWatchersOnly(t *testing.T) {
 }
 
 func TestRunProbeSamplerRequiresEnabledTargets(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	hub.probeRunner = func(context.Context, string) (string, error) {
 		t.Error("probe runner must not run without enabled targets")
 		return "", errors.New("unexpected probe")
@@ -817,7 +836,7 @@ func TestRunProbeSamplerRequiresEnabledTargets(t *testing.T) {
 }
 
 func TestRunProbeSamplerUsesConfiguredPingOptions(t *testing.T) {
-	hub := newReportHub(okReportCollector{}, nil)
+	hub := newIsolatedReportHub(t, okReportCollector{}, nil)
 	deadlines := make(chan time.Duration, 1)
 	hub.probeRunner = func(ctx context.Context, _ string) (string, error) {
 		if deadline, ok := ctx.Deadline(); ok {
