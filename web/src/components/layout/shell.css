@@ -380,6 +380,11 @@
   background: transparent;
 }
 
+.shell-main:focus,
+.shell-main:focus-visible {
+  outline: none;
+}
+
 .shell-page {
   display: flex;
   flex: 1 1 auto;
@@ -486,8 +491,8 @@
 /* ── Appearance flyout ──────────────────────────────────────────────────── */
 
 .ui-popover.appearance-popover {
-  width: 280px;
-  max-width: min(280px, calc(100vw - 16px));
+  width: 304px;
+  max-width: min(304px, calc(100vw - 16px));
   padding: 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel, 12px);
@@ -525,6 +530,7 @@
 .appearance-panel .ui-segmented__item {
   flex: 1 1 0;
   min-width: 0;
+  padding: 0 6px;
 }
 
 .appearance-swatches {
