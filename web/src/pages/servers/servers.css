@@ -168,12 +168,13 @@
   flex: none;
 }
 .srv-detail-topbar__tabs { min-width: 0; flex: 1 1 320px; }
+.srv-detail-topbar__tabs .ui-tabs--line { border-bottom: 0; }
 .srv-detail-topbar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .srv-detail-subbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-5);
   border-bottom: 1px solid var(--color-border-subtle);
@@ -405,7 +406,7 @@
 .srv-table-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); flex-wrap: nowrap; }
 .srv-cell-name { font-weight: 600; overflow-wrap: anywhere; }
 .srv-cell-mono { font-family: var(--font-mono); font-size: var(--text-caption); overflow-wrap: anywhere; }
-.srv-cell-stack { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.srv-cell-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .srv-cell-stack__sub { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); overflow-wrap: anywhere; }
 .srv-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .srv-batch-bar {
@@ -470,7 +471,7 @@
   max-width: min(860px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
 }
-.srv-form-dialog .ui-dialog__body { min-height: 0; overflow-y: auto; }
+.srv-form-dialog .ui-dialog__body { min-height: 0; overflow-y: auto; padding-bottom: var(--space-5); }
 .srv-form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .srv-form__section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .srv-form__section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -637,9 +638,22 @@
   .srv-detail-dialog.ui-dialog {
     width: calc(100vw - 8px);
     max-width: calc(100vw - 8px);
-    height: calc(100vh - 8px);
-    max-height: calc(100vh - 8px);
+    height: calc(100dvh - 8px);
+    max-height: calc(100dvh - 8px);
     margin: 4px;
+  }
+  .srv-detail-dialog .ui-dialog__header {
+    padding: var(--space-3) var(--space-3) var(--space-2);
+  }
+  .srv-detail-body {
+    overflow-y: auto;
+  }
+  .srv-detail-scroll {
+    overflow-y: visible;
+  }
+  .srv-tab--fill,
+  .srv-tab--scroll {
+    overflow: visible;
   }
   .srv-detail-topbar, .srv-detail-subbar, .srv-detail-scroll, .srv-tab__toolbar, .srv-tab__footer, .srv-tab__notice, .srv-fw__facts, .srv-fw__add, .srv-ssh__filters, .srv-ssh__meta, .srv-ssh__coverage-alert, .srv-batch-bar {
     padding-left: var(--space-3);
@@ -696,13 +710,14 @@
 .srv-tab__toolbar-lead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .srv-tab__toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; }
 .srv-tab__toolbar-actions .srv-tab__search { flex: 0 1 240px; }
+.srv-tab__filter { width: auto; min-width: 140px; flex: 0 0 auto; }
 .srv-tab__summary { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
 .srv-tab__meta { color: var(--color-text-secondary); }
 .srv-tab__meta--warning { color: var(--color-warning); overflow-wrap: anywhere; }
 .srv-tab__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
 .srv-tab__actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .srv-tab__actions .srv-link { margin-right: var(--space-1); }
-.srv-table { min-width: 720px; }
+.srv-table { min-width: 620px; }
 .srv-col-actions .srv-row-actions { justify-content: flex-end; }
 
 .srv-detail-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -778,12 +793,12 @@
 /* SSH access tab */
 .srv-ssh__toolbar { padding: 0; border-bottom: 0; background: transparent; }
 .srv-ssh__toolbar .srv-ssh__filters { flex: 1 1 100%; }
-.srv-ssh__range { min-width: 130px; }
+.srv-ssh__range { width: auto; min-width: 130px; flex: 0 0 auto; }
 .srv-ssh__date { flex: 0 0 148px; width: 148px; }
-.srv-ssh__state { min-width: 130px; }
+.srv-ssh__state { width: auto; min-width: 130px; flex: 0 0 auto; }
 .srv-ssh__filter { flex: 1 1 150px; min-width: 140px; max-width: 220px; }
 .srv-ssh__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--color-border-subtle); flex: none; }
-.srv-ssh__table { min-width: 820px; }
+.srv-ssh__table { min-width: 680px; }
 
 /* Server form extras */
 .srv-form__probe { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
