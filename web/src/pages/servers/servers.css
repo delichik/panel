@@ -832,3 +832,19 @@
   min-height: 0;
   min-width: 0;
 }
+
+@media (max-width: 767px) {
+  .srv-tab-panel,
+  .srv-tab--fill,
+  .srv-tab--scroll {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .srv-tab--fill > .ui-table-wrap.fill-scroll {
+    flex: 0 0 auto;
+    min-height: 180px;
+    max-height: 60vh;
+  }
+}
