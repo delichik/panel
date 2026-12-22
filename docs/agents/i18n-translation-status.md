@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮诊断页（Debug）状态与指标词条补齐（2026-12-22）：前端新增 `debugPage.metric.failedRetryable`、`debugPage.metric.queued`、`debugPage.databaseTablesUnavailable`、`debugPage.paused` 共 4 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 与 `keyCoverage.test.ts` 校验）；后端未新增错误码。
+
 - 本轮全新 `web/` 前端 i18n 基线（2026-12-17，React 19 重写，视觉基线 Seamark UI v1.1）：新 `web/src/i18n/index.ts` 内置 `en` / `zh-CN` 基础词条（含历史合并的 `Object.assign` 增量块），并由 `web/src/i18n/extra.ts` 的 `import.meta.glob('./messages/*.ts')` 汇总 13 个功能域模块（`access`、`applications`、`certificates`、`common`、`credentials`、`dns`、`facilities`、`operations`、`overview`、`registries`、`servers`、`settings`、`ui`）。2026-12-17 静态核对合并结果：en / zh-CN 各 3,799 条声明、3,787 个唯一键（12 个键在基础表与模块间重复声明，后声明覆盖）；按语言去重后键集合完全一致（无仅 en 或仅 zh 的键）；基础表 2,856 条/语言，13 个模块合计 943 条/语言（access 45、applications 316、certificates 42、common 38、credentials 8、dns 20、facilities 244、operations 26、overview 5、registries 71、servers 58、settings 40、ui 30）。校验：`web/src/i18n/i18n.test.ts`（键集合一致、词条非空、en 不残留中文）与新增 `web/src/i18n/keyCoverage.test.ts`（扫描非测试 ts/tsx 的字面量 `t('...')` 与静态模板键并要求两语言均存在）。旧 `web-old/` 的 i18n 仅作归档参考，不再维护；本轮不新增后端错误码，后端 `internal/platform/i18n` 未变。`i18n-guide.md` 已同步模块化词条入口与 `localStorage['panel.locale']` 说明。
 
 - 本轮查看密码与密钥权限（`secrets.read`，2026-12-06）：前端新增 `permissions.secrets.read.{label,description}`、`secrets.{reveal,revealTitle,show,hide,empty}`、`certificatesPage.publicKey` 共 8 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 校验）；后端未新增错误码。

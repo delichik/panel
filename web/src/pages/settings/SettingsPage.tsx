@@ -1571,7 +1571,13 @@ export default function SettingsPage() {
                         </div>
                       </td>
                       <td>
-                        <Badge tone="info">{row.type}</Badge>
+                        <Badge tone="info">
+                          {row.type === 'ca_certificate'
+                            ? t('certificatesPage.assetCa')
+                            : row.type === 'tls_certificate'
+                              ? t('certificatesPage.assetTls')
+                              : row.type}
+                        </Badge>
                       </td>
                       <td>
                         <Badge tone={certStatusTone(row.status)}>{statusLabel}</Badge>
@@ -1579,7 +1585,7 @@ export default function SettingsPage() {
                       <td className="settings-mono settings-cert-fingerprint" title={row.fingerprint || undefined}>
                         {row.fingerprint || t('common.notAvailable')}
                       </td>
-                      <td>{formatDateTime(row.notAfter, t('common.notAvailable'))}</td>
+                      <td className="settings-cell-nowrap">{formatDateTime(row.notAfter, t('common.notAvailable'))}</td>
                       <td className="settings-cell-right">
                         <Button
                           size="sm"

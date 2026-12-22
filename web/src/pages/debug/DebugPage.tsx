@@ -461,7 +461,11 @@ function DatabaseTab({
                 </span>
                 <h3 className="dbg-card__title dbg-break">{database.name}</h3>
                 <Badge tone={database.healthy ? 'success' : 'danger'}>
-                  {database.healthy ? t('state.healthy') : database.errorCode || t('state.critical')}
+                  {database.healthy
+                    ? t('state.healthy')
+                    : database.errorCode === 'database_tables_unavailable'
+                      ? t('debugPage.databaseTablesUnavailable')
+                      : database.errorCode || t('state.critical')}
                 </Badge>
               </header>
               <dl className="dbg-tiles dbg-tiles--3">
@@ -760,16 +764,18 @@ export default function DebugPage() {
         <div className="dbg-workspace">
           <div className="dbg-sync">
             <Badge
-              tone={stale ? 'warning' : 'success'}
+              tone={stale ? 'warning' : paused ? 'neutral' : 'success'}
               icon={
                 stale ? (
                   <TriangleAlert size={13} aria-hidden="true" />
+                ) : paused ? (
+                  <Pause size={13} aria-hidden="true" />
                 ) : (
                   <CircleCheck size={13} aria-hidden="true" />
                 )
               }
             >
-              {stale ? t('debugPage.staleSnapshot') : t('debugPage.liveSnapshot')}
+              {stale ? t('debugPage.staleSnapshot') : paused ? t('debugPage.paused') : t('debugPage.liveSnapshot')}
             </Badge>
             <span className="dbg-sync__time">
               <Clock3 size={14} aria-hidden="true" />
