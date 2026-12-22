@@ -322,8 +322,8 @@ export function ContainerFileBrowser({ applicationId, instances, loading = false
                   <EmptyState
                     compact
                     icon={<FolderOpen size={20} />}
-                    title={t('applicationsPage.containerFilesEmptyDir')}
-                    description={t('applicationsPage.containerFilesEmptyDirHint')}
+                    title={selected ? t('applicationsPage.containerFilesEmptyDir') : t('appsUi.containerFiles.selectInstance')}
+                    description={selected ? t('applicationsPage.containerFilesEmptyDirHint') : t('appsUi.containerFiles.instance')}
                   />
                 </td>
               </tr>

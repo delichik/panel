@@ -1361,7 +1361,13 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
                 <h2>{t('applicationsPage.diagnostics')}</h2>
               </div>
               <p className="apps-muted-text" role="status" aria-live="polite">
-                {saving ? stageLabel[stage] : dirty ? t('applicationsPage.readyToCommit') : t('applicationsPage.saveStage.idle')}
+                {saving
+                  ? stageLabel[stage]
+                  : diagnostics.length > 0
+                    ? t('applicationsPage.validationFoundDialog')
+                    : dirty
+                      ? t('applicationsPage.readyToCommit')
+                      : t('applicationsPage.saveStage.idle')}
               </p>
               <ApplicationsDiagnosticsList items={diagnostics} emptyText={t('applicationsPage.noDiagnostics')} />
               <div className="apps-editor-side-actions">

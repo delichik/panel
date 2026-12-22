@@ -298,9 +298,6 @@ export function ApplicationListView({ onCreate, onOpenDetail }: ApplicationListV
                 ariaLabel={t('applicationsPage.searchPlaceholder')}
               />
             </div>
-            {hasFilters ? (
-              <Button variant="ghost" size="sm" onClick={clearSearch}>{t('appsUi.list.clearSearch')}</Button>
-            ) : null}
             <div className="apps-list__meta">
               {total > 0 ? <span className="apps-muted-text">{t('appsUi.list.total', { total })}</span> : null}
             </div>
@@ -529,6 +526,7 @@ export function ApplicationListView({ onCreate, onOpenDetail }: ApplicationListV
           : t('applicationsPage.deleteApplicationDescription', { name: deleteTarget?.name ?? '' })}
         confirmLabel={t('v3.common.delete')}
         cancelLabel={t('v3.common.cancel')}
+        confirmDisabled={!deleteAcknowledge}
         loading={Boolean(deleteTarget && busyKey === `delete:${deleteTarget.id}`)}
         onConfirm={() => { if (deleteAcknowledge) return confirmDelete(); return undefined; }}
       >

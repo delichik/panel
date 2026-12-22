@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
@@ -206,7 +206,7 @@ function RoutesTab({ app, serverNames }: { app: ApplicationDto; serverNames: Rec
           </header>
           <dl className="apps-route-meta">
             <div>
-              <dt>{t('applicationsPage.originServers')}</dt>
+              <dt>{t('applicationsPage.originServers', { count: (rule.originServerIds ?? []).length })}</dt>
               <dd>
                 {(rule.originServerIds ?? []).length
                   ? rule.originServerIds.map(serverLabel).join(', ')
@@ -938,6 +938,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
         description={deletePersistent ? t('appsUi.delete.persistentDescription', { name: app.name }) : t('applicationsPage.deleteApplicationDescription', { name: app.name })}
         confirmLabel={t('v3.common.delete')}
         cancelLabel={t('v3.common.cancel')}
+        confirmDisabled={!deleteAcknowledge}
         loading={busy === 'delete'}
         onConfirm={() => { if (deleteAcknowledge) return confirmDelete(); return undefined; }}
       >
@@ -961,6 +962,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
         description={t('appsUi.restore.confirmDescription', { name: app.name, file: restoreFile?.name || '' })}
         confirmLabel={t('applicationsPage.restorePersistentData')}
         cancelLabel={t('v3.common.cancel')}
+        confirmDisabled={!restoreAcknowledge}
         loading={restoring}
         onConfirm={() => { if (restoreAcknowledge) return confirmRestore(); return undefined; }}
       >
