@@ -336,6 +336,48 @@
   line-height: var(--leading-caption);
 }
 
+@media (max-width: 1199.98px) {
+  .reg-table {
+    font-size: var(--text-caption);
+  }
+
+  .reg-table thead th,
+  .reg-table tbody th,
+  .reg-table tbody td {
+    padding: var(--space-2) 10px;
+  }
+
+  .reg-cell-name {
+    min-width: 130px;
+  }
+
+  .reg-endpoint {
+    flex-wrap: wrap;
+    white-space: normal;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .reg-table thead th,
+  .reg-table tbody th,
+  .reg-table tbody td {
+    padding: var(--space-2) var(--space-2);
+  }
+
+  .reg-cell-name {
+    min-width: 110px;
+  }
+
+  .reg-nowrap {
+    white-space: normal;
+  }
+
+  .reg-cell-stack .u-mono {
+    overflow-wrap: break-word;
+  }
+}
+
 @media (max-width: 720px) {
   .reg-form-grid {
     grid-template-columns: minmax(0, 1fr);
