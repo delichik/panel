@@ -45,7 +45,7 @@ export function LogDetailDialog({
     </span>
   );
 
-  const items = [
+  const metaItems = [
     {
       label: t('eventsPage.time'),
       value: (
@@ -86,14 +86,6 @@ export function LogDetailDialog({
       label: t('logsPage.detail'),
       value: valueOrEmpty(detail),
     },
-    {
-      label: t('logsPage.message'),
-      value: (
-        <pre className="ops-pre ops-log-message" tabIndex={0}>
-          {message || notAvailable}
-        </pre>
-      ),
-    },
   ];
 
   return (
@@ -126,7 +118,13 @@ export function LogDetailDialog({
     >
       {line ? (
         <div className="ops-log-detail">
-          <PropertyList items={items} columns={1} />
+          <PropertyList items={metaItems} columns={2} />
+          <div className="ops-log-message-section">
+            <span className="ops-log-message-label">{t('logsPage.message')}</span>
+            <pre className="ops-pre ops-log-message" tabIndex={0}>
+              {message || notAvailable}
+            </pre>
+          </div>
         </div>
       ) : null}
     </Dialog>

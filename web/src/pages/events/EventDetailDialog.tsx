@@ -138,7 +138,7 @@ export function EventDetailDialog({
           </InfoBar>
 
           <PropertyList
-            columns={1}
+            columns={2}
             items={[
               {
                 label: t('eventsPage.module'),
