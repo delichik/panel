@@ -81,13 +81,13 @@ export function ServerCard({ card, thresholds }: ServerCardProps) {
 
   function plainCell(
     icon: LucideIcon,
-    kind: HistoryKind,
+    kind: HistoryKind | null,
     label: string,
     value: number | null,
     text: string,
     muted: boolean,
   ): CellView {
-    const tone = muted || value === null ? null : valueTone(kind, value);
+    const tone = !kind || muted || value === null ? null : valueTone(kind, value);
     return {
       label,
       icon,
@@ -205,7 +205,7 @@ export function ServerCard({ card, thresholds }: ServerCardProps) {
 
   const networkDownCell: CellView = plainCell(
     Download,
-    'load',
+    null,
     t('overviewPage.metricNetworkDown'),
     metricsUsable ? card.metrics.rxBytesPerSecond : null,
     metricsUsable ? formatRate(card.metrics.rxBytesPerSecond) : '—',
@@ -214,7 +214,7 @@ export function ServerCard({ card, thresholds }: ServerCardProps) {
 
   const networkUpCell: CellView = plainCell(
     UploadCloud,
-    'load',
+    null,
     t('overviewPage.metricNetworkUp'),
     metricsUsable ? card.metrics.txBytesPerSecond : null,
     metricsUsable ? formatRate(card.metrics.txBytesPerSecond) : '—',

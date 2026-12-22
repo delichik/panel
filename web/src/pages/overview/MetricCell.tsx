@@ -72,7 +72,7 @@ export function MetricCell({
         <HistoryStrip kind={kind} values={history ?? []} label={ariaLabel} threshold={threshold} />
       ) : (
         <ProgressBar
-          value={percent ?? null}
+          value={percent ?? 0}
           size="sm"
           tone={percentTone(percent ?? null) ?? 'accent'}
           label={ariaLabel}

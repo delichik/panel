@@ -404,6 +404,7 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  height: 100%;
   padding: 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
@@ -421,7 +422,7 @@
 .ov-card__identity {
   display: flex;
   flex: 1 1 auto;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-width: 0;
 }
@@ -430,6 +431,7 @@
   flex: none;
   width: 8px;
   height: 8px;
+  margin-top: 7px;
   border-radius: 50%;
   background: var(--color-text-tertiary);
 }
@@ -549,7 +551,7 @@
 
 .ov-metric__head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 2px 8px;
