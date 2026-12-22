@@ -1,4 +1,4 @@
-import { useState, type ComponentPropsWithRef, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useState, type ComponentPropsWithRef, type ReactNode } from 'react';
 import { ChevronDown, Eye, EyeOff } from '@/icons';
 import { useI18n } from '@/i18n';
 import { cn } from '@/utils/cn';
@@ -100,6 +100,17 @@ export interface SelectProps extends Omit<ComponentPropsWithRef<'select'>, 'pref
   className?: string;
 }
 
+function childrenHaveEmptyOption(node: ReactNode): boolean {
+  return Children.toArray(node).some((child) => {
+    if (!isValidElement<{ value?: unknown; children?: ReactNode }>(child)) return false;
+    if (child.type === 'option' && child.props.value === '') return true;
+    if ((child.type === Fragment || child.type === 'optgroup') && child.props.children) {
+      return childrenHaveEmptyOption(child.props.children);
+    }
+    return false;
+  });
+}
+
 /**
  * Native select with a styled shell and chevron. Accepts either `options` or
  * `<option>` children; a disabled placeholder option is shown when the value
@@ -116,7 +127,9 @@ export function Select({
   ...rest
 }: SelectProps) {
   const { t } = useI18n();
-  const hasEmptyOption = Boolean(options?.some((option) => option.value === ''));
+  const hasEmptyOption = options
+    ? options.some((option) => option.value === '')
+    : childrenHaveEmptyOption(children);
   const showPlaceholder = placeholder !== undefined || (value === '' && !hasEmptyOption);
   const placeholderLabel = placeholder ?? t('ui.selectPlaceholder');
   return (
