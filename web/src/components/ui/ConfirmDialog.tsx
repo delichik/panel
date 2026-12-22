@@ -15,6 +15,7 @@ export interface ConfirmDialogProps {
   /** `danger` for destructive actions: solid danger confirm, initial focus on Cancel. */
   tone?: ConfirmDialogTone;
   loading?: boolean;
+  confirmDisabled?: boolean;
   onConfirm: () => void | Promise<void>;
   children?: ReactNode;
 }
@@ -34,6 +35,7 @@ export function ConfirmDialog({
   cancelLabel,
   tone = 'danger',
   loading = false,
+  confirmDisabled = false,
   onConfirm,
   children,
 }: ConfirmDialogProps) {
@@ -44,7 +46,7 @@ export function ConfirmDialog({
   const busy = loading || pending;
 
   async function handleConfirm() {
-    if (busy) return;
+    if (busy || confirmDisabled) return;
     try {
       const result = onConfirm();
       if (result && typeof (result as Promise<void>).then === 'function') {
@@ -91,6 +93,7 @@ export function ConfirmDialog({
             ref={confirmRef}
             variant={tone === 'danger' ? 'danger' : 'primary'}
             loading={busy}
+            disabled={busy || confirmDisabled}
             aria-busy={busy || undefined}
             onClick={handleConfirm}
           >

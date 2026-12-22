@@ -116,7 +116,8 @@ export function Select({
   ...rest
 }: SelectProps) {
   const { t } = useI18n();
-  const showPlaceholder = placeholder !== undefined || value === '';
+  const hasEmptyOption = Boolean(options?.some((option) => option.value === ''));
+  const showPlaceholder = placeholder !== undefined || (value === '' && !hasEmptyOption);
   const placeholderLabel = placeholder ?? t('ui.selectPlaceholder');
   return (
     <div className={cn('ui-select', invalid && 'is-invalid', disabled && 'is-disabled', className)}>
