@@ -8,6 +8,7 @@ import {
   Network,
   Package,
   Radar,
+  RotateCw,
   Server,
   UploadCloud,
   type LucideIcon,
@@ -264,6 +265,20 @@ export function ServerCard({ card, thresholds }: ServerCardProps) {
           </div>
         </div>
         <div className="ov-card__actions">
+          {card.server.traits?.['sys.reboot_required'] === 'true' ? (
+            <button
+              type="button"
+              className="ov-card__update"
+              title={t('overviewPage.rebootRequiredHint')}
+              aria-label={t('overviewPage.rebootRequiredHint')}
+              data-testid="reboot-required-badge"
+              onClick={(event) => { event.stopPropagation(); openPackages(); }}
+            >
+              <Badge tone="warning" icon={<RotateCw size={12} aria-hidden="true" />}>
+                {t('overviewPage.rebootRequiredShort')}
+              </Badge>
+            </button>
+          ) : null}
           {card.packageUpdates ? (
             <button
               type="button"

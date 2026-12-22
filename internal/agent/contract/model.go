@@ -34,6 +34,9 @@ const (
 	TraitReportDisconnectCount1h = "agent.report.disconnect_count_1h"
 	TraitReportStability         = "agent.report.stability"
 
+	TraitSystemRebootRequired         = "sys.reboot_required"
+	TraitSystemRebootRequiredPackages = "sys.reboot_required_packages"
+
 	StatusCompatible   = "compatible"
 	StatusIncompatible = "incompatible"
 	StatusUnavailable  = "unavailable"

@@ -41,7 +41,11 @@ func (s *Service) checkAgent(ctx context.Context, srv Server) error {
 			NotAfter:    health.Certificate.NotAfter,
 		})
 	}
-	return s.markAgentStatus(ctx, srv.ID, agentcontract.StatusCompatible, health.Version, "")
+	if err := s.markAgentStatus(ctx, srv.ID, agentcontract.StatusCompatible, health.Version, ""); err != nil {
+		return err
+	}
+	_ = s.syncRebootRequiredWithAgent(ctx, srv.ID, baseURL)
+	return nil
 }
 
 func (s *Service) recoverAgentForSystemDetection(ctx context.Context, srv Server) {

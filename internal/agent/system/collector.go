@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -13,8 +14,19 @@ import (
 	"strings"
 	"time"
 
+	agentcontract "panel/internal/agent/contract"
 	"panel/internal/platform/linux"
 	"panel/internal/platform/linux/remoteops"
+)
+
+var (
+	rebootRequiredPath     = "/var/run/reboot-required"
+	rebootRequiredPkgsPath = "/var/run/reboot-required.pkgs"
+)
+
+const (
+	maxRebootRequiredPkgsBytes = 8 * 1024
+	maxRebootRequiredPkgsCount = 50
 )
 
 type LocalCollector struct{}
@@ -50,7 +62,44 @@ func (LocalCollector) SystemTraits(ctx context.Context) (map[string]string, erro
 		traits["sys.ufw_installed"] = strconv.FormatBool(status.Installed)
 		traits["sys.ufw_active"] = strconv.FormatBool(status.Active)
 	}
+	rebootRequired, rebootPkgs := readRebootRequired()
+	traits[agentcontract.TraitSystemRebootRequired] = strconv.FormatBool(rebootRequired)
+	if rebootRequired && len(rebootPkgs) > 0 {
+		traits[agentcontract.TraitSystemRebootRequiredPackages] = strings.Join(rebootPkgs, ", ")
+	}
 	return traits, nil
+}
+
+func readRebootRequired() (bool, []string) {
+	if _, err := os.Stat(rebootRequiredPath); err != nil {
+		return false, nil
+	}
+	f, err := os.Open(rebootRequiredPkgsPath)
+	if err != nil {
+		return true, nil
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxRebootRequiredPkgsBytes))
+	if err != nil {
+		return true, nil
+	}
+	seen := make(map[string]struct{})
+	var pkgs []string
+	for _, line := range strings.Split(string(data), "\n") {
+		name := strings.TrimSpace(line)
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		pkgs = append(pkgs, name)
+		if len(pkgs) >= maxRebootRequiredPkgsCount {
+			break
+		}
+	}
+	return true, pkgs
 }
 
 func (LocalCollector) MetricsSnapshot(ctx context.Context, serverID string) (linux.MetricsSnapshot, error) {

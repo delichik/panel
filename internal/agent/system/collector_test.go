@@ -49,3 +49,37 @@ func TestReadCPUModelUsesNonNumericProcessorFallback(t *testing.T) {
 		t.Fatalf("expected processor fallback, got %q", got)
 	}
 }
+
+func TestReadRebootRequired(t *testing.T) {
+	origFlag, origPkgs := rebootRequiredPath, rebootRequiredPkgsPath
+	t.Cleanup(func() {
+		rebootRequiredPath = origFlag
+		rebootRequiredPkgsPath = origPkgs
+	})
+
+	dir := t.TempDir()
+	rebootRequiredPath = filepath.Join(dir, "reboot-required")
+	rebootRequiredPkgsPath = filepath.Join(dir, "reboot-required.pkgs")
+
+	if required, pkgs := readRebootRequired(); required || len(pkgs) != 0 {
+		t.Fatalf("missing flag file: got (%v, %v), want (false, nil)", required, pkgs)
+	}
+
+	if err := os.WriteFile(rebootRequiredPath, []byte("*** System restart required ***\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if required, pkgs := readRebootRequired(); !required || len(pkgs) != 0 {
+		t.Fatalf("flag without pkgs file: got (%v, %v), want (true, nil)", required, pkgs)
+	}
+
+	if err := os.WriteFile(rebootRequiredPkgsPath, []byte("\nlinux-image-6.8.0\n  \nlibc6\nlinux-image-6.8.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	required, pkgs := readRebootRequired()
+	if !required {
+		t.Fatal("expected required=true")
+	}
+	if len(pkgs) != 2 || pkgs[0] != "linux-image-6.8.0" || pkgs[1] != "libc6" {
+		t.Fatalf("unexpected pkgs: %#v", pkgs)
+	}
+}

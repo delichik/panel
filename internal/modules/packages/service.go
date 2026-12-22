@@ -42,10 +42,12 @@ type Service struct {
 }
 
 type UpdateList struct {
-	ServerID        string                `json:"serverId"`
-	LastRefreshedAt *time.Time            `json:"lastRefreshedAt"`
-	Updates         []linux.PackageUpdate `json:"updates"`
-	Refreshing      bool                  `json:"refreshing"`
+	ServerID               string                `json:"serverId"`
+	LastRefreshedAt        *time.Time            `json:"lastRefreshedAt"`
+	Updates                []linux.PackageUpdate `json:"updates"`
+	Refreshing             bool                  `json:"refreshing"`
+	RebootRequired         bool                  `json:"rebootRequired"`
+	RebootRequiredPackages []string              `json:"rebootRequiredPackages,omitempty"`
 }
 
 type RefreshResult struct {
@@ -90,11 +92,30 @@ func (s *Service) List(ctx context.Context, serverID string) (UpdateList, error)
 		t := refresh.RefreshedAt
 		out.LastRefreshedAt = &t
 	}
+	if s.servers != nil {
+		if srv, err := s.servers.Get(ctx, serverID); err == nil {
+			out.RebootRequired = strings.EqualFold(strings.TrimSpace(srv.Traits[agentcontract.TraitSystemRebootRequired]), "true")
+			if out.RebootRequired {
+				out.RebootRequiredPackages = splitRebootPackages(srv.Traits[agentcontract.TraitSystemRebootRequiredPackages])
+			}
+		}
+	}
 	if out.LastRefreshedAt == nil || time.Since(*out.LastRefreshedAt) > 10*time.Minute {
 		_, _ = s.refresh(ctx, serverID, "auto", true, "")
 	}
 	out.Refreshing = s.isRefreshing(serverID)
 	return out, nil
+}
+
+func splitRebootPackages(raw string) []string {
+	var pkgs []string
+	for _, part := range strings.Split(raw, ",") {
+		name := strings.TrimSpace(part)
+		if name != "" {
+			pkgs = append(pkgs, name)
+		}
+	}
+	return pkgs
 }
 
 func (s *Service) Refresh(ctx context.Context, serverID string, triggerType ...string) (RefreshResult, error) {
@@ -319,6 +340,7 @@ func (s *Service) runRefreshTask(ctx context.Context, task tasks.Task, srv serve
 		_ = s.tasks.Fail(ctx, task.ID, err)
 		return
 	}
+	s.syncRebootRequiredBestEffort(ctx, srv.ID)
 	_ = s.tasks.Complete(ctx, task.ID, "Package updates refreshed")
 }
 
@@ -345,6 +367,7 @@ func (s *Service) runUpgradeSelected(ctx context.Context, taskID string, srv ser
 		_ = s.tasks.Fail(ctx, taskID, err)
 		return err
 	}
+	s.syncRebootRequiredBestEffort(ctx, srv.ID)
 	return s.tasks.Complete(ctx, taskID, "Selected packages upgraded")
 }
 
@@ -371,6 +394,7 @@ func (s *Service) runUpgradeAll(ctx context.Context, taskID string, srv server.S
 		_ = s.tasks.Fail(ctx, taskID, err)
 		return err
 	}
+	s.syncRebootRequiredBestEffort(ctx, srv.ID)
 	return s.tasks.Complete(ctx, taskID, "All packages upgraded")
 }
 
@@ -486,6 +510,7 @@ func (s *Service) runUpgradeSecurity(ctx context.Context, taskID string, srv ser
 			_ = s.tasks.Fail(ctx, taskID, err)
 			return err
 		}
+		s.syncRebootRequiredBestEffort(ctx, srv.ID)
 		if strings.Contains(result.Output, "No security updates available") {
 			return s.tasks.Complete(ctx, taskID, "No security updates available")
 		}
@@ -529,7 +554,15 @@ func (s *Service) runUpgradeSecurity(ctx context.Context, taskID string, srv ser
 		_ = s.tasks.Fail(ctx, taskID, err)
 		return err
 	}
+	s.syncRebootRequiredBestEffort(ctx, srv.ID)
 	return s.tasks.Complete(ctx, taskID, "Security packages upgraded")
+}
+
+func (s *Service) syncRebootRequiredBestEffort(ctx context.Context, serverID string) {
+	if s == nil || s.servers == nil || s.agent == nil {
+		return
+	}
+	_ = s.servers.SyncRebootRequired(ctx, serverID)
 }
 
 // securityPackageSelection 选择安全更新包：只有 Agent 权威判定

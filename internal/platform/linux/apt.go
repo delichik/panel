@@ -31,6 +31,8 @@ func (aptAdapter) ListUpgradeable(ctx context.Context, exec sshx.RemoteExecutor,
 	return ParseAptListUpgradable(res.Stdout), nil
 }
 
+const aptAutoremoveBestEffort = " && (DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold autoremove -y || true)"
+
 func (aptAdapter) UpgradeSelected(ctx context.Context, exec sshx.RemoteExecutor, target sshx.Target, packages []string, log LogSink) error {
 	if len(packages) == 0 {
 		return panelerr.Validation("packages_required", "At least one package is required")
@@ -40,13 +42,13 @@ func (aptAdapter) UpgradeSelected(ctx context.Context, exec sshx.RemoteExecutor,
 			return panelerr.Validation("package_name_invalid", "Package name contains invalid characters")
 		}
 	}
-	cmd := "DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade " + strings.Join(packages, " ")
+	cmd := "DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade " + strings.Join(packages, " ") + aptAutoremoveBestEffort
 	_, err := remoteops.Runner{Exec: exec, Target: target, Log: log}.RunSudoLogged(ctx, cmd, packageUpgradeTimeout)
 	return err
 }
 
 func (aptAdapter) UpgradeAll(ctx context.Context, exec sshx.RemoteExecutor, target sshx.Target, log LogSink) error {
-	_, err := remoteops.Runner{Exec: exec, Target: target, Log: log}.RunSudoLogged(ctx, "DEBIAN_FRONTEND=noninteractive apt-get dist-upgrade -y", packageUpgradeTimeout)
+	_, err := remoteops.Runner{Exec: exec, Target: target, Log: log}.RunSudoLogged(ctx, "DEBIAN_FRONTEND=noninteractive apt-get dist-upgrade -y"+aptAutoremoveBestEffort, packageUpgradeTimeout)
 	return err
 }
 

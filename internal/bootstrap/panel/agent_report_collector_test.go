@@ -625,3 +625,44 @@ func newReportCollectorMetrics(t *testing.T) (*settings.Service, *metrics.Servic
 	}
 	return settingsSvc, metrics.NewService(store.MetricsDB(), nil), store.MetricsDB()
 }
+
+type fakeRebootSyncer struct {
+	ch chan string
+}
+
+func (f *fakeRebootSyncer) SyncRebootRequired(_ context.Context, serverID string) error {
+	f.ch <- serverID
+	return nil
+}
+
+func TestAgentReportCollectorTriggersRebootSync(t *testing.T) {
+	recorder := &fakeReportServerProvider{}
+	collector := newAgentReportCollector(recorder, nil, newReportCollectorSettings(t), nil, nil, nil)
+	syncer := &fakeRebootSyncer{ch: make(chan string, 4)}
+	collector.rebootSyncer = syncer
+
+	if err := collector.handleReport(context.Background(), "srv-pkg", agentclient.AgentReport{
+		SampleAt: time.Now().UTC().Truncate(time.Second),
+		Reason:   "package_change",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-syncer.ch:
+		if got != "srv-pkg" {
+			t.Fatalf("package_change synced %q, want srv-pkg", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for reboot sync on package_change")
+	}
+
+	collector.recordReportStream(context.Background(), "srv-conn", true, time.Now().UTC(), "")
+	select {
+	case got := <-syncer.ch:
+		if got != "srv-conn" {
+			t.Fatalf("stream connect synced %q, want srv-conn", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for reboot sync on stream connect")
+	}
+}

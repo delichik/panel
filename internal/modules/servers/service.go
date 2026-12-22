@@ -1270,6 +1270,59 @@ func (s *Service) RecordAgentReportStream(ctx context.Context, serverID string, 
 	return s.saveServerTraits(ctx, serverID, traits)
 }
 
+// SyncRebootRequired queries the node's Agent SystemTraits and persists
+// sys.reboot_required (and sys.reboot_required_packages). Legacy Agents that do
+// not report sys.reboot_required leave existing traits untouched.
+func (s *Service) SyncRebootRequired(ctx context.Context, serverID string) error {
+	if s == nil || s.agent == nil {
+		return nil
+	}
+	srv, err := s.Get(ctx, serverID)
+	if err != nil {
+		return err
+	}
+	baseURL, ok := agentURL(srv)
+	if !ok || srv.Traits[agentcontract.TraitStatus] != agentcontract.StatusCompatible {
+		return nil
+	}
+	return s.syncRebootRequiredWithAgent(ctx, srv.ID, baseURL)
+}
+
+func (s *Service) syncRebootRequiredWithAgent(ctx context.Context, serverID, baseURL string) error {
+	if s == nil || s.agent == nil || strings.TrimSpace(baseURL) == "" {
+		return nil
+	}
+	detected, err := s.agent.SystemTraits(ctx, baseURL)
+	if err != nil {
+		return err
+	}
+	raw, ok := detected[agentcontract.TraitSystemRebootRequired]
+	if !ok {
+		return nil
+	}
+	required := strings.EqualFold(strings.TrimSpace(raw), "true")
+	nextRequired := strconv.FormatBool(required)
+	nextPkgs := ""
+	if required {
+		nextPkgs = strings.TrimSpace(detected[agentcontract.TraitSystemRebootRequiredPackages])
+	}
+	traits, err := s.loadServerTraits(ctx, serverID)
+	if err != nil {
+		return err
+	}
+	if traits[agentcontract.TraitSystemRebootRequired] == nextRequired &&
+		traits[agentcontract.TraitSystemRebootRequiredPackages] == nextPkgs {
+		return nil
+	}
+	traits[agentcontract.TraitSystemRebootRequired] = nextRequired
+	if nextPkgs != "" {
+		traits[agentcontract.TraitSystemRebootRequiredPackages] = nextPkgs
+	} else {
+		delete(traits, agentcontract.TraitSystemRebootRequiredPackages)
+	}
+	return s.saveServerTraits(ctx, serverID, traits)
+}
+
 func agentEnvFile(bundle AgentCertificateBundle) string {
 	return strings.Join([]string{
 		"PANEL_AGENT_LISTEN_ADDRESS=" + systemdQuote(bundle.ListenAddress),
@@ -1606,6 +1659,9 @@ func (s *Service) refreshServerTraits(ctx context.Context, taskID string, srv Se
 		detected, traitsErr := s.detectSystemTraitsForServer(ctx, srv, target)
 		if traitsErr == nil {
 			sysTraits = detected
+			if strings.EqualFold(strings.TrimSpace(sysTraits[agentcontract.TraitSystemRebootRequired]), "false") {
+				delete(sysTraits, agentcontract.TraitSystemRebootRequiredPackages)
+			}
 		} else {
 			_ = s.tasks.AppendLog(ctx, taskID, "system", "failed to detect system traits: "+traitsErr.Error())
 			if status, statusErr := s.fetchUFWStatusSSH(ctx, srv); statusErr == nil {

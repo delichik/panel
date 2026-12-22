@@ -3165,3 +3165,84 @@ func TestDeleteServerDisablingAppsWithContextStoreNoDeadlock(t *testing.T) {
 		t.Fatalf("expected application.disabled event row in events table")
 	}
 }
+
+func TestSyncRebootRequiredAndSummaryProjection(t *testing.T) {
+	fakeAgent := &serverFakeAgentClient{
+		systemTraits: map[string]string{
+			agentcontract.TraitSystemRebootRequired:         "true",
+			agentcontract.TraitSystemRebootRequiredPackages: "linux-image-6.8.0, libc6",
+		},
+	}
+	svc, _, store := testServerService(t, nil)
+	svc.SetAgentClient(fakeAgent)
+	ctx := context.Background()
+	srv, err := svc.Create(ctx, SaveRequest{Name: "reboot-node", IPv4: "127.0.0.1", Port: 22, SSHUsername: "root", CredentialID: "cred_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.markAgentConfigured(ctx, srv.ID, "https://127.0.0.1:9786"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.markAgentStatus(ctx, srv.ID, agentcontract.StatusCompatible, agentcontract.Version, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.SyncRebootRequired(ctx, srv.ID); err != nil {
+		t.Fatalf("SyncRebootRequired(true) error: %v", err)
+	}
+	got, err := svc.Get(ctx, srv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Traits[agentcontract.TraitSystemRebootRequired] != "true" {
+		t.Fatalf("sys.reboot_required = %q, want true", got.Traits[agentcontract.TraitSystemRebootRequired])
+	}
+	if got.Traits[agentcontract.TraitSystemRebootRequiredPackages] != "linux-image-6.8.0, libc6" {
+		t.Fatalf("sys.reboot_required_packages = %q", got.Traits[agentcontract.TraitSystemRebootRequiredPackages])
+	}
+
+	summaries, err := svc.ListSummaries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summaries) != 1 || summaries[0].Traits[agentcontract.TraitSystemRebootRequired] != "true" {
+		t.Fatalf("ListSummaries did not project sys.reboot_required: %#v", summaries)
+	}
+	page, err := svc.ListSummaryPage(ctx, 1, 20, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].Traits[agentcontract.TraitSystemRebootRequired] != "true" {
+		t.Fatalf("ListSummaryPage did not project sys.reboot_required: %#v", page.Items)
+	}
+
+	// Legacy Agent omitting sys.reboot_required must leave existing traits untouched.
+	fakeAgent.systemTraits = map[string]string{"sys.hostname": "node"}
+	if err := svc.SyncRebootRequired(ctx, srv.ID); err != nil {
+		t.Fatalf("SyncRebootRequired(legacy) error: %v", err)
+	}
+	got, err = svc.Get(ctx, srv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Traits[agentcontract.TraitSystemRebootRequired] != "true" {
+		t.Fatalf("legacy agent cleared sys.reboot_required: %#v", got.Traits)
+	}
+
+	// False clears packages list cleanly.
+	fakeAgent.systemTraits = map[string]string{agentcontract.TraitSystemRebootRequired: "false"}
+	if err := svc.SyncRebootRequired(ctx, srv.ID); err != nil {
+		t.Fatalf("SyncRebootRequired(false) error: %v", err)
+	}
+	got, err = svc.Get(ctx, srv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Traits[agentcontract.TraitSystemRebootRequired] != "false" {
+		t.Fatalf("sys.reboot_required = %q, want false", got.Traits[agentcontract.TraitSystemRebootRequired])
+	}
+	if _, exists := got.Traits[agentcontract.TraitSystemRebootRequiredPackages]; exists {
+		t.Fatalf("expected sys.reboot_required_packages to be removed, got %#v", got.Traits)
+	}
+	_ = store
+}

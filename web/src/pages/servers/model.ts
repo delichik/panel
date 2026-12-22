@@ -472,3 +472,16 @@ export function validateServerInput(input: ServerSaveInput, options: { selfId?: 
   Object.assign(errors, validateProxyInput(input, options));
   return errors;
 }
+
+export function serverRebootRequired(server?: Pick<ServerDto, 'traits'> | null): boolean {
+  return server?.traits?.['sys.reboot_required'] === 'true';
+}
+
+export function serverRebootRequiredPackages(server?: Pick<ServerDto, 'traits'> | null): string[] {
+  const raw = server?.traits?.['sys.reboot_required_packages'] ?? '';
+  if (!raw.trim()) return [];
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}

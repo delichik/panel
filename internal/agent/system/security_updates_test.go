@@ -18,8 +18,10 @@ const (
 	aptStubCacheFailEnv   = "PANEL_TEST_APT_STUB_CACHE_FAIL"
 	aptStubSimOutputEnv   = "PANEL_TEST_APT_STUB_SIM"
 	aptStubSimFailEnv     = "PANEL_TEST_APT_STUB_SIM_FAIL"
-	aptStubArgsLogEnv     = "PANEL_TEST_APT_STUB_ARGS_LOG"
-	aptStubPrefDumpEnv    = "PANEL_TEST_APT_STUB_PREF_DUMP"
+	aptStubArgsLogEnv        = "PANEL_TEST_APT_STUB_ARGS_LOG"
+	aptStubPrefDumpEnv       = "PANEL_TEST_APT_STUB_PREF_DUMP"
+	aptStubUpgradeFailEnv    = "PANEL_TEST_APT_STUB_UPGRADE_FAIL"
+	aptStubAutoremoveFailEnv = "PANEL_TEST_APT_STUB_AUTOREMOVE_FAIL"
 )
 
 // runAptStubHelper 是假 apt 子进程：按 os.Args[0] 区分 apt-get / apt / apt-cache，
@@ -52,10 +54,16 @@ func runAptStubHelper() {
 		}
 	case strings.HasPrefix(base, "apt-get"):
 		isSim := false
+		isAutoremove := false
+		isUpgrade := false
 		for _, arg := range os.Args[1:] {
-			if arg == "-s" {
+			switch arg {
+			case "-s":
 				isSim = true
-				break
+			case "autoremove":
+				isAutoremove = true
+			case "dist-upgrade", "install", "upgrade":
+				isUpgrade = true
 			}
 		}
 		if isSim {
@@ -63,6 +71,14 @@ func runAptStubHelper() {
 			if os.Getenv(aptStubSimFailEnv) == "1" {
 				os.Exit(1)
 			}
+		} else if isAutoremove {
+			_, _ = os.Stdout.WriteString("autoremove output\n")
+			if os.Getenv(aptStubAutoremoveFailEnv) == "1" {
+				os.Exit(1)
+			}
+		} else if isUpgrade && os.Getenv(aptStubUpgradeFailEnv) == "1" {
+			_, _ = os.Stdout.WriteString("upgrade failed\n")
+			os.Exit(1)
 		}
 	case strings.HasPrefix(base, "apt"):
 		_, _ = os.Stdout.WriteString(os.Getenv(aptStubListOutputEnv))
@@ -254,6 +270,9 @@ func TestUpgradePackagesSecurityOnlyUsesPinnedUpgradeWithNewPkgs(t *testing.T) {
 	if !strings.Contains(logText, "Dir::Etc::PreferencesParts=-") || !strings.Contains(logText, "upgrade --with-new-pkgs -y") {
 		t.Fatalf("expected pinned apt-get upgrade --with-new-pkgs -y, got:\n%s", logText)
 	}
+	if !strings.Contains(logText, "autoremove -y") {
+		t.Fatalf("expected apt-get autoremove -y after security upgrade, got:\n%s", logText)
+	}
 	if strings.Contains(logText, "dist-upgrade") || strings.Contains(logText, "--only-upgrade") {
 		t.Fatalf("security-only upgrade must not use dist-upgrade or --only-upgrade, got:\n%s", logText)
 	}
@@ -280,4 +299,83 @@ func TestUpgradePackagesSecurityOnlyShortCircuitsWhenEmpty(t *testing.T) {
 	if strings.Contains(string(raw), "upgrade --with-new-pkgs -y") {
 		t.Fatalf("empty security set must not execute write upgrade, got:\n%s", string(raw))
 	}
+	if strings.Contains(string(raw), "autoremove") {
+		t.Fatalf("empty security set must not execute autoremove, got:\n%s", string(raw))
+	}
+}
+
+func TestUpgradePackagesAutoremoveBehavior(t *testing.T) {
+	t.Run("all upgrade runs autoremove after dist-upgrade", func(t *testing.T) {
+		installAptStub(t)
+		argsLog := filepath.Join(t.TempDir(), "args.log")
+		t.Setenv(aptStubArgsLogEnv, argsLog)
+
+		out, err := (LocalCollector{}).UpgradePackages(context.Background(), agentcontract.PackageUpgradeRequest{All: true})
+		if err != nil {
+			t.Fatalf("UpgradePackages(All) error: %v", err)
+		}
+		raw, err := os.ReadFile(argsLog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.TrimSpace(string(raw))
+		if !strings.Contains(lines, "dist-upgrade -y") {
+			t.Fatalf("missing dist-upgrade in log:\n%s", lines)
+		}
+		if idxUpgrade, idxAuto := strings.Index(lines, "dist-upgrade -y"), strings.Index(lines, "autoremove -y"); idxAuto < 0 || idxAuto < idxUpgrade {
+			t.Fatalf("expected autoremove -y after dist-upgrade -y, got:\n%s", lines)
+		}
+		if !strings.Contains(out, "autoremove output") {
+			t.Fatalf("expected autoremove output to be appended, got %q", out)
+		}
+	})
+
+	t.Run("selected upgrade runs autoremove after install", func(t *testing.T) {
+		installAptStub(t)
+		argsLog := filepath.Join(t.TempDir(), "args.log")
+		t.Setenv(aptStubArgsLogEnv, argsLog)
+
+		if _, err := (LocalCollector{}).UpgradePackages(context.Background(), agentcontract.PackageUpgradeRequest{Names: []string{"curl"}}); err != nil {
+			t.Fatalf("UpgradePackages(selected) error: %v", err)
+		}
+		raw, err := os.ReadFile(argsLog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.TrimSpace(string(raw))
+		if idxUpgrade, idxAuto := strings.Index(lines, "install -y --only-upgrade curl"), strings.Index(lines, "autoremove -y"); idxUpgrade < 0 || idxAuto < 0 || idxAuto < idxUpgrade {
+			t.Fatalf("expected autoremove -y after selected upgrade, got:\n%s", lines)
+		}
+	})
+
+	t.Run("autoremove failure is warning only", func(t *testing.T) {
+		installAptStub(t)
+		t.Setenv(aptStubAutoremoveFailEnv, "1")
+
+		out, err := (LocalCollector{}).UpgradePackages(context.Background(), agentcontract.PackageUpgradeRequest{All: true})
+		if err != nil {
+			t.Fatalf("autoremove failure must not fail UpgradePackages: %v", err)
+		}
+		if !strings.Contains(out, "[warning] apt-get autoremove failed") {
+			t.Fatalf("expected autoremove warning in output, got %q", out)
+		}
+	})
+
+	t.Run("primary upgrade failure skips autoremove", func(t *testing.T) {
+		installAptStub(t)
+		argsLog := filepath.Join(t.TempDir(), "args.log")
+		t.Setenv(aptStubArgsLogEnv, argsLog)
+		t.Setenv(aptStubUpgradeFailEnv, "1")
+
+		if _, err := (LocalCollector{}).UpgradePackages(context.Background(), agentcontract.PackageUpgradeRequest{All: true}); err == nil {
+			t.Fatal("expected primary upgrade failure to return error")
+		}
+		raw, err := os.ReadFile(argsLog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "autoremove") {
+			t.Fatalf("primary upgrade failure must skip autoremove, got:\n%s", string(raw))
+		}
+	})
 }

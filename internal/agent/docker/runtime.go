@@ -880,6 +880,10 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 	if err != nil {
 		return fail("inspect_failed", "docker_unavailable", err)
 	}
+	oldImageID := ""
+	if inspectErr == nil {
+		oldImageID = strings.TrimSpace(inspect.Image)
+	}
 	verify := func(containerID string, started bool) (agentcontract.RuntimeReconcileResponse, error) {
 		var result agentcontract.RuntimeReconcileResponse
 		var status appruntime.InstanceStatus
@@ -913,6 +917,17 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 				_ = stepctx
 				return r.removeLegacyInstanceWorkspace(spec.ApplicationID, spec.InstanceID)
 			})
+		}
+		if err == nil && started && oldImageID != "" {
+			if newInspect, inspectNewErr := r.client.inspectContainer(ctx, containerID); inspectNewErr == nil {
+				newImageID := strings.TrimSpace(newInspect.Image)
+				if newImageID != "" && newImageID != oldImageID {
+					_ = recorder.do("cleanup_old_image", func(stepctx context.Context) error {
+						r.cleanupUnusedOldImage(stepctx, oldImageID)
+						return nil
+					})
+				}
+			}
 		}
 		return result, err
 	}
@@ -1227,11 +1242,58 @@ func (r *LocalRuntime) Images(ctx context.Context) ([]agentcontract.DockerImage,
 }
 
 func (r *LocalRuntime) PullImage(ctx context.Context, reference string) error {
-	return r.client.pullImageWithOptions(ctx, reference, nil)
+	return r.PullImageWithOptions(ctx, reference, nil)
 }
 
 func (r *LocalRuntime) PullImageWithOptions(ctx context.Context, reference string, opts *agentcontract.ImagePullOptions) error {
-	return r.client.pullImageWithOptions(ctx, reference, opts)
+	trimmedRef := strings.TrimSpace(reference)
+	inspectRef := trimmedRef
+	if fromImage, tag := dockerPullImageParts(trimmedRef); tag != "" {
+		inspectRef = fromImage + ":" + tag
+	}
+	oldImageID := ""
+	if r != nil && r.client != nil && inspectRef != "" {
+		if oldImg, err := r.client.inspectImage(ctx, inspectRef); err == nil {
+			oldImageID = strings.TrimSpace(oldImg.ID)
+		}
+	}
+	if err := r.client.pullImageWithOptions(ctx, reference, opts); err != nil {
+		return err
+	}
+	if oldImageID != "" && r != nil && r.client != nil && inspectRef != "" {
+		if newImg, err := r.client.inspectImage(ctx, inspectRef); err == nil {
+			newImageID := strings.TrimSpace(newImg.ID)
+			if newImageID != "" && newImageID != oldImageID {
+				r.cleanupUnusedOldImage(ctx, oldImageID)
+			}
+		}
+	}
+	return nil
+}
+
+// cleanupUnusedOldImage best-effort removes an old image ID when no live
+// container still references it. Errors are logged and swallowed so an
+// already-succeeded reconcile or pull is never turned into a failure.
+func (r *LocalRuntime) cleanupUnusedOldImage(ctx context.Context, oldImageID string) {
+	oldImageID = strings.TrimSpace(oldImageID)
+	if oldImageID == "" || r == nil || r.client == nil {
+		return
+	}
+	containers, err := r.client.listContainers(ctx)
+	if err != nil {
+		logging.From(ctx).Warn("skip old image cleanup: failed to list containers",
+			zap.String("image_id", oldImageID), zap.Error(err))
+		return
+	}
+	for _, container := range containers {
+		if strings.TrimSpace(container.ImageID) == oldImageID {
+			return
+		}
+	}
+	if err := r.client.removeImage(ctx, oldImageID); err != nil {
+		logging.From(ctx).Warn("best-effort old image cleanup failed",
+			zap.String("image_id", oldImageID), zap.Error(err))
+	}
 }
 
 func (r *LocalRuntime) DeleteImage(ctx context.Context, id string) error {

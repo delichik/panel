@@ -6,6 +6,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCw,
   Server,
   Trash2,
   Wifi,
@@ -50,6 +51,7 @@ import {
   reportStabilityStatusKey,
   reportStabilityTone,
   serverProxyMode,
+  serverRebootRequired,
   serverSummaryStatusKey,
   serverSummaryTone,
   shouldShowListReportStability,
@@ -779,6 +781,11 @@ export function ServersPage() {
                         <td className="srv-col-status">
                           <div className="srv-list-status">
                             <Badge tone={serverSummaryTone(server)}>{t(serverSummaryStatusKey(server))}</Badge>
+                            {serverRebootRequired(server) ? (
+                              <Badge tone="warning" icon={<RotateCw size={12} aria-hidden />}>
+                                {t('serversPage.rebootRequired')}
+                              </Badge>
+                            ) : null}
                             {stabilityVisible ? (
                               <Badge tone={reportStabilityTone(server)}>
                                 {t(reportStabilityStatusKey(server))}

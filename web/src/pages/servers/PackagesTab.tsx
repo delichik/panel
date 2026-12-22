@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PackageCheck, RefreshCw, ShieldAlert, Upload } from '@/icons';
+import { PackageCheck, RefreshCw, RotateCw, ShieldAlert, Upload } from '@/icons';
 import { packagesApi } from '@/api/packages';
 import {
   Badge,
@@ -19,6 +19,7 @@ import { useI18n } from '@/i18n';
 import type { PackageUpdate, PackageUpdateList } from '@/types/resources';
 import type { ServerDto } from '@/types/servers';
 import { formatDateTime } from '@/utils/datetime';
+import { serverRebootRequired, serverRebootRequiredPackages } from './model';
 import {
   canMaintainPackages,
   filterPackages,
@@ -31,6 +32,8 @@ import { errorText } from './tabUtils';
 
 export interface PackagesTabProps {
   server: ServerDto;
+  canRestart?: boolean;
+  onRequestRestart?: () => void;
 }
 
 function acceptedText(result: { taskId?: string }, t: (key: string, params?: Record<string, string | number>) => string) {
@@ -38,7 +41,7 @@ function acceptedText(result: { taskId?: string }, t: (key: string, params?: Rec
 }
 
 /** System → Packages tab (UI-SRV-018): pending package updates, selection, upgrade actions. */
-export function PackagesTab({ server }: PackagesTabProps) {
+export function PackagesTab({ server, canRestart = false, onRequestRestart }: PackagesTabProps) {
   const { t } = useI18n();
   const toast = useToast();
   const [data, setData] = useState<PackageUpdateList | null>(null);
@@ -245,6 +248,30 @@ export function PackagesTab({ server }: PackagesTabProps) {
         </div>
       </div>
 
+      {serverRebootRequired(server) || data?.rebootRequired ? (() => {
+        const isRequired = Boolean(data?.rebootRequired ?? serverRebootRequired(server));
+        if (!isRequired) return null;
+        const pkgs = data?.rebootRequiredPackages?.length ? data.rebootRequiredPackages : serverRebootRequiredPackages(server);
+        return (
+          <InfoBar tone="warning" title={t('serversPage.rebootRequiredTitle')} data-testid="packages-reboot-required">
+            <div className="srv-reboot-banner">
+              <div className="srv-reboot-banner__text">
+                <span>{t('serversPage.rebootRequiredDescription')}</span>
+                {pkgs.length > 0 ? (
+                  <span className="srv-reboot-banner__pkgs text-caption">
+                    {t('serversPage.rebootRequiredPackages', { packages: pkgs.join(', ') })}
+                  </span>
+                ) : null}
+              </div>
+              {canRestart && onRequestRestart ? (
+                <Button variant="secondary" size="sm" icon={<RotateCw size={14} aria-hidden />} onClick={onRequestRestart}>
+                  {t('serversPage.restart')}
+                </Button>
+              ) : null}
+            </div>
+          </InfoBar>
+        );
+      })() : null}
       {blocked ? (
         <InfoBar tone="warning" title={t('resourcesPage.upgradeAll')}>{t(blocked)}</InfoBar>
       ) : null}

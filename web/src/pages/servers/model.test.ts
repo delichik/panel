@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentTone, architectureLabel, connectionHost, connectionSignature, credentialReferences, hasBlockingPairIssues, isLegacyNetworkTab, isLegacyResourceTab, isLegacySystemTab, mergeServerCandidates, normalizeServerDetailTab, normalizeServerNetworkSubtab, normalizeServerResourceSubtab, normalizeServerSystemSubtab, parsePairs, probeOutcome, probeOutcomeStatusKey, probeOutcomeTone, proxyErrorKey, proxyListHintKey, proxyModeLabelKey, proxySavePayload, proxyShortLabelKey, proxyTunnelDisplayName, reportDisconnectCount1h, reportStabilityGrade, reportStabilityStatusKey, reportStabilityTone, reportStreamStatus, reportStreamStatusKey, serverDetailTabs, serverNetworkSubtabs, serverProxyMode, serverResourceSubtabs, serverSummaryKind, serverSummaryStatusKey, serverSummaryTone, serverSystemSubtabs, shouldShowListReportStability, validateProbeInput, validateProxyInput, validateServerInput } from './model';
+import { agentTone, architectureLabel, connectionHost, connectionSignature, credentialReferences, hasBlockingPairIssues, isLegacyNetworkTab, isLegacyResourceTab, isLegacySystemTab, mergeServerCandidates, normalizeServerDetailTab, normalizeServerNetworkSubtab, normalizeServerResourceSubtab, normalizeServerSystemSubtab, parsePairs, probeOutcome, probeOutcomeStatusKey, probeOutcomeTone, proxyErrorKey, proxyListHintKey, proxyModeLabelKey, proxySavePayload, proxyShortLabelKey, proxyTunnelDisplayName, reportDisconnectCount1h, reportStabilityGrade, reportStabilityStatusKey, reportStabilityTone, reportStreamStatus, reportStreamStatusKey, serverDetailTabs, serverNetworkSubtabs, serverProxyMode, serverRebootRequired, serverRebootRequiredPackages, serverResourceSubtabs, serverSummaryKind, serverSummaryStatusKey, serverSummaryTone, serverSystemSubtabs, shouldShowListReportStability, validateProbeInput, validateProxyInput, validateServerInput } from './model';
 import type { ServerDto, ServerProxyMode, ServerSaveInput } from '@/types/servers';
 
 const server: ServerDto = {
@@ -272,5 +272,23 @@ describe('server model', () => {
     // 失败优先于过期：过期样本若本轮失败仍按失败展示。
     expect(probeOutcome({ ...base, stale: true, error: 'timeout' })).toBe('failed');
     expect(probeOutcomeTone('failed')).toBe('danger');
+  });
+
+  it('reads reboot-required status and package list from server traits', () => {
+    expect(serverRebootRequired(server)).toBe(false);
+    expect(serverRebootRequired(null)).toBe(false);
+    expect(serverRebootRequiredPackages(server)).toEqual([]);
+
+    const flagged = {
+      ...server,
+      traits: {
+        ...server.traits,
+        'sys.reboot_required': 'true',
+        'sys.reboot_required_packages': 'linux-image-6.8.0,  libc6 , ',
+      },
+    };
+    expect(serverRebootRequired(flagged)).toBe(true);
+    expect(serverRebootRequiredPackages(flagged)).toEqual(['linux-image-6.8.0', 'libc6']);
+    expect(serverRebootRequired({ ...server, traits: { 'sys.reboot_required': 'false' } })).toBe(false);
   });
 });

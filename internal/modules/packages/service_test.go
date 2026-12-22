@@ -586,3 +586,44 @@ func TestUpgradeSelectedRejectsInvalidPackageNamesBeforeCreatingTask(t *testing.
 		t.Fatal("expected empty names to be rejected")
 	}
 }
+
+func TestListExposesRebootRequiredFromServerTraits(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataRoot = filepath.Join(dir, "data")
+	cfg.AppDatabase = filepath.Join(dir, "app.db")
+	cfg.MetricsDatabase = filepath.Join(dir, "metrics.db")
+	cfg.CoordinationDatabase = filepath.Join(dir, "coordination.db")
+	cfg.LogDatabase = filepath.Join(dir, "log.db")
+	store, err := storage.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := store.AppDB().Exec(`INSERT INTO credentials(id,name,type,username,created_at,updated_at) VALUES('cred','c','password','du','2024-01-01T00:00:00Z','2024-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	traits := `{"sys.reboot_required":"true","sys.reboot_required_packages":"linux-image-6.8.0, libc6"}`
+	if _, err := store.AppDB().Exec(`INSERT INTO servers(id,name,host,port,ssh_username,credential_id,os_id,os_version_id,os_supported,sudo_passwordless,privilege_mode,traits,created_at,updated_at) VALUES('srv','s','h',22,'du','cred','debian','12',1,1,'passwordless_sudo',?, ?, ?)`, traits, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppDB().Exec(`INSERT INTO package_refreshes(server_id,refreshed_at) VALUES('srv',?)`, now); err != nil {
+		t.Fatal(err)
+	}
+	taskSvc := tasks.NewService(store.AppDB())
+	serverSvc := server.NewService(store.AppDB(), nil, taskSvc)
+	svc := NewService(store.AppDB(), serverSvc, nil, taskSvc)
+
+	list, err := svc.List(ctx, "srv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !list.RebootRequired {
+		t.Fatalf("expected RebootRequired=true, got %#v", list)
+	}
+	if len(list.RebootRequiredPackages) != 2 || list.RebootRequiredPackages[0] != "linux-image-6.8.0" || list.RebootRequiredPackages[1] != "libc6" {
+		t.Fatalf("unexpected RebootRequiredPackages: %#v", list.RebootRequiredPackages)
+	}
+}

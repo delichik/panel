@@ -55,6 +55,9 @@ type agentReportCollector struct {
 	reportStreams interface {
 		RecordAgentReportStream(context.Context, string, bool, time.Time, string) error
 	}
+	rebootSyncer interface {
+		SyncRebootRequired(context.Context, string) error
+	}
 	client     *agentclient.GRPCClient
 	settings   *settings.Service
 	metrics    *metrics.Service
@@ -113,6 +116,11 @@ func newAgentReportCollector(serverSvc interface {
 		RecordAgentReportStream(context.Context, string, bool, time.Time, string) error
 	}); ok {
 		c.reportStreams = recorder
+	}
+	if syncer, ok := serverSvc.(interface {
+		SyncRebootRequired(context.Context, string) error
+	}); ok {
+		c.rebootSyncer = syncer
 	}
 	return c
 }
@@ -465,7 +473,24 @@ func (c *agentReportCollector) recordReportStream(ctx context.Context, serverID 
 			logCtx = logging.With(ctx, logging.Context{Module: "agent-report"})
 		}
 		logging.From(logCtx).Warn("failed to record agent report stream status", zap.String("server_id", serverID), zap.Error(err))
+		return
 	}
+	if connected {
+		c.syncRebootRequiredAsync(serverID)
+	}
+}
+
+func (c *agentReportCollector) syncRebootRequiredAsync(serverID string) {
+	if c == nil || c.rebootSyncer == nil || strings.TrimSpace(serverID) == "" {
+		return
+	}
+	go func() {
+		syncCtx, cancel := context.WithTimeout(logging.Background("agent-report"), 15*time.Second)
+		defer cancel()
+		if err := c.rebootSyncer.SyncRebootRequired(syncCtx, serverID); err != nil {
+			logging.From(syncCtx).Warn("agent reboot-required sync failed", zap.String("server_id", serverID), zap.Error(err))
+		}
+	}()
 }
 
 func (c *agentReportCollector) runServerStream(ctx context.Context, srv server.Server, entry *agentReportStream) {
@@ -613,6 +638,9 @@ func (c *agentReportCollector) handleReport(ctx context.Context, serverID string
 	}
 	if len(report.PackageUpdates) > 0 {
 		c.savePackageUpdates(ctx, serverID, report.PackageUpdates)
+	}
+	if report.Reason == "package_change" {
+		c.syncRebootRequiredAsync(serverID)
 	}
 	if len(report.Images) > 0 {
 		c.saveReportedImages(ctx, serverID, report.Images)

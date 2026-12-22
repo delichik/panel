@@ -4,6 +4,8 @@ export interface PackageUpdateList {
   lastRefreshedAt?: string | null;
   updates: PackageUpdate[];
   refreshing: boolean;
+  rebootRequired?: boolean;
+  rebootRequiredPackages?: string[];
 }
 
 export interface PackageUpdate {

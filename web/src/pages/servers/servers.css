@@ -848,3 +848,21 @@
     max-height: 60vh;
   }
 }
+
+.srv-reboot-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.srv-reboot-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.srv-reboot-banner__pkgs {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}

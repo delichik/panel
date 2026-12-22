@@ -41,7 +41,7 @@ func (r *ServerRepository) ListSummaries(ctx context.Context) ([]domain.ServerSu
 	rows, err := r.db.QueryContext(ctx, `SELECT id,name,host,port,credential_id,reachable,sudo_passwordless,privilege_mode,last_checked_at,last_error,updated_at,
 		COALESCE(json_extract(traits,'$."agent.enabled"'),''),COALESCE(json_extract(traits,'$."agent.url"'),''),COALESCE(json_extract(traits,'$."agent.status"'),''),
 		COALESCE(json_extract(traits,'$."agent.report.status"'),''),COALESCE(json_extract(traits,'$."agent.report.stability"'),''),COALESCE(json_extract(traits,'$."agent.report.disconnect_count_1h"'),''),
-		COALESCE(json_extract(traits,'$."sys.ufw_supported"'),''),COALESCE(json_extract(traits,'$."sys.ufw_installed"'),''),
+		COALESCE(json_extract(traits,'$."sys.ufw_supported"'),''),COALESCE(json_extract(traits,'$."sys.ufw_installed"'),''),COALESCE(json_extract(traits,'$."sys.reboot_required"'),''),
 		COALESCE(host_key_mismatch,0),COALESCE(proxy_mode,'direct'),COALESCE(tunnel_server_id,''),COALESCE(socks5_address,''),COALESCE(socks5_username,'')
 		FROM servers ORDER BY created_at DESC,id ASC`)
 	if err != nil {
@@ -53,10 +53,10 @@ func (r *ServerRepository) ListSummaries(ctx context.Context) ([]domain.ServerSu
 		var item domain.ServerSummary
 		var reachable, sudo int
 		var lastChecked sql.NullString
-		var updatedAt, agentEnabled, agentURL, agentStatus, reportStatus, reportStability, reportDisconnectCount, ufwSupported, ufwInstalled string
+		var updatedAt, agentEnabled, agentURL, agentStatus, reportStatus, reportStability, reportDisconnectCount, ufwSupported, ufwInstalled, rebootRequired string
 		var hostKeyMismatch int
 		var proxyMode, tunnelServerID, socks5Address, socks5Username string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Host, &item.Port, &item.CredentialID, &reachable, &sudo, &item.Privilege.Mode, &lastChecked, &item.LastError, &updatedAt, &agentEnabled, &agentURL, &agentStatus, &reportStatus, &reportStability, &reportDisconnectCount, &ufwSupported, &ufwInstalled, &hostKeyMismatch, &proxyMode, &tunnelServerID, &socks5Address, &socks5Username); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Host, &item.Port, &item.CredentialID, &reachable, &sudo, &item.Privilege.Mode, &lastChecked, &item.LastError, &updatedAt, &agentEnabled, &agentURL, &agentStatus, &reportStatus, &reportStability, &reportDisconnectCount, &ufwSupported, &ufwInstalled, &rebootRequired, &hostKeyMismatch, &proxyMode, &tunnelServerID, &socks5Address, &socks5Username); err != nil {
 			return nil, err
 		}
 		item.Reachable = reachable == 1
@@ -72,6 +72,7 @@ func (r *ServerRepository) ListSummaries(ctx context.Context) ([]domain.ServerSu
 			"agent.enabled": agentEnabled, "agent.url": agentURL, "agent.status": agentStatus,
 			agentcontract.TraitReportStatus: reportStatus, agentcontract.TraitReportStability: reportStability, agentcontract.TraitReportDisconnectCount1h: reportDisconnectCount,
 			"sys.ufw_supported": ufwSupported, "sys.ufw_installed": ufwInstalled,
+			agentcontract.TraitSystemRebootRequired: rebootRequired,
 		}
 		if lastChecked.Valid {
 			parsed, _ := time.Parse(time.RFC3339Nano, lastChecked.String)
@@ -101,7 +102,7 @@ func (r *ServerRepository) ListSummaryPage(ctx context.Context, page, pageSize i
 	rows, err := r.db.QueryContext(ctx, `SELECT id,name,host,port,credential_id,reachable,sudo_passwordless,privilege_mode,last_checked_at,last_error,updated_at,
 		COALESCE(json_extract(traits,'$."agent.enabled"'),''),COALESCE(json_extract(traits,'$."agent.url"'),''),COALESCE(json_extract(traits,'$."agent.status"'),''),
 		COALESCE(json_extract(traits,'$."agent.report.status"'),''),COALESCE(json_extract(traits,'$."agent.report.stability"'),''),COALESCE(json_extract(traits,'$."agent.report.disconnect_count_1h"'),''),
-		COALESCE(json_extract(traits,'$."sys.ufw_supported"'),''),COALESCE(json_extract(traits,'$."sys.ufw_installed"'),''),
+		COALESCE(json_extract(traits,'$."sys.ufw_supported"'),''),COALESCE(json_extract(traits,'$."sys.ufw_installed"'),''),COALESCE(json_extract(traits,'$."sys.reboot_required"'),''),
 		COALESCE(host_key_mismatch,0),COALESCE(proxy_mode,'direct'),COALESCE(tunnel_server_id,''),COALESCE(socks5_address,''),COALESCE(socks5_username,'')
 		FROM servers WHERE `+filter+` ORDER BY created_at DESC,id ASC LIMIT ? OFFSET ?`, listArgs...)
 	if err != nil {
@@ -113,10 +114,10 @@ func (r *ServerRepository) ListSummaryPage(ctx context.Context, page, pageSize i
 		var item domain.ServerSummary
 		var reachable, sudo int
 		var lastChecked sql.NullString
-		var updatedAt, agentEnabled, agentURL, agentStatus, reportStatus, reportStability, reportDisconnectCount, ufwSupported, ufwInstalled string
+		var updatedAt, agentEnabled, agentURL, agentStatus, reportStatus, reportStability, reportDisconnectCount, ufwSupported, ufwInstalled, rebootRequired string
 		var hostKeyMismatch int
 		var proxyMode, tunnelServerID, socks5Address, socks5Username string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Host, &item.Port, &item.CredentialID, &reachable, &sudo, &item.Privilege.Mode, &lastChecked, &item.LastError, &updatedAt, &agentEnabled, &agentURL, &agentStatus, &reportStatus, &reportStability, &reportDisconnectCount, &ufwSupported, &ufwInstalled, &hostKeyMismatch, &proxyMode, &tunnelServerID, &socks5Address, &socks5Username); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Host, &item.Port, &item.CredentialID, &reachable, &sudo, &item.Privilege.Mode, &lastChecked, &item.LastError, &updatedAt, &agentEnabled, &agentURL, &agentStatus, &reportStatus, &reportStability, &reportDisconnectCount, &ufwSupported, &ufwInstalled, &rebootRequired, &hostKeyMismatch, &proxyMode, &tunnelServerID, &socks5Address, &socks5Username); err != nil {
 			return httpx.ListPage[domain.ServerSummary]{}, err
 		}
 		item.Reachable, item.Sudo.Passwordless = reachable == 1, sudo == 1
@@ -130,6 +131,7 @@ func (r *ServerRepository) ListSummaryPage(ctx context.Context, page, pageSize i
 			"agent.enabled": agentEnabled, "agent.url": agentURL, "agent.status": agentStatus,
 			agentcontract.TraitReportStatus: reportStatus, agentcontract.TraitReportStability: reportStability, agentcontract.TraitReportDisconnectCount1h: reportDisconnectCount,
 			"sys.ufw_supported": ufwSupported, "sys.ufw_installed": ufwInstalled,
+			agentcontract.TraitSystemRebootRequired: rebootRequired,
 		}
 		if lastChecked.Valid {
 			parsed, _ := time.Parse(time.RFC3339Nano, lastChecked.String)

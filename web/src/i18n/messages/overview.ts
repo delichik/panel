@@ -11,6 +11,8 @@ const messages: ExtraMessageModule = {
     'overviewPage.autoRefreshMenuLabel': 'Auto refresh interval',
     'overviewPage.autoRefreshTrigger': 'Auto refresh: {mode}',
     'overviewPage.staleTitle': 'Showing previously loaded data',
+    'overviewPage.rebootRequiredShort': 'Reboot',
+    'overviewPage.rebootRequiredHint': 'System reboot required after package updates',
   },
   'zh-CN': {
     'overviewPage.heroLabel': '集群概览',
@@ -18,6 +20,8 @@ const messages: ExtraMessageModule = {
     'overviewPage.autoRefreshMenuLabel': '自动刷新周期',
     'overviewPage.autoRefreshTrigger': '自动刷新：{mode}',
     'overviewPage.staleTitle': '当前显示上次加载的数据',
+    'overviewPage.rebootRequiredShort': '需重启',
+    'overviewPage.rebootRequiredHint': '系统软件包更新后需要重启系统',
   },
 };
 

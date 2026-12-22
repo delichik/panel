@@ -55,7 +55,11 @@ func (LocalCollector) UpgradePackages(ctx context.Context, req agentcontract.Pac
 			args = append(args, name)
 		}
 	}
-	return runCommand(execCtx, time.Hour, "apt-get", args...)
+	out, err := runCommand(execCtx, time.Hour, "apt-get", args...)
+	if err != nil {
+		return out, err
+	}
+	return appendAutoremoveBestEffort(execCtx, out), nil
 }
 
 // upgradeSecurityPackages 通过临时安全 APT Pinning 执行仅安全更新（PKG-API-011）：
@@ -84,7 +88,38 @@ func upgradeSecurityPackages(ctx context.Context) (string, error) {
 		"-o", "Dpkg::Options::=--force-confold",
 		"upgrade", "--with-new-pkgs", "-y",
 	)
-	return runCommand(ctx, time.Hour, "apt-get", args...)
+	out, err := runCommand(ctx, time.Hour, "apt-get", args...)
+	if err != nil {
+		return out, err
+	}
+	return appendAutoremoveBestEffort(ctx, out), nil
+}
+
+// appendAutoremoveBestEffort cleans up packages that are no longer needed after
+// a successful upgrade. Failures are reported as warnings inside the command
+// output so an already-succeeded upgrade is never marked failed.
+func appendAutoremoveBestEffort(ctx context.Context, upgradeOut string) string {
+	autoremoveOut, err := runCommand(ctx, 15*time.Minute, "apt-get",
+		"-o", "Dpkg::Options::=--force-confdef",
+		"-o", "Dpkg::Options::=--force-confold",
+		"autoremove", "-y",
+	)
+	var b strings.Builder
+	b.WriteString(upgradeOut)
+	appendChunk := func(chunk string) {
+		if strings.TrimSpace(chunk) == "" {
+			return
+		}
+		if b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
+			b.WriteByte('\n')
+		}
+		b.WriteString(chunk)
+	}
+	appendChunk(autoremoveOut)
+	if err != nil {
+		appendChunk("[warning] apt-get autoremove failed: " + err.Error() + "\n")
+	}
+	return b.String()
 }
 
 func (c LocalCollector) InstallUFW(ctx context.Context, req agentcontract.UFWInstallRequest) (remoteops.UFWStatus, error) {

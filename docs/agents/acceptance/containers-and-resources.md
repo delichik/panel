@@ -191,10 +191,10 @@
 
 - **前置**：用户提交非空 reference。
 - **动作**：POST images/pull。
-- **结果**：同步进入 server queue；Panel→Agent 与 Agent→Docker pull timeout 均15分钟；无显式 tag 按 Docker CLI 语义显式传 `latest`。
+- **结果**：同步进入 server queue；Panel→Agent 与 Agent→Docker pull timeout 均15分钟；无显式 tag 按 Docker CLI 语义显式传 `latest`。若拉取前该引用已存在且拉取后指向新的镜像 ID，Agent 在确认无任何存活容器引用旧镜像 ID 后尽力执行非强制删除（`force=false`，失败仅记录告警日志，不使已成功的拉取失败）。
 - **失败**：空 reference validation；不得让 Docker API 拉取仓库全部 tags。
-- **不变量**：其它 Docker 操作维持常规短 timeout。
-- **验证**：explicit latest tag 与 timeout contract tests。
+- **不变量**：其它 Docker 操作维持常规短 timeout；旧镜像仍被任一容器引用时不得删除。
+- **验证**：explicit latest tag、timeout contract 与 old image cleanup/in-use skip tests。
 
 ### IMG-DEL-001 单镜像删除门禁
 
@@ -314,10 +314,10 @@
 
 - **前置**：合法 immutable runtime spec。
 - **动作**：Agent RuntimeReconcile apply。
-- **结果**：依次 `validate_spec/write_files/inspect_container`；容器不存在或需首装时 `ensure_image(pull)` 后 `create/start/verify_running`；容器存在但标签/身份不匹配需重建时，`ensure_image(pull)` 必须在 `replace_stop/replace_remove` **之前**执行（拉取失败时保留旧容器继续服务）；reuse 分支可幂等 `start` 后 `verify_running`。达到 desired 的资源重复调用成功且不重复破坏；标签和 immutable spec 匹配但进程已停止/退出的容器必须先幂等 start 再验证，不得只重复 verify。
-- **失败**：任一步返回结构化 steps/error/retryable；启动后仍未 running 时错误必须包含有界且脱敏的容器状态、exit code、Docker State.Error 和已有启动/结束时间，不得退化为无原因的 `container did not reach running state`；不提供胖 deploy handler。
-- **不变量**：Agent 只 ensure 单节点目标，不选择服务器、不写 Panel DB。
-- **验证**：runtime unit + full appdeploy happy/retry tests，以及 matching-exited restart/exit-diagnostic tests。
+- **结果**：依次 `validate_spec/write_files/inspect_container`；容器不存在或需首装时 `ensure_image(pull)` 后 `create/start/verify_running`；容器存在但标签/身份不匹配需重建时，`ensure_image(pull)` 必须在 `replace_stop/replace_remove` **之前**执行（拉取失败时保留旧容器继续服务）；reuse 分支可幂等 `start` 后 `verify_running`。替换并经 `verify_running` 与 `cleanup_legacy_workspace` 成功后，若新容器镜像 ID 与旧容器镜像 ID 不同，执行尽力而为的 `cleanup_old_image` 步骤：实时列举容器，确认无任何存活容器仍引用旧镜像 ID 后以 `force=false` 删除旧镜像（失败仅记录告警日志，不使已成功的 reconcile 失败）。达到 desired 的资源重复调用成功且不重复破坏；标签和 immutable spec 匹配但进程已停止/退出的容器必须先幂等 start 再验证，不得只重复 verify。
+- **失败**：任一步返回结构化 steps/error/retryable；启动后仍未 running 时错误必须包含有界且脱敏的容器状态、exit code、Docker State.Error 和已有启动/结束时间，不得退化为无原因的 `container did not reach running state`；不提供胖 deploy handler。`verify_running` 失败、首装、复用或镜像 ID 未变更时不得执行 `cleanup_old_image`。
+- **不变量**：Agent 只 ensure 单节点目标，不选择服务器、不写 Panel DB；旧镜像仍被其他容器引用时不得删除。
+- **验证**：runtime unit + full appdeploy happy/retry tests，matching-exited restart/exit-diagnostic tests，以及 `TestReconcileOldImageCleanup`。
 
 ### AGRT-STOP-001 stop 与 purge
 

@@ -66,6 +66,11 @@ const messages: ExtraMessageModule = {
     'serversPage.sshAccess.unit.second': 's',
     'serversPage.sshAccess.invalidRange': 'The end date must be on or after the start date.',
     'serversPage.sshAccess.reset': 'Reset filters',
+    'serversPage.rebootRequired': 'Reboot required',
+    'serversPage.rebootRequiredTitle': 'System reboot required',
+    'serversPage.rebootRequiredDescription':
+      'Recent system package updates require a reboot to take effect. You can restart the host whenever it is convenient.',
+    'serversPage.rebootRequiredPackages': 'Triggered by: {packages}',
   },
   'zh-CN': {
     'common.success': '操作成功',
@@ -127,6 +132,11 @@ const messages: ExtraMessageModule = {
     'serversPage.sshAccess.unit.second': '秒',
     'serversPage.sshAccess.invalidRange': '结束日期不能早于开始日期。',
     'serversPage.sshAccess.reset': '重置筛选',
+    'serversPage.rebootRequired': '需要重启',
+    'serversPage.rebootRequiredTitle': '需要重启系统',
+    'serversPage.rebootRequiredDescription':
+      '最近更新的系统软件包需要重启系统后才能生效，您可以自行决定重启时机。',
+    'serversPage.rebootRequiredPackages': '触发软件包：{packages}',
   },
 };
 

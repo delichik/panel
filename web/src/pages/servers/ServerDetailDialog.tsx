@@ -43,6 +43,7 @@ import {
   reportStabilityTone,
   serverDetailTabs,
   serverProxyMode,
+  serverRebootRequired,
   serverSummaryStatusKey,
   serverSummaryTone,
   shouldShowListReportStability,
@@ -345,7 +346,11 @@ export function ServerDetailDialog({
       case 'system':
         content =
           activeSubtab === 'packages' ? (
-            <PackagesTab server={server} />
+            <PackagesTab
+              server={server}
+              canRestart={canRun && busy === null}
+              onRequestRestart={() => setRestartOpen(true)}
+            />
           ) : (
             <AgentTab server={server} onReload={onReload} refreshToken={refreshToken} />
           );
@@ -391,6 +396,11 @@ export function ServerDetailDialog({
               <span className="srv-detail-head__name">{server.name}</span>
               <span className="srv-detail-head__badges">
                 <Badge tone={serverSummaryTone(server)}>{t(serverSummaryStatusKey(server))}</Badge>
+                {serverRebootRequired(server) ? (
+                  <Badge tone="warning" icon={<RotateCw size={12} aria-hidden />}>
+                    {t('serversPage.rebootRequired')}
+                  </Badge>
+                ) : null}
                 {shouldShowListReportStability(server) ? (
                   <Badge tone={reportStabilityTone(server)} icon={<History size={12} aria-hidden />}>
                     {t(reportStabilityStatusKey(server))}

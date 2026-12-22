@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	agentcontract "panel/internal/agent/contract"
@@ -1437,5 +1438,230 @@ func TestWriteManagedArchiveEntryEnforcesMaxBytes(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(targetDir, "bomb.txt")); !os.IsNotExist(statErr) {
 		t.Fatalf("oversized archive entry should be removed, statErr=%v", statErr)
+	}
+}
+
+func TestReconcileOldImageCleanup(t *testing.T) {
+	const (
+		oldImageID = "sha256:old-image-id"
+		newImageID = "sha256:new-image-id"
+	)
+	for _, tc := range []struct {
+		name           string
+		newImageID     string
+		newRunning     bool
+		containersJSON string
+		deleteStatus   int
+		wantDelete     bool
+		wantStep       bool
+		wantErr        bool
+	}{
+		{
+			name:           "deletes unused old image after verified replace",
+			newImageID:     newImageID,
+			newRunning:     true,
+			containersJSON: `[{"Id":"container-new","Names":["/panel-web"],"Image":"example/web:2","ImageID":"` + newImageID + `","State":"running"}]`,
+			deleteStatus:   http.StatusOK,
+			wantDelete:     true,
+			wantStep:       true,
+		},
+		{
+			name:           "keeps old image when another container uses it",
+			newImageID:     newImageID,
+			newRunning:     true,
+			containersJSON: `[{"Id":"container-new","ImageID":"` + newImageID + `"},{"Id":"container-other","ImageID":"` + oldImageID + `"}]`,
+			deleteStatus:   http.StatusOK,
+			wantDelete:     false,
+			wantStep:       true,
+		},
+		{
+			name:           "best-effort ignores delete conflict or server error",
+			newImageID:     newImageID,
+			newRunning:     true,
+			containersJSON: `[{"Id":"container-new","ImageID":"` + newImageID + `"}]`,
+			deleteStatus:   http.StatusConflict,
+			wantDelete:     true,
+			wantStep:       true,
+		},
+		{
+			name:           "does not delete old image when verify fails",
+			newImageID:     newImageID,
+			newRunning:     false,
+			containersJSON: `[]`,
+			deleteStatus:   http.StatusOK,
+			wantDelete:     false,
+			wantStep:       false,
+			wantErr:        true,
+		},
+		{
+			name:           "skips cleanup when image ID is unchanged",
+			newImageID:     oldImageID,
+			newRunning:     true,
+			containersJSON: `[{"Id":"container-new","ImageID":"` + oldImageID + `"}]`,
+			deleteStatus:   http.StatusOK,
+			wantDelete:     false,
+			wantStep:       false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				var deleted []string
+				created := false
+				jsonResp := func(status int, body string) *http.Response {
+					return &http.Response{
+						StatusCode: status,
+						Status:     fmt.Sprintf("%d %s", status, http.StatusText(status)),
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(body)),
+					}
+				}
+				startedAt := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano)
+				httpClient := &http.Client{Transport: startupDockerTransport(func(r *http.Request) (*http.Response, error) {
+					switch {
+					case r.Method == http.MethodGet && r.URL.Path == "/containers/panel-web/json":
+						if !created {
+							return jsonResp(http.StatusOK, `{"Id":"container-old","Name":"/panel-web","Image":"`+oldImageID+`","Config":{"Image":"example/web:1","Labels":{"panel.application.managed":"true","panel.application.id":"app-1","panel.application.instance.id":"inst-1","panel.application.generation":"1","panel.application.spec.hash":"old-hash"}},"HostConfig":{"NetworkMode":"panel-apps"},"State":{"Status":"running","Running":true,"StartedAt":"`+startedAt+`"}}`), nil
+						}
+						state := `{"Status":"exited","Running":false,"ExitCode":1,"StartedAt":"` + startedAt + `","FinishedAt":"` + startedAt + `"}`
+						if tc.newRunning {
+							state = `{"Status":"running","Running":true,"StartedAt":"` + startedAt + `"}`
+						}
+						return jsonResp(http.StatusOK, `{"Id":"container-new","Name":"/panel-web","Image":"`+tc.newImageID+`","Config":{"Image":"example/web:2","Labels":{"panel.application.managed":"true","panel.application.id":"app-1","panel.application.instance.id":"inst-1","panel.application.generation":"2","panel.application.spec.hash":"new-hash"}},"HostConfig":{"NetworkMode":"panel-apps"},"State":`+state+`}`), nil
+					case r.Method == http.MethodGet && r.URL.Path == "/containers/container-new/json":
+						state := `{"Status":"exited","Running":false,"ExitCode":1,"StartedAt":"` + startedAt + `","FinishedAt":"` + startedAt + `"}`
+						if tc.newRunning {
+							state = `{"Status":"running","Running":true,"StartedAt":"` + startedAt + `"}`
+						}
+						return jsonResp(http.StatusOK, `{"Id":"container-new","Name":"/panel-web","Image":"`+tc.newImageID+`","Config":{"Image":"example/web:2","Labels":{"panel.application.managed":"true","panel.application.id":"app-1","panel.application.instance.id":"inst-1","panel.application.generation":"2","panel.application.spec.hash":"new-hash"}},"HostConfig":{"NetworkMode":"panel-apps"},"State":`+state+`}`), nil
+					case r.Method == http.MethodPost && r.URL.Path == "/images/create":
+						return jsonResp(http.StatusOK, `{"status":"Pull complete"}`), nil
+					case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/images/") && strings.HasSuffix(r.URL.Path, "/json"):
+						return jsonResp(http.StatusOK, `{"Id":"`+tc.newImageID+`","RepoDigests":["example/web@sha256:newdigest"]}`), nil
+					case r.Method == http.MethodPost && r.URL.Path == "/containers/panel-web/stop":
+						return jsonResp(http.StatusNoContent, ``), nil
+					case r.Method == http.MethodDelete && r.URL.Path == "/containers/panel-web":
+						return jsonResp(http.StatusNoContent, ``), nil
+					case r.Method == http.MethodGet && r.URL.Path == "/networks/"+managedBridgeNetwork:
+						return jsonResp(http.StatusOK, `{"Name":"panel-apps"}`), nil
+					case r.Method == http.MethodPost && r.URL.Path == "/containers/create":
+						created = true
+						return jsonResp(http.StatusCreated, `{"Id":"container-new"}`), nil
+					case r.Method == http.MethodPost && r.URL.Path == "/containers/container-new/start":
+						return jsonResp(http.StatusNoContent, ``), nil
+					case r.Method == http.MethodGet && r.URL.Path == "/containers/container-new/logs":
+						return jsonResp(http.StatusOK, ``), nil
+					case r.Method == http.MethodGet && r.URL.Path == "/containers/json":
+						return jsonResp(http.StatusOK, tc.containersJSON), nil
+					case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/images/"):
+						id, _ := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/images/"))
+						mu.Lock()
+						deleted = append(deleted, id)
+						mu.Unlock()
+						return jsonResp(tc.deleteStatus, `{}`), nil
+					default:
+						return jsonResp(http.StatusNotFound, `{"message":"not found"}`), nil
+					}
+				})}
+
+				rt := &LocalRuntime{root: t.TempDir(), client: &dockerAPIClient{host: "http://docker", client: httpClient, pullClient: httpClient}}
+				result, err := rt.Reconcile(context.Background(), agentcontract.RuntimeReconcileRequest{
+					ExecutionID: "exec-cleanup-1", ApplicationID: "app-1", InstanceID: "inst-1", Action: "apply", DesiredGeneration: 2, DesiredSpecHash: "new-hash",
+					Spec: appruntime.Spec{ApplicationID: "app-1", InstanceID: "inst-1", ContainerName: "panel-web", Image: "example/web:2", Generation: 2, SpecHash: "new-hash"},
+				})
+				if (err != nil) != tc.wantErr {
+					t.Fatalf("Reconcile() error = %v, wantErr=%v (result=%#v)", err, tc.wantErr, result)
+				}
+				hasStep := false
+				for _, step := range result.Steps {
+					if step.Name == "cleanup_old_image" {
+						hasStep = true
+						break
+					}
+				}
+				if hasStep != tc.wantStep {
+					t.Fatalf("cleanup_old_image step present = %v, want %v (steps=%#v)", hasStep, tc.wantStep, result.Steps)
+				}
+				mu.Lock()
+				gotDeleted := append([]string(nil), deleted...)
+				mu.Unlock()
+				if tc.wantDelete {
+					if len(gotDeleted) != 1 || gotDeleted[0] != oldImageID {
+						t.Fatalf("deleted images = %v, want [%s]", gotDeleted, oldImageID)
+					}
+				} else if len(gotDeleted) != 0 {
+					t.Fatalf("deleted images = %v, want none", gotDeleted)
+				}
+			})
+		})
+	}
+}
+
+func TestPullImageWithOptionsOldImageCleanup(t *testing.T) {
+	const (
+		oldImageID = "sha256:pull-old"
+		newImageID = "sha256:pull-new"
+	)
+	for _, tc := range []struct {
+		name           string
+		containersJSON string
+		wantDelete     bool
+	}{
+		{
+			name:           "deletes unused old image after tag updates",
+			containersJSON: `[{"Id":"c1","ImageID":"` + newImageID + `"}]`,
+			wantDelete:     true,
+		},
+		{
+			name:           "keeps old image still referenced by a container",
+			containersJSON: `[{"Id":"c1","ImageID":"` + oldImageID + `"}]`,
+			wantDelete:     false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pulled := false
+			var deleted []string
+			dockerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/images/") && strings.HasSuffix(r.URL.Path, "/json"):
+					w.Header().Set("Content-Type", "application/json")
+					id := oldImageID
+					if pulled {
+						id = newImageID
+					}
+					_, _ = io.WriteString(w, `{"Id":"`+id+`"}`)
+				case r.Method == http.MethodPost && r.URL.Path == "/images/create":
+					pulled = true
+					w.WriteHeader(http.StatusOK)
+					_, _ = io.WriteString(w, `{"status":"Pull complete"}`+"\n")
+				case r.Method == http.MethodGet && r.URL.Path == "/containers/json":
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, tc.containersJSON)
+				case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/images/"):
+					id, _ := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/images/"))
+					deleted = append(deleted, id)
+					w.WriteHeader(http.StatusOK)
+				default:
+					t.Errorf("unexpected docker request: %s %s", r.Method, r.URL.String())
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer dockerSrv.Close()
+
+			rt := &LocalRuntime{
+				root:   t.TempDir(),
+				client: &dockerAPIClient{host: dockerSrv.URL, client: dockerSrv.Client(), pullClient: dockerSrv.Client()},
+			}
+			if err := rt.PullImageWithOptions(context.Background(), "nginx", nil); err != nil {
+				t.Fatalf("PullImageWithOptions() error = %v", err)
+			}
+			if tc.wantDelete {
+				if len(deleted) != 1 || deleted[0] != oldImageID {
+					t.Fatalf("deleted = %v, want [%s]", deleted, oldImageID)
+				}
+			} else if len(deleted) != 0 {
+				t.Fatalf("deleted = %v, want none", deleted)
+			}
+		})
 	}
 }

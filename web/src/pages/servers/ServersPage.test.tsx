@@ -167,4 +167,16 @@ describe('ServersPage – list, URL state and dialogs', () => {
     renderPage();
     expect(await screen.findByText('No servers')).toBeInTheDocument();
   });
+
+  it('shows the reboot required badge only when sys.reboot_required is true', async () => {
+    const rebootNode = makeServer({
+      id: 'srv-reboot',
+      name: 'Reboot node',
+      traits: { 'agent.enabled': 'true', 'agent.status': 'compatible', 'sys.reboot_required': 'true' },
+    });
+    mocks.servers.listPage.mockResolvedValue({ items: [alpha, rebootNode], total: 2, page: 1, pageSize: 20 });
+    renderPage();
+    expect(await screen.findByText('Reboot node')).toBeInTheDocument();
+    expect(screen.getAllByText('Reboot required')).toHaveLength(1);
+  });
 });
