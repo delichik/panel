@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDateTime } from '@/utils/datetime';
 import { useNavigate } from 'react-router-dom';
 import { Download, Plus, RefreshCw, Save, Trash2 } from '@/icons';
 import {
@@ -52,9 +53,7 @@ function draftFromConfig(config: StorageShareConfig): StorageDraft {
 }
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return formatDateTime(value, '—');
 }
 
 function safeFilename(value: string): string {

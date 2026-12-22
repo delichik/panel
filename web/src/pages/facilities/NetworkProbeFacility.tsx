@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDateTime } from '@/utils/datetime';
 import { useNavigate } from 'react-router-dom';
 import { RefreshCw, Save } from '@/icons';
 import {
@@ -86,10 +87,7 @@ const OUTCOME_KEY = {
 } as const;
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  return formatDateTime(value, '—');
 }
 
 export function NetworkProbeFacility({ configure }: { configure: boolean }) {
@@ -111,6 +109,13 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   const [errors, setErrors] = useState<ProbeErrors>({});
   const [saving, setSaving] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
+  const historyCardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (selectedTarget && historyCardRef.current && typeof historyCardRef.current.scrollIntoView === 'function') {
+      historyCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [selectedTarget]);
   const [formError, setFormError] = useState('');
   const mounted = useRef(true);
   useEffect(() => {
@@ -521,7 +526,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
                             {node.packetLossPercent === null ? '—' : `${formatLoss(node.packetLossPercent)}%`}
                             {node.worstPacketLossPercent !== null && node.worstPacketLossPercent !== node.packetLossPercent ? (
                               <span className="fac-muted fac-subvalue">
-                                {t('facilitiesPage.networkProbe.worstPacketLoss', { value: formatLoss(node.worstPacketLossPercent) })}
+                                {t('facilitiesPage.networkProbe.worstPacketLoss', { value: `${formatLoss(node.worstPacketLossPercent)}%` })}
                               </span>
                             ) : null}
                           </td>
@@ -547,6 +552,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
           </SectionCard>
 
           {activeNode ? (
+            <div ref={historyCardRef}>
             <SectionCard
               title={t('facilitiesPage.networkProbe.historyTitle', { name: activeNode.name })}
               description={t('facilitiesPage.networkProbe.historyHint')}
@@ -579,6 +585,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
                 <p className="fac-muted fac-chart-empty">{t('facilitiesPage.networkProbe.historyEmpty')}</p>
               ) : null}
             </SectionCard>
+            </div>
           ) : null}
         </div>
       )}

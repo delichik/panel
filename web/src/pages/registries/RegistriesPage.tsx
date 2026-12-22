@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Globe,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -17,8 +18,10 @@ import {
   Drawer,
   EmptyState,
   FormField,
+  IconButton,
   InfoBar,
   Input,
+  Menu,
   SearchInput,
   Select,
   Skeleton,
@@ -26,12 +29,14 @@ import {
   Table,
   Textarea,
   useToast,
+  type MenuItem,
 } from '@/components/ui';
 import { Page, PageBody, PageHeader, PageToolbar } from '@/components/layout/Page';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import { registriesApi } from '@/api/registries';
 import { credentialsApi } from '@/api/credentials';
+import { formatDateTime } from '@/utils/datetime';
 import type { CredentialDto } from '@/types/credentials';
 import type {
   ImageRegistryDto,
@@ -158,9 +163,7 @@ function formsEqual(a: RegistryForm, b: RegistryForm): boolean {
 }
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return formatDateTime(value, '—');
 }
 
 function credentialLabel(credential: CredentialDto): string {
@@ -773,31 +776,37 @@ export default function RegistriesPage() {
                           {t('registriesPage.test')}
                         </Button>
                         {canManage ? (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={<Pencil aria-hidden="true" />}
-                              onClick={() => openEdit(item)}
-                            >
-                              {t('common.edit')}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={<Trash2 aria-hidden="true" />}
-                              disabled={item.isDefault}
-                              title={item.isDefault ? t('registriesPage.deleteDefaultHint') : undefined}
-                              onClick={() => requestDelete(item)}
-                            >
-                              {t('common.delete')}
-                            </Button>
-                          </>
+                          <Menu
+                            trigger={
+                              <IconButton
+                                label={`${t('ui.moreActions')} ${item.name}`}
+                                icon={<MoreHorizontal size={16} aria-hidden="true" />}
+                                variant="ghost"
+                                size="sm"
+                              />
+                            }
+                            items={[
+                              {
+                                label: t('common.edit'),
+                                icon: <Pencil size={15} aria-hidden="true" />,
+                                onSelect: () => openEdit(item),
+                              },
+                              {
+                                label: item.isDefault
+                                  ? `${t('common.delete')} (${t('registriesPage.deleteDefaultHint')})`
+                                  : t('common.delete'),
+                                icon: <Trash2 size={15} aria-hidden="true" />,
+                                danger: true,
+                                disabled: item.isDefault,
+                                separatorBefore: true,
+                                onSelect: () => requestDelete(item),
+                              },
+                            ] satisfies MenuItem[]}
+                            align="end"
+                            ariaLabel={`${t('ui.moreActions')} ${item.name}`}
+                          />
                         ) : null}
                       </div>
-                      {item.isDefault && canManage ? (
-                        <p className="reg-row-hint">{t('registriesPage.deleteDefaultHint')}</p>
-                      ) : null}
                     </td>
                   </tr>
                 );

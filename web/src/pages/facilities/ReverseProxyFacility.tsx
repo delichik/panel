@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDateTime } from '@/utils/datetime';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Activity, Globe, Pencil, Play, Plus, RefreshCw, RotateCcw, Save, Server, Settings2, Trash2 } from '@/icons';
 import {
@@ -52,9 +53,7 @@ const TAB_KEYS: Record<RpTab, string> = {
 };
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return formatDateTime(value, '—');
 }
 
 function shortDigest(value?: string | null): string {

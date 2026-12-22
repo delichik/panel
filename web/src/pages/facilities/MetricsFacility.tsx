@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDateTime } from '@/utils/datetime';
 import { useNavigate } from 'react-router-dom';
 import { RefreshCw, Save } from '@/icons';
 import {
@@ -53,9 +54,7 @@ function parseWhole(value: string): number | null {
 const AUTO_REFRESH_MS: Record<AutoRefresh, number> = { off: 0, '10m': 600_000, '30m': 1_800_000, '1h': 3_600_000 };
 
 function formatWhen(value: string | null | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return formatDateTime(value, '—');
 }
 
 export function MetricsFacility({ configure }: { configure: boolean }) {

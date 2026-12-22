@@ -472,8 +472,19 @@
 }
 
 .fac-table__name {
+  min-width: 140px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.fac-table .fac-mono,
+.fac-table .fac-num {
+  white-space: nowrap;
+}
+
+.fac-subvalue {
+  margin-left: 6px;
+  white-space: nowrap;
 }
 
 .fac-cell-stack {
@@ -613,6 +624,7 @@
   border-radius: var(--radius-control);
   background: var(--color-surface);
   cursor: pointer;
+  min-width: 0;
   min-height: var(--control-touch);
 }
 
@@ -626,6 +638,7 @@
 }
 
 .fac-picker__checkbox input {
+  flex: none;
   margin-top: 2px;
   accent-color: var(--color-primary);
 }
