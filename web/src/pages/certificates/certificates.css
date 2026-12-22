@@ -150,7 +150,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  max-width: 14rem;
+  max-width: 30rem;
 }
 
 .cert-name-button {
@@ -550,6 +550,12 @@
 }
 
 /* ── narrow screens ──────────────────────────────────────────────────────── */
+@media (max-width: 1199.98px) {
+  .cert-name-cell {
+    max-width: 14rem;
+  }
+}
+
 @media (max-width: 1023px) {
   .cert-detail-grid {
     grid-template-columns: minmax(0, 1fr);

@@ -894,6 +894,7 @@ export default function DnsPage() {
         }
         loading={secretLoading}
         error={secretError}
+        errorTitle={t('common.loadFailed')}
         items={secretItems}
         onRetry={secretTarget ? () => void openSecret(secretTarget) : undefined}
       />

@@ -48,6 +48,7 @@ export function DomainFormDialog({ open, mode, domain, onOpenChange, onSaved }: 
   const toast = useToast();
   const [name, setName] = useState('');
   const [apiToken, setApiToken] = useState('');
+  const [touched, setTouched] = useState<{ name?: boolean; apiToken?: boolean }>({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -55,6 +56,7 @@ export function DomainFormDialog({ open, mode, domain, onOpenChange, onSaved }: 
     if (!open) return;
     setName(domain?.name ?? '');
     setApiToken('');
+    setTouched({});
     setServerError('');
     setSaving(false);
   }, [open, domain, mode]);
@@ -62,6 +64,10 @@ export function DomainFormDialog({ open, mode, domain, onOpenChange, onSaved }: 
   const errors: FieldErrors = validateDnsDomainForm({ name });
   if (mode === 'create' && !apiToken.trim()) errors.apiToken = 'dnsPage.validationTokenRequired';
   const valid = Object.keys(errors).length === 0;
+  const visibleErrors: FieldErrors = {
+    ...(touched.name && errors.name ? { name: errors.name } : {}),
+    ...(touched.apiToken && errors.apiToken ? { apiToken: errors.apiToken } : {}),
+  };
 
   function handleOpenChange(next: boolean) {
     if (saving) return;
@@ -69,7 +75,11 @@ export function DomainFormDialog({ open, mode, domain, onOpenChange, onSaved }: 
   }
 
   async function handleSubmit() {
-    if (saving || !valid) return;
+    if (saving) return;
+    if (!valid) {
+      setTouched({ name: true, apiToken: true });
+      return;
+    }
     setSaving(true);
     setServerError('');
     const token = apiToken.trim();
@@ -115,15 +125,17 @@ export function DomainFormDialog({ open, mode, domain, onOpenChange, onSaved }: 
     >
       <div className="page-form-stack">
         {serverError ? <InfoBar tone="danger" title={t('common.saveFailed')}>{serverError}</InfoBar> : null}
-        <FormField label={t('dnsPage.domainName')} required error={errors.name ? t(errors.name) : ''}>
+        <FormField label={t('dnsPage.domainName')} required error={visibleErrors.name ? t(visibleErrors.name) : ''}>
           <Input
             value={name}
             placeholder="example.com"
             autoComplete="off"
             spellCheck={false}
-            invalid={Boolean(errors.name)}
+            invalid={Boolean(visibleErrors.name)}
+            onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
             onChange={(event) => {
               setName(event.target.value);
+              setTouched((prev) => ({ ...prev, name: true }));
               setServerError('');
             }}
           />
@@ -141,16 +153,18 @@ export function DomainFormDialog({ open, mode, domain, onOpenChange, onSaved }: 
           label={t('dnsPage.apiToken')}
           required={mode === 'create'}
           hint={mode === 'edit' ? t('dnsPage.blankTokenKeepsCurrent') : undefined}
-          error={errors.apiToken ? t(errors.apiToken) : ''}
+          error={visibleErrors.apiToken ? t(visibleErrors.apiToken) : ''}
         >
           <Input
             type="password"
             value={apiToken}
             autoComplete="new-password"
             spellCheck={false}
-            invalid={Boolean(errors.apiToken)}
+            invalid={Boolean(visibleErrors.apiToken)}
+            onBlur={() => setTouched((prev) => ({ ...prev, apiToken: true }))}
             onChange={(event) => {
               setApiToken(event.target.value);
+              setTouched((prev) => ({ ...prev, apiToken: true }));
               setServerError('');
             }}
           />
@@ -199,12 +213,14 @@ export function RecordFormDialog({ open, domain, record, onOpenChange, onSaved }
   const { t } = useI18n();
   const toast = useToast();
   const [form, setForm] = useState<RecordFormState>(() => initialRecordForm(record));
+  const [touched, setTouched] = useState<{ type?: boolean; name?: boolean; value?: boolean; ttl?: boolean }>({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setForm(initialRecordForm(record));
+    setTouched({});
     setServerError('');
     setSaving(false);
   }, [open, record, domain]);
@@ -217,6 +233,12 @@ export function RecordFormDialog({ open, domain, record, onOpenChange, onSaved }
     ...baseErrors,
     ...(ttlValid ? {} : { ttl: 'dnsPage.validationTtl' }),
   };
+  const visibleErrors: FieldErrors = {
+    ...(touched.type && errors.type ? { type: errors.type } : {}),
+    ...(touched.name && errors.name ? { name: errors.name } : {}),
+    ...(touched.value && errors.value ? { value: errors.value } : {}),
+    ...(touched.ttl && errors.ttl ? { ttl: errors.ttl } : {}),
+  };
   const valid = Object.keys(errors).length === 0;
   const proxiedEligible = PROXIED_TYPES.has(form.type);
 
@@ -225,13 +247,21 @@ export function RecordFormDialog({ open, domain, record, onOpenChange, onSaved }
     setServerError('');
   }
 
+  function touch(field: 'type' | 'name' | 'value' | 'ttl') {
+    setTouched((previous) => (previous[field] ? previous : { ...previous, [field]: true }));
+  }
+
   function handleOpenChange(next: boolean) {
     if (saving) return;
     onOpenChange(next);
   }
 
   async function handleSubmit() {
-    if (saving || !valid || !domain) return;
+    if (saving || !domain) return;
+    if (!valid) {
+      setTouched({ type: true, name: true, value: true, ttl: true });
+      return;
+    }
     setSaving(true);
     setServerError('');
     const input: DnsRecordInput = {
@@ -279,47 +309,61 @@ export function RecordFormDialog({ open, domain, record, onOpenChange, onSaved }
       <div className="page-form-stack">
         {serverError ? <InfoBar tone="danger" title={t('common.saveFailed')}>{serverError}</InfoBar> : null}
         <div className="dns-form-grid">
-          <FormField label={t('common.type')} required error={errors.type ? t(errors.type) : ''}>
+          <FormField label={t('common.type')} required error={visibleErrors.type ? t(visibleErrors.type) : ''}>
             <Select
               value={form.type}
               options={RECORD_TYPE_OPTIONS}
-              invalid={Boolean(errors.type)}
+              invalid={Boolean(visibleErrors.type)}
+              onBlur={() => touch('type')}
               onChange={(event) => {
                 const type = event.target.value;
+                touch('type');
                 patch({ type, ...(PROXIED_TYPES.has(type) ? {} : { proxied: false }) });
               }}
             />
           </FormField>
-          <FormField label={t('dnsPage.recordName')} required error={errors.name ? t(errors.name) : ''}>
+          <FormField label={t('dnsPage.recordName')} required error={visibleErrors.name ? t(visibleErrors.name) : ''}>
             <Input
               value={form.name}
               placeholder={t('dnsPage.recordNamePlaceholder')}
               autoComplete="off"
               spellCheck={false}
-              invalid={Boolean(errors.name)}
-              onChange={(event) => patch({ name: event.target.value })}
+              invalid={Boolean(visibleErrors.name)}
+              onBlur={() => touch('name')}
+              onChange={(event) => {
+                touch('name');
+                patch({ name: event.target.value });
+              }}
             />
           </FormField>
         </div>
-        <FormField label={t('dnsPage.content')} required error={errors.value ? t(errors.value) : ''}>
+        <FormField label={t('dnsPage.content')} required error={visibleErrors.value ? t(visibleErrors.value) : ''}>
           <Input
             value={form.value}
             autoComplete="off"
             spellCheck={false}
-            invalid={Boolean(errors.value)}
-            onChange={(event) => patch({ value: event.target.value })}
+            invalid={Boolean(visibleErrors.value)}
+            onBlur={() => touch('value')}
+            onChange={(event) => {
+              touch('value');
+              patch({ value: event.target.value });
+            }}
           />
         </FormField>
         <div className="dns-form-grid">
-          <FormField label={t('dnsPage.ttl')} hint={t('dnsPage.ttlHint')} error={errors.ttl ? t(errors.ttl) : ''}>
+          <FormField label={t('dnsPage.ttl')} hint={t('dnsPage.ttlHint')} error={visibleErrors.ttl ? t(visibleErrors.ttl) : ''}>
             <Input
               type="number"
               inputMode="numeric"
               min={0}
               step={1}
               value={form.ttl}
-              invalid={Boolean(errors.ttl)}
-              onChange={(event) => patch({ ttl: event.target.value })}
+              invalid={Boolean(visibleErrors.ttl)}
+              onBlur={() => touch('ttl')}
+              onChange={(event) => {
+                touch('ttl');
+                patch({ ttl: event.target.value });
+              }}
             />
           </FormField>
           <FormField label={t('dnsPage.proxyMode')} hint={t('dnsPage.proxyHint')}>

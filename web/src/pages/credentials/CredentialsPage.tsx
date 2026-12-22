@@ -145,6 +145,8 @@ export default function CredentialsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CredentialDto | null>(null);
   const [form, setForm] = useState<CredentialFormState>(() => emptyCredentialInput());
+  const [touched, setTouched] = useState<Partial<Record<'name' | 'username' | 'password' | 'usages' | 'privateKey', boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [actionError, setActionError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -221,8 +223,17 @@ export default function CredentialsPage() {
 
   const typeChanged = Boolean(editing && editing.type !== form.type);
   const validation = validateCredentialInput(form, Boolean(editing), typeChanged);
-  const validationMessages = (['name', 'username', 'password', 'usages', 'privateKey'] as const)
+  const validationKeys = ['name', 'username', 'password', 'usages', 'privateKey'] as const;
+  const validationMessages = validationKeys
     .map((key) => validation[key])
+    .filter((key): key is string => Boolean(key))
+    .map((key) => t(key));
+  const visibleValidation = validationKeys.reduce<typeof validation>((acc, key) => {
+    if ((submitted || touched[key]) && validation[key]) acc[key] = validation[key];
+    return acc;
+  }, {});
+  const visibleValidationMessages = validationKeys
+    .map((key) => visibleValidation[key])
     .filter((key): key is string => Boolean(key))
     .map((key) => t(key));
 
@@ -378,6 +389,8 @@ export default function CredentialsPage() {
   function openCreate() {
     setEditing(null);
     setForm(emptyCredentialInput(['ssh']));
+    setTouched({});
+    setSubmitted(false);
     setActionError('');
     setDialogOpen(true);
   }
@@ -393,6 +406,8 @@ export default function CredentialsPage() {
       privateKey: '',
       passphrase: '',
     });
+    setTouched({});
+    setSubmitted(false);
     setActionError('');
     setDialogOpen(true);
   }
@@ -402,11 +417,14 @@ export default function CredentialsPage() {
     setDialogOpen(open);
     if (!open) {
       setEditing(null);
+      setTouched({});
+      setSubmitted(false);
       setActionError('');
     }
   }
 
   function toggleFormUsage(usage: CredentialUsage, checked: boolean) {
+    setTouched((current) => (current.usages ? current : { ...current, usages: true }));
     setForm((current) => {
       const usages = new Set<CredentialUsage>(current.usages ?? []);
       if (checked) usages.add(usage);
@@ -423,6 +441,7 @@ export default function CredentialsPage() {
     const currentTypeChanged = Boolean(editing && editing.type !== form.type);
     const errors = validateCredentialInput(form, Boolean(editing), currentTypeChanged);
     if (Object.keys(errors).length > 0) {
+      setSubmitted(true);
       focusFirstError(errors);
       return;
     }
@@ -1043,12 +1062,17 @@ export default function CredentialsPage() {
             <FormField
               label={t('credentialsPage.name')}
               required
-              error={validation.name ? t(validation.name) : undefined}
+              error={visibleValidation.name ? t(visibleValidation.name) : undefined}
             >
               <Input
                 id="credential-form-name"
                 value={form.name}
-                onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                invalid={Boolean(visibleValidation.name)}
+                onBlur={() => setTouched((current) => (current.name ? current : { ...current, name: true }))}
+                onChange={(event) => {
+                  setTouched((current) => (current.name ? current : { ...current, name: true }));
+                  setForm((current) => ({ ...current, name: event.target.value }));
+                }}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -1064,12 +1088,17 @@ export default function CredentialsPage() {
             <FormField
               label={t('credentialsPage.username')}
               required
-              error={validation.username ? t(validation.username) : undefined}
+              error={visibleValidation.username ? t(visibleValidation.username) : undefined}
             >
               <Input
                 id="credential-form-username"
                 value={form.username}
-                onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
+                invalid={Boolean(visibleValidation.username)}
+                onBlur={() => setTouched((current) => (current.username ? current : { ...current, username: true }))}
+                onChange={(event) => {
+                  setTouched((current) => (current.username ? current : { ...current, username: true }));
+                  setForm((current) => ({ ...current, username: event.target.value }));
+                }}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -1079,13 +1108,18 @@ export default function CredentialsPage() {
                 label={t('credentialsPage.password')}
                 required={!editing || typeChanged}
                 hint={editing && !typeChanged ? t('credentialsPage.leaveSecretBlank') : undefined}
-                error={validation.password ? t(validation.password) : undefined}
+                error={visibleValidation.password ? t(visibleValidation.password) : undefined}
               >
                 <Input
                   id="credential-form-password"
                   type="password"
                   value={form.password}
-                  onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+                  invalid={Boolean(visibleValidation.password)}
+                  onBlur={() => setTouched((current) => (current.password ? current : { ...current, password: true }))}
+                  onChange={(event) => {
+                    setTouched((current) => (current.password ? current : { ...current, password: true }));
+                    setForm((current) => ({ ...current, password: event.target.value }));
+                  }}
                   autoComplete="new-password"
                   spellCheck={false}
                 />
@@ -1107,7 +1141,7 @@ export default function CredentialsPage() {
           <FormField
             label={t('credentialsPage.usages')}
             required
-            error={validation.usages ? t(validation.usages) : undefined}
+            error={visibleValidation.usages ? t(visibleValidation.usages) : undefined}
           >
             <div
               id="credential-form-usages"
@@ -1133,8 +1167,8 @@ export default function CredentialsPage() {
           {form.type === 'private_key' ? (
             <FormField
               label={t('credentialsPage.privateKey')}
-              required
-              error={validation.privateKey ? t(validation.privateKey) : undefined}
+              required={!editing || typeChanged}
+              error={visibleValidation.privateKey ? t(visibleValidation.privateKey) : undefined}
             >
               <CodeEditor
                 id="credential-form-privateKey"
@@ -1143,7 +1177,10 @@ export default function CredentialsPage() {
                 ariaLabel={t('credentialsPage.privateKey')}
                 height={220}
                 minHeight={140}
-                onChange={(value) => setForm((current) => ({ ...current, privateKey: value }))}
+                onChange={(value) => {
+                  setTouched((current) => (current.privateKey ? current : { ...current, privateKey: true }));
+                  setForm((current) => ({ ...current, privateKey: value }));
+                }}
               />
             </FormField>
           ) : null}
@@ -1153,8 +1190,8 @@ export default function CredentialsPage() {
           ) : editing ? (
             <InfoBar tone="info">{t('credentialsPage.blankSecretKeepsCurrent')}</InfoBar>
           ) : null}
-          {validationMessages.length > 0 ? (
-            <InfoBar tone="warning">{validationMessages[0]}</InfoBar>
+          {visibleValidationMessages.length > 0 ? (
+            <InfoBar tone="warning">{visibleValidationMessages[0]}</InfoBar>
           ) : null}
           {actionError ? <InfoBar tone="danger">{actionError}</InfoBar> : null}
         </form>

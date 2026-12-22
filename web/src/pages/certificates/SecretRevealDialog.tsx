@@ -19,6 +19,7 @@ export interface SecretRevealDialogProps {
   title: string;
   loading?: boolean;
   error?: string;
+  errorTitle?: string;
   items?: SecretRevealItem[];
   onRetry?: () => void;
 }
@@ -51,6 +52,7 @@ export function SecretRevealDialog({
   title,
   loading = false,
   error = '',
+  errorTitle,
   items = [],
   onRetry,
 }: SecretRevealDialogProps) {
@@ -107,7 +109,7 @@ export function SecretRevealDialog({
         {!loading && error ? (
           <InfoBar
             tone="danger"
-            title={t('certificatesPage.loadFailed')}
+            title={errorTitle ?? t('certificatesPage.loadFailed')}
           >
             <p>{error}</p>
             {onRetry ? (

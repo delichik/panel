@@ -120,16 +120,20 @@ describe('DnsPage – domain list and records', () => {
     expect(await screen.findByText('www')).toBeInTheDocument();
     expect(mocks.dns.listRecords).toHaveBeenCalledWith('d1', expect.anything());
 
-    /* Create a record: the dialog validates content, then posts the normalized input. */
+    /* Create a record: errors stay hidden until interacted with or blurred. */
     await user.click(screen.getByRole('button', { name: 'Add record' }));
     const createDialog = await screen.findByRole('dialog');
     const createButton = within(createDialog).getByRole('button', { name: 'Create' });
     expect(createButton).toBeDisabled();
-    expect(within(createDialog).getByText('Record content is required.')).toBeInTheDocument();
+    expect(within(createDialog).queryByText('Record content is required.')).not.toBeInTheDocument();
 
     const nameInput = within(createDialog).getByLabelText(/^Name\b/);
     expect(nameInput).toHaveValue('@');
-    await user.type(within(createDialog).getByLabelText(/^Content\b/), '198.51.100.7');
+    const createContentInput = within(createDialog).getByLabelText(/^Content\b/);
+    await user.click(createContentInput);
+    await user.tab();
+    expect(within(createDialog).getByText('Record content is required.')).toBeInTheDocument();
+    await user.type(createContentInput, '198.51.100.7');
     expect(createButton).toBeEnabled();
     await user.click(createButton);
 
@@ -211,13 +215,21 @@ describe('DnsPage – domain list and records', () => {
     const dialog = await screen.findByRole('dialog');
     const createButton = within(dialog).getByRole('button', { name: 'Create' });
     expect(createButton).toBeDisabled();
-    expect(within(dialog).getByText('Domain name is required.')).toBeInTheDocument();
-    expect(within(dialog).getByText('API token is required.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Domain name is required.')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('API token is required.')).not.toBeInTheDocument();
 
     const nameInput = within(dialog).getByLabelText(/^Domain name\b/);
+    await user.click(nameInput);
+    await user.tab();
+    expect(within(dialog).getByText('Domain name is required.')).toBeInTheDocument();
     await user.type(nameInput, 'not a domain');
     expect(within(dialog).getByText('Enter a valid domain name such as example.com.')).toBeInTheDocument();
     expect(createButton).toBeDisabled();
+
+    const tokenInput = within(dialog).getByLabelText(/^API token\b/);
+    await user.click(tokenInput);
+    await user.tab();
+    expect(within(dialog).getByText('API token is required.')).toBeInTheDocument();
 
     await user.clear(nameInput);
     await user.type(nameInput, 'panel.example.org');
