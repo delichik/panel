@@ -1012,8 +1012,8 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                         disabled={Boolean(saving)}
                         onChange={(event) => setAssetKind(event.target.value === 'uploaded_bundle' ? 'uploaded_bundle' : 'uploaded_file')}
                         options={[
-                          { value: 'uploaded_file', label: t('applicationsPage.staticAsset') },
-                          { value: 'uploaded_bundle', label: t('applicationsPage.staticAssets') },
+                          { value: 'uploaded_file', label: t('applicationsPage.sourceType.uploaded_file') },
+                          { value: 'uploaded_bundle', label: t('applicationsPage.sourceType.uploaded_bundle') },
                         ]}
                       />
                     </FormField>
