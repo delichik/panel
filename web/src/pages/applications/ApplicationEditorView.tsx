@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   Download,
   FileArchive,
   File as FileIcon,
@@ -37,7 +36,6 @@ import {
   useToast,
 } from '@/components/ui';
 import { useErrorDialog } from '@/components/ui/errorDialog';
-import { Page, PageBody, PageHeader } from '@/components/layout/Page';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import type { ReverseProxyConfig } from '@/types/facilityApps';
@@ -759,90 +757,70 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
     </div>
   );
 
-  // ---- render --------------------------------------------------------------
-
-  if (loadState === 'loading') {
-    return (
-      <Page className="apps-editor-page">
-        <PageHeader title={isEdit ? t('applicationsPage.applicationEditor') : t('applicationsPage.createApplication')} description={t('applicationsPage.applicationEditorDescription')} />
-        <PageBody>
-          <div className="apps-editor-skeleton" aria-busy="true" aria-label={t('common.loading')}>
-            {Array.from({ length: 5 }, (_, index) => (
-              <div className="apps-skeleton-card" key={index}>
-                <div className="apps-skeleton-line apps-skeleton-line--title" />
-                <div className="apps-skeleton-line" />
-                <div className="apps-skeleton-line apps-skeleton-line--short" />
-              </div>
-            ))}
-          </div>
-        </PageBody>
-      </Page>
-    );
-  }
-
-  if (loadState === 'error') {
-    return (
-      <Page className="apps-editor-page">
-        <PageHeader
-          title={isEdit ? t('applicationsPage.applicationEditor') : t('applicationsPage.createApplication')}
-          description={t('applicationsPage.applicationEditorDescription')}
-          back={
-            <Button size="sm" variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => requestLeave({ type: 'cancel' })}>
-              {t('appsUi.backToApps')}
-            </Button>
-          }
-        />
-        <PageBody>
-          <div className="apps-editor-error">
-            <InfoBar tone="danger" title={t('appsUi.editor.loadFailed')}>
-              {loadError || t('applicationsPage.editorStartFailed')}
-            </InfoBar>
-            <div className="apps-editor-error-actions">
-              <Button variant="secondary" icon={<RefreshCcw size={14} />} onClick={() => setReloadKey((key) => key + 1)}>
-                {t('common.retry')}
-              </Button>
-              <Button variant="ghost" onClick={() => requestLeave({ type: 'cancel' })}>
-                {t('appsUi.backToApps')}
-              </Button>
-            </div>
-          </div>
-        </PageBody>
-      </Page>
-    );
-  }
+  const editorTitle = isEdit ? t('applicationsPage.applicationEditor') : t('applicationsPage.createApplication');
 
   return (
-    <Page className="apps-editor-page">
-      <PageHeader
-        eyebrow={t('applicationsPage.applications')}
-        title={isEdit ? t('applicationsPage.applicationEditor') : t('applicationsPage.createApplication')}
+    <>
+      <Dialog
+        variant="page"
+        size="xl"
+        bodyFlush
+        open
+        dismissible={!saving}
+        onOpenChange={(next) => {
+          if (!next) requestLeave({ type: 'cancel' });
+        }}
+        title={editorTitle}
         description={t('applicationsPage.applicationEditorDescription')}
-        back={
-          <Button size="sm" variant="ghost" icon={<ArrowLeft size={16} />} disabled={saving} onClick={() => requestLeave({ type: 'cancel' })}>
-            {t('appsUi.backToApps')}
-          </Button>
-        }
-        actions={saveActions}
-      />
-      <PageBody>
-        {!canEdit ? (
-          <InfoBar tone="warning" title={t('appsUi.editor.readOnlyTitle')}>
-            {t('appsUi.editor.noPermission')}
-          </InfoBar>
-        ) : null}
-        <form
-          ref={formRef}
-          className="apps-editor"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void runSave();
-          }}
-          noValidate
-        >
-          <div className="apps-editor-main">
-            <fieldset className="apps-editor-fieldset" disabled={!canEdit || saving}>
-              {/* Identity ------------------------------------------------- */}
-              <section className="apps-card" aria-labelledby="apps-editor-identity-title">
+        headerActions={loadState === 'ready' ? saveActions : undefined}
+        closeLabel={t('common.close')}
+        className="apps-editor-dialog"
+      >
+        <div className="apps-editor-scroll">
+          {loadState === 'loading' ? (
+            <div className="apps-editor-skeleton" aria-busy="true" aria-label={t('common.loading')}>
+              {Array.from({ length: 5 }, (_, index) => (
+                <div className="apps-skeleton-card" key={index}>
+                  <div className="apps-skeleton-line apps-skeleton-line--title" />
+                  <div className="apps-skeleton-line" />
+                  <div className="apps-skeleton-line apps-skeleton-line--short" />
+                </div>
+              ))}
+            </div>
+          ) : loadState === 'error' ? (
+            <div className="apps-editor-error">
+              <InfoBar tone="danger" title={t('appsUi.editor.loadFailed')}>
+                {loadError || t('applicationsPage.editorStartFailed')}
+              </InfoBar>
+              <div className="apps-editor-error-actions">
+                <Button variant="secondary" icon={<RefreshCcw size={14} />} onClick={() => setReloadKey((key) => key + 1)}>
+                  {t('common.retry')}
+                </Button>
+                <Button variant="ghost" onClick={() => requestLeave({ type: 'cancel' })}>
+                  {t('appsUi.backToApps')}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {!canEdit ? (
+                <InfoBar tone="warning" title={t('appsUi.editor.readOnlyTitle')}>
+                  {t('appsUi.editor.noPermission')}
+                </InfoBar>
+              ) : null}
+              <form
+                ref={formRef}
+                className="apps-editor"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void runSave();
+                }}
+                noValidate
+              >
+                <div className="apps-editor-main">
+                  <fieldset className="apps-editor-fieldset" disabled={!canEdit || saving}>
+                    {/* Identity ------------------------------------------------- */}
+                    <section className="apps-card" aria-labelledby="apps-editor-identity-title">
                 <div className="apps-section-head">
                   <h2 id="apps-editor-identity-title">{t('applicationsPage.panelIdentity')}</h2>
                   <p className="apps-muted-text">{isEdit ? t('applicationsPage.editRuntimeHint') : t('applicationsPage.createFastPathHint')}</p>
@@ -1385,9 +1363,12 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
                 </Button>
               </div>
             </div>
-          </aside>
-        </form>
-      </PageBody>
+              </aside>
+            </form>
+            </>
+          )}
+        </div>
+      </Dialog>
 
       {/* Dialog hosts */}
       <EnvRowDialog
@@ -1503,6 +1484,6 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
       >
         <ApplicationsDiagnosticsList items={diagnostics} emptyText={t('applicationsPage.noDiagnostics')} />
       </Dialog>
-    </Page>
+    </>
   );
 }

@@ -168,6 +168,7 @@ export function useModalDialog({
 
   const handleCancel = useCallback((event: SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
+    event.stopPropagation();
     if (dismissibleRef.current) onOpenChangeRef.current(false);
   }, []);
 

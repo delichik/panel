@@ -16,29 +16,13 @@
   min-height: 0;
 }
 
-.cert-viewport {
-  position: relative;
-  display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-}
-
 .cert-layer {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  grid-area: 1 / 1;
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-}
-
-.cert-layer[inert],
-.cert-layer[aria-hidden="true"] {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 .cert-sr-only {
@@ -228,11 +212,7 @@
   flex: 0 0 auto;
 }
 
-/* ── detail layer ────────────────────────────────────────────────────────── */
-.cert-layer--detail {
-  overflow: auto;
-}
-
+/* ── detail card dialog ─────────────────────────────────────────────────── */
 .cert-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -567,10 +547,6 @@
     height: auto;
   }
 
-  .cert-viewport {
-    min-height: 420px;
-  }
-
   .cert-search {
     flex: 1 1 100%;
     width: 100%;
@@ -578,10 +554,6 @@
 
   .cert-table-region .ui-table-wrap.fill-scroll {
     min-height: 180px;
-  }
-
-  .cert-layer--detail {
-    overflow: visible;
   }
 
   .cert-form-grid,

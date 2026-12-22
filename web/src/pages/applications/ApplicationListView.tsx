@@ -47,6 +47,7 @@ interface RowEnrichment {
 }
 
 export interface ApplicationListViewProps {
+  refreshToken?: number;
   onCreate: () => void;
   onOpenDetail: (applicationId: string, search: URLSearchParams) => void;
 }
@@ -55,7 +56,7 @@ export interface ApplicationListViewProps {
  * `/applications/apps` list (UI-APP-001/002/004/005/006/009/024).
  * URL state: `search`, `page`, `application` (highlighted selection).
  */
-export function ApplicationListView({ onCreate, onOpenDetail }: ApplicationListViewProps) {
+export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail }: ApplicationListViewProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const toast = useToast();
@@ -149,6 +150,14 @@ export function ApplicationListView({ onCreate, onOpenDetail }: ApplicationListV
       abortRef.current?.abort();
     };
   }, [load]);
+
+  const lastRefreshTokenRef = useRef(refreshToken);
+  useEffect(() => {
+    if (refreshToken !== lastRefreshTokenRef.current) {
+      lastRefreshTokenRef.current = refreshToken;
+      if (refreshToken > 0) void load(true);
+    }
+  }, [refreshToken, load]);
 
   // Per-row image enrichment: summaries may omit `imageReference`; fetch the
   // full detail lazily per row and show a skeleton until it resolves.

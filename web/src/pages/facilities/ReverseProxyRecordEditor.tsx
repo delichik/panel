@@ -667,6 +667,7 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
       title={title}
       description={t('applicationsPage.facilityRecordEditorDescription')}
       onBack={requestClose}
+      dismissible={!saving}
       actions={
         <div className="fac-actions">
           <Button size="sm" variant="secondary" onClick={requestClose} disabled={Boolean(saving)}>

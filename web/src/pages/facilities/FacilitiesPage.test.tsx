@@ -90,4 +90,13 @@ describe('FacilitiesPage', () => {
     });
     expect(mocks.reverseProxy.getConfig).not.toHaveBeenCalled();
   });
+
+  it('keeps the catalog mounted behind known facility card dialogs', async () => {
+    mocks.metrics.overview.mockResolvedValue({ servers: [] });
+    renderPage('/applications/facility-apps/metrics');
+
+    expect(await screen.findByRole('dialog', { name: translate('facilitiesPage.kind.metrics.title') })).toBeInTheDocument();
+    expect(screen.getByText(translate('facilitiesPage.catalog.kinds.reverseProxy.title'))).toBeInTheDocument();
+    expect(screen.getByText(translate('facilitiesPage.catalog.kinds.storageShare.title'))).toBeInTheDocument();
+  });
 });

@@ -131,17 +131,24 @@ describe('ApplicationsPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('location').textContent).toBe('/applications/apps/app-storefront?search=store');
     });
-    expect(await screen.findByText('edge-sgp-01')).toBeTruthy();
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    expect(await within(detailDialog).findByText('edge-sgp-01')).toBeTruthy();
+
+    await user.click(within(detailDialog).getByRole('button', { name: translate('common.close') }));
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe('/applications/apps?search=store');
+    });
   });
 
   it('requires confirmation before stopping an application and reports the accepted request', async () => {
     const user = userEvent.setup();
     renderPage('/applications/apps/app-storefront');
 
-    expect(await screen.findByText('edge-sgp-01')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: translate('applicationsPage.disable') }));
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    expect(await within(detailDialog).findByText('edge-sgp-01')).toBeTruthy();
+    await user.click(within(detailDialog).getByRole('button', { name: translate('applicationsPage.disable') }));
 
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog', { name: translate('applicationsPage.disable') });
     expect(mocks.applications.stop).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: translate('applicationsPage.disable') }));
 

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
-  ArrowLeft,
   Download,
   FileText,
   History,
@@ -24,6 +23,7 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   FormField,
   InfoBar,
@@ -37,7 +37,6 @@ import {
   useToast,
 } from '@/components/ui';
 import { useErrorDialog } from '@/components/ui/errorDialog';
-import { Page, PageBody, PageHeader } from '@/components/layout/Page';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import { formatDateTime } from '@/utils/datetime';
@@ -262,14 +261,15 @@ export interface ApplicationDetailViewProps {
   applicationId: string;
   onBack: () => void;
   onOpenEdit: (applicationId: string) => void;
+  onMutated?: () => void;
 }
 
 /**
- * Application detail page (UI-APP-002/003/004/005/006/008/009/010/011/024).
+ * Application detail card dialog (UI-APP-002/003/004/005/006/008/009/010/011/024).
  * Owns the tab state in the URL, runtime polling, lifecycle actions and the
  * persistent-data / delete workflows.
  */
-export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: ApplicationDetailViewProps) {
+export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMutated }: ApplicationDetailViewProps) {
   const { t } = useI18n();
   const toast = useToast();
   const notifyError = useErrorDialog();
@@ -470,6 +470,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
         const id = result?.operationId || result?.deploymentId || result?.taskId || '';
         toast.success(id ? t(successKey, { id }) : t(`${successKey}Noop`));
       }
+      onMutated?.();
     } catch (err) {
       notifyError(t('appsUi.action.failed'), err);
     } finally {
@@ -497,6 +498,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
       const committed = await applicationsApi.commitEditSession(patched, preview);
       sessionId = '';
       setApp(committed.application);
+      onMutated?.();
       toast.success(t('v3.common.saved'));
     } catch (err) {
       if (sessionId) await applicationsApi.discardEditSession(sessionId).catch(() => {});
@@ -532,6 +534,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
       await applicationsApi.delete(applicationId, deletePersistent);
       toast.success(t('applicationsPage.deleted'));
       setDeleteOpen(false);
+      onMutated?.();
       onBack();
     } catch (err) {
       notifyError(t('appsUi.delete.failed'), err);
@@ -571,6 +574,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
       setRestoreOpen(false);
       setRestoreFile(null);
       if (restoreInputRef.current) restoreInputRef.current.value = '';
+      onMutated?.();
     } catch (err) {
       notifyError(t('appsUi.data.restoreFailed'), err);
     } finally {
@@ -584,45 +588,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
   const dataNodes = app?.persistentServers ?? [];
   const persistent = Boolean(app?.hasPersistentData || app?.persistentPath);
 
-  if (detailLoading && !app) {
-    return (
-      <Page>
-        <PageHeader
-          back={<Button variant="ghost" size="sm" icon={<ArrowLeft size={16} />} onClick={onBack}>{t('appsUi.backToApps')}</Button>}
-          title={t('routes.applications.title')}
-        />
-        <PageBody>
-          <div className="apps-stack" aria-busy="true" aria-label={t('v3.common.loading')}>
-            <Skeleton height={40} />
-            <Skeleton height={140} />
-            <Skeleton height={220} />
-          </div>
-        </PageBody>
-      </Page>
-    );
-  }
-
-  if (detailError && !app) {
-    return (
-      <Page>
-        <PageHeader
-          back={<Button variant="ghost" size="sm" icon={<ArrowLeft size={16} />} onClick={onBack}>{t('appsUi.backToApps')}</Button>}
-          title={t('routes.applications.title')}
-        />
-        <PageBody>
-          <EmptyState
-            title={t('common.loadFailed')}
-            description={detailError}
-            action={<Button variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading} onClick={() => void loadDetail()}>{t('v3.common.retry')}</Button>}
-          />
-        </PageBody>
-      </Page>
-    );
-  }
-
-  if (!app) return null;
-
-  const detailActions = (
+  const detailActions = app ? (
     <div className="apps-detail-actions">
       <Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading || runtimeLoading} onClick={() => void reloadAll()}>{t('v3.common.refresh')}</Button>
       <Button size="sm" variant="secondary" icon={<ScrollText size={14} />} onClick={() => setLogsOpen(true)}>{t('applicationsPage.logs')}</Button>
@@ -643,91 +609,120 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
         <Button size="sm" variant="danger" icon={<Trash2 size={14} />} loading={busy === 'delete-prepare'} disabled={!canEdit || busy !== ''} onClick={() => void requestDelete()}>{t('v3.common.delete')}</Button>
       ) : null}
     </div>
-  );
+  ) : null;
 
-  const tabItems = [
+  const tabItems = app ? [
     { value: 'runtime', label: t('applicationsPage.runtime') },
     { value: 'routes', label: t('applicationsPage.routes'), badge: app.reverseProxy?.length ? String(app.reverseProxy.length) : undefined },
     { value: 'files', label: t('applicationsPage.files'), badge: files.length ? String(files.length) : undefined },
     { value: 'containerFiles', label: t('applicationsPage.containerFiles') },
     { value: 'data', label: t('applicationsPage.persistentData') },
-  ];
+  ] : [];
+
+  const dialogTitle = app ? (
+    <span className="apps-title-row">
+      <span className="apps-title-row__name">{app.name}</span>
+      <StatusBadge status={applicationStatus(app, runtime)} domain="generic" label={app.enabled ? t('applicationsPage.status.enabled') : t('applicationsPage.status.disabled')} tone={app.enabled ? 'success' : 'neutral'} />
+      {nodeCounts.healthy > 0 ? <Badge tone="success">{t('appsUi.bucket.healthy', { count: nodeCounts.healthy })}</Badge> : null}
+      {nodeCounts.abnormal > 0 ? <Badge tone="danger">{t('appsUi.bucket.abnormal', { count: nodeCounts.abnormal })}</Badge> : null}
+      {nodeCounts.deploying > 0 ? <Badge tone="warning">{t('appsUi.bucket.deploying', { count: nodeCounts.deploying })}</Badge> : null}
+    </span>
+  ) : t('routes.applications.title');
+
+  const dialogDescription = app?.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : undefined;
 
   return (
-    <Page>
-      <PageHeader
-        back={<Button variant="ghost" size="sm" icon={<ArrowLeft size={16} />} onClick={onBack}>{t('appsUi.backToApps')}</Button>}
-        title={(
-          <span className="apps-title-row">
-            <span className="apps-title-row__name">{app.name}</span>
-            <StatusBadge status={applicationStatus(app, runtime)} domain="generic" label={app.enabled ? t('applicationsPage.status.enabled') : t('applicationsPage.status.disabled')} tone={app.enabled ? 'success' : 'neutral'} />
-            {nodeCounts.healthy > 0 ? <Badge tone="success">{t('appsUi.bucket.healthy', { count: nodeCounts.healthy })}</Badge> : null}
-            {nodeCounts.abnormal > 0 ? <Badge tone="danger">{t('appsUi.bucket.abnormal', { count: nodeCounts.abnormal })}</Badge> : null}
-            {nodeCounts.deploying > 0 ? <Badge tone="warning">{t('appsUi.bucket.deploying', { count: nodeCounts.deploying })}</Badge> : null}
-          </span>
-        )}
-        description={app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : undefined}
-        actions={detailActions}
-      />
-      <PageBody>
-        <div className="apps-stack">
-          {detailError ? (
-            <InfoBar tone="warning" closable onClose={() => setDetailError('')}>
-              {detailError}
-            </InfoBar>
-          ) : null}
-          {planningError ? (
-            <InfoBar tone="danger" title={t('appsUi.detail.planningBlocked')}>
-              <div className="apps-inline-error">
-                <span>{planningError.message}</span>
-                <span className="apps-inline-error__actions">
-                  <Link className="apps-link" to={eventsPath({ resourceType: 'application', resourceId: app.id, operationId: planningError.operationId })}>
-                    <Activity size={13} aria-hidden="true" /> {t('appsUi.detail.viewOperation')}
-                  </Link>
-                  <Link className="apps-link" to={logsPath({ operationId: planningError.operationId, level: 'info,warning,error' })}>
-                    <ScrollText size={13} aria-hidden="true" /> {t('appsUi.detail.viewLogs')}
-                  </Link>
-                </span>
-              </div>
-            </InfoBar>
-          ) : null}
-          {app.reconcileStopped ? (
-            <InfoBar tone="warning" title={t('appsUi.detail.reconcileStopped')}>{t('applicationsPage.reconcileStoppedHint')}</InfoBar>
-          ) : null}
-          {app.lastError && !planningError ? (
-            <InfoBar tone="danger" title={t('appsUi.detail.lastError')}>{app.lastError}</InfoBar>
-          ) : null}
-
-          <section className="apps-card apps-overview">
-            <header className="apps-card__head">
-              <h2 className="apps-card__title-text">{t('appsUi.detail.overview')}</h2>
-              <div className="apps-autoupdate">
-                <Switch
-                  checked={app.autoUpdateEnabled !== false}
-                  disabled={!canEdit || busy !== ''}
-                  label={t('appsUi.detail.autoUpdate')}
-                  description={t('appsUi.detail.autoUpdateHint')}
-                  onChange={(next) => void changeAutoUpdate(next)}
-                />
-              </div>
-            </header>
-            <PropertyList
-              columns={2}
-              items={[
-                { label: t('applicationsPage.image'), value: app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : '—', wide: true },
-                { label: t('applicationsPage.namespace'), value: app.namespace || '—', mono: true },
-                { label: t('appsUi.detail.generation'), value: String(app.generation ?? '—') },
-                { label: t('appsUi.detail.deploymentTargets'), value: app.deploymentMode === 'all' ? t('applicationsPage.allServers') : (app.deploymentServers ?? []).map((id) => serverNames[id] || id).join(', ') || '—' },
-                { label: t('appsUi.detail.updatedAt'), value: formatDateTime(app.updatedAt, '—') },
-                { label: t('appsUi.detail.persistentPath'), value: app.persistentPath || '—', mono: true },
-                { label: t('appsUi.detail.backup'), value: app.backupEnabled ? t('appsUi.detail.enabledOn') : t('appsUi.detail.enabledOff') },
-              ]}
-            />
-          </section>
-
-          <div className="apps-tabs-shell">
-            <Tabs tabs={tabItems} value={tab} onChange={changeTab} ariaLabel={t('appsUi.detail.tabsLabel')} idPrefix="applications-tab" />
+    <>
+      <Dialog
+        variant="page"
+        size="xl"
+        bodyFlush
+        open
+        onOpenChange={(next) => { if (!next) onBack(); }}
+        title={dialogTitle}
+        description={dialogDescription}
+        closeLabel={t('common.close')}
+        className="apps-detail-dialog"
+      >
+        {detailLoading && !app ? (
+          <div className="apps-detail-scroll">
+            <div className="apps-stack" aria-busy="true" aria-label={t('v3.common.loading')}>
+              <Skeleton height={40} />
+              <Skeleton height={140} />
+              <Skeleton height={220} />
+            </div>
           </div>
+        ) : detailError && !app ? (
+          <div className="apps-detail-scroll">
+            <EmptyState
+              title={t('common.loadFailed')}
+              description={detailError}
+              action={<Button variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading} onClick={() => void loadDetail()}>{t('v3.common.retry')}</Button>}
+            />
+          </div>
+        ) : app ? (
+          <div className="apps-detail-body">
+            <div className="apps-detail-topbar">
+              <div className="apps-detail-topbar__tabs">
+                <Tabs tabs={tabItems} value={tab} onChange={changeTab} ariaLabel={t('appsUi.detail.tabsLabel')} idPrefix="applications-tab" />
+              </div>
+              {detailActions}
+            </div>
+            <div className="apps-detail-scroll">
+              <div className="apps-stack">
+                {detailError ? (
+                  <InfoBar tone="warning" closable onClose={() => setDetailError('')}>
+                    {detailError}
+                  </InfoBar>
+                ) : null}
+                {planningError ? (
+                  <InfoBar tone="danger" title={t('appsUi.detail.planningBlocked')}>
+                    <div className="apps-inline-error">
+                      <span>{planningError.message}</span>
+                      <span className="apps-inline-error__actions">
+                        <Link className="apps-link" to={eventsPath({ resourceType: 'application', resourceId: app.id, operationId: planningError.operationId })}>
+                          <Activity size={13} aria-hidden="true" /> {t('appsUi.detail.viewOperation')}
+                        </Link>
+                        <Link className="apps-link" to={logsPath({ operationId: planningError.operationId, level: 'info,warning,error' })}>
+                          <ScrollText size={13} aria-hidden="true" /> {t('appsUi.detail.viewLogs')}
+                        </Link>
+                      </span>
+                    </div>
+                  </InfoBar>
+                ) : null}
+                {app.reconcileStopped ? (
+                  <InfoBar tone="warning" title={t('appsUi.detail.reconcileStopped')}>{t('applicationsPage.reconcileStoppedHint')}</InfoBar>
+                ) : null}
+                {app.lastError && !planningError ? (
+                  <InfoBar tone="danger" title={t('appsUi.detail.lastError')}>{app.lastError}</InfoBar>
+                ) : null}
+
+                <section className="apps-card apps-overview">
+                  <header className="apps-card__head">
+                    <h2 className="apps-card__title-text">{t('appsUi.detail.overview')}</h2>
+                    <div className="apps-autoupdate">
+                      <Switch
+                        checked={app.autoUpdateEnabled !== false}
+                        disabled={!canEdit || busy !== ''}
+                        label={t('appsUi.detail.autoUpdate')}
+                        description={t('appsUi.detail.autoUpdateHint')}
+                        onChange={(next) => void changeAutoUpdate(next)}
+                      />
+                    </div>
+                  </header>
+                  <PropertyList
+                    columns={2}
+                    items={[
+                      { label: t('applicationsPage.image'), value: app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : '—', wide: true },
+                      { label: t('applicationsPage.namespace'), value: app.namespace || '—', mono: true },
+                      { label: t('appsUi.detail.generation'), value: String(app.generation ?? '—') },
+                      { label: t('appsUi.detail.deploymentTargets'), value: app.deploymentMode === 'all' ? t('applicationsPage.allServers') : (app.deploymentServers ?? []).map((id) => serverNames[id] || id).join(', ') || '—' },
+                      { label: t('appsUi.detail.updatedAt'), value: formatDateTime(app.updatedAt, '—') },
+                      { label: t('appsUi.detail.persistentPath'), value: app.persistentPath || '—', mono: true },
+                      { label: t('appsUi.detail.backup'), value: app.backupEnabled ? t('appsUi.detail.enabledOn') : t('appsUi.detail.enabledOff') },
+                    ]}
+                  />
+                </section>
 
           {tab === 'runtime' ? (
             <section role="tabpanel" aria-labelledby="applications-tab-runtime" className="apps-tab-panel">
@@ -913,67 +908,74 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit }: App
               </div>
             </section>
           ) : null}
-        </div>
-      </PageBody>
-
-      <ApplicationLogsDialog open={logsOpen} applicationId={app.id} applicationName={app.name} onOpenChange={setLogsOpen} />
-
-      <ConfirmDialog
-        open={stopOpen}
-        onOpenChange={setStopOpen}
-        tone="danger"
-        title={t('applicationsPage.disable')}
-        description={t('appsUi.stop.description', { name: app.name })}
-        confirmLabel={t('applicationsPage.disable')}
-        cancelLabel={t('v3.common.cancel')}
-        loading={busy === 'stop'}
-        onConfirm={() => { setStopOpen(false); void runOperation('stop', () => applicationsApi.stop(applicationId), 'appsUi.stop.accepted'); }}
-      />
-
-      <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={(next) => { if (busy !== 'delete') setDeleteOpen(next); }}
-        tone="danger"
-        title={deletePersistent ? t('appsUi.delete.persistentTitle') : t('applicationsPage.deleteApplicationTitle')}
-        description={deletePersistent ? t('appsUi.delete.persistentDescription', { name: app.name }) : t('applicationsPage.deleteApplicationDescription', { name: app.name })}
-        confirmLabel={t('v3.common.delete')}
-        cancelLabel={t('v3.common.cancel')}
-        confirmDisabled={!deleteAcknowledge}
-        loading={busy === 'delete'}
-        onConfirm={() => { if (deleteAcknowledge) return confirmDelete(); return undefined; }}
-      >
-        {deletePersistent ? (
-          <InfoBar tone="danger" title={t('appsUi.delete.persistentImpactTitle')}>
-            {t('appsUi.delete.persistentImpact')}
-          </InfoBar>
+              </div>
+            </div>
+          </div>
         ) : null}
-        <Checkbox
-          checked={deleteAcknowledge}
-          onChange={(event) => setDeleteAcknowledge(event.target.checked)}
-          label={deletePersistent ? t('appsUi.delete.persistentCheckbox') : t('appsUi.delete.checkbox')}
-        />
-      </ConfirmDialog>
+      </Dialog>
 
-      <ConfirmDialog
-        open={restoreOpen}
-        onOpenChange={(next) => { if (!restoring) { setRestoreOpen(next); if (!next) { setRestoreFile(null); setRestoreAcknowledge(false); if (restoreInputRef.current) restoreInputRef.current.value = ''; } } }}
-        tone="danger"
-        title={t('applicationsPage.restorePersistentData')}
-        description={t('appsUi.restore.confirmDescription', { name: app.name, file: restoreFile?.name || '' })}
-        confirmLabel={t('applicationsPage.restorePersistentData')}
-        cancelLabel={t('v3.common.cancel')}
-        confirmDisabled={!restoreAcknowledge}
-        loading={restoring}
-        onConfirm={() => { if (restoreAcknowledge) return confirmRestore(); return undefined; }}
-      >
-        <InfoBar tone="warning">{t('appsUi.restore.impact')}</InfoBar>
-        <Checkbox
-          checked={restoreAcknowledge}
-          onChange={(event) => setRestoreAcknowledge(event.target.checked)}
-          label={t('appsUi.restore.checkbox')}
-        />
-      </ConfirmDialog>
-    </Page>
+      {app ? (
+        <>
+          <ApplicationLogsDialog open={logsOpen} applicationId={app.id} applicationName={app.name} onOpenChange={setLogsOpen} />
+
+          <ConfirmDialog
+            open={stopOpen}
+            onOpenChange={setStopOpen}
+            tone="danger"
+            title={t('applicationsPage.disable')}
+            description={t('appsUi.stop.description', { name: app.name })}
+            confirmLabel={t('applicationsPage.disable')}
+            cancelLabel={t('v3.common.cancel')}
+            loading={busy === 'stop'}
+            onConfirm={() => { setStopOpen(false); void runOperation('stop', () => applicationsApi.stop(applicationId), 'appsUi.stop.accepted'); }}
+          />
+
+          <ConfirmDialog
+            open={deleteOpen}
+            onOpenChange={(next) => { if (busy !== 'delete') setDeleteOpen(next); }}
+            tone="danger"
+            title={deletePersistent ? t('appsUi.delete.persistentTitle') : t('applicationsPage.deleteApplicationTitle')}
+            description={deletePersistent ? t('appsUi.delete.persistentDescription', { name: app.name }) : t('applicationsPage.deleteApplicationDescription', { name: app.name })}
+            confirmLabel={t('v3.common.delete')}
+            cancelLabel={t('v3.common.cancel')}
+            confirmDisabled={!deleteAcknowledge}
+            loading={busy === 'delete'}
+            onConfirm={() => { if (deleteAcknowledge) return confirmDelete(); return undefined; }}
+          >
+            {deletePersistent ? (
+              <InfoBar tone="danger" title={t('appsUi.delete.persistentImpactTitle')}>
+                {t('appsUi.delete.persistentImpact')}
+              </InfoBar>
+            ) : null}
+            <Checkbox
+              checked={deleteAcknowledge}
+              onChange={(event) => setDeleteAcknowledge(event.target.checked)}
+              label={deletePersistent ? t('appsUi.delete.persistentCheckbox') : t('appsUi.delete.checkbox')}
+            />
+          </ConfirmDialog>
+
+          <ConfirmDialog
+            open={restoreOpen}
+            onOpenChange={(next) => { if (!restoring) { setRestoreOpen(next); if (!next) { setRestoreFile(null); setRestoreAcknowledge(false); if (restoreInputRef.current) restoreInputRef.current.value = ''; } } }}
+            tone="danger"
+            title={t('applicationsPage.restorePersistentData')}
+            description={t('appsUi.restore.confirmDescription', { name: app.name, file: restoreFile?.name || '' })}
+            confirmLabel={t('applicationsPage.restorePersistentData')}
+            cancelLabel={t('v3.common.cancel')}
+            confirmDisabled={!restoreAcknowledge}
+            loading={restoring}
+            onConfirm={() => { if (restoreAcknowledge) return confirmRestore(); return undefined; }}
+          >
+            <InfoBar tone="warning">{t('appsUi.restore.impact')}</InfoBar>
+            <Checkbox
+              checked={restoreAcknowledge}
+              onChange={(event) => setRestoreAcknowledge(event.target.checked)}
+              label={t('appsUi.restore.checkbox')}
+            />
+          </ConfirmDialog>
+        </>
+      ) : null}
+    </>
   );
 }
 

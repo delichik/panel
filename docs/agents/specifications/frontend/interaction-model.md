@@ -105,11 +105,11 @@
 
 ## 附：对话框与浮层
 
-- `Dialog`（`web/src/components/ui/Dialog.tsx`）：原生 `<dialog>` 顶层显示；`sm` 400px / `md` 548px / `lg` 1024px / `xl` 1280px（`xl` 只读详情与日志超大浮窗，高上限 920px 且四周至少 16px，正文内部滚动）；`title`/`description`/`footer`/`closeLabel`；默认 `closeOnBackdrop=false`（遮罩点击不关闭，Esc 与关闭按钮可关）；`dismissible=false` 时提交中忽略 Esc 与关闭；`initialFocusRef` 可指定初始焦点；固定 header/footer、唯一可滚动 body，关闭后焦点归还触发点。打开期间锁定背景滚动。
+- `Dialog`（`web/src/components/ui/Dialog.tsx`）：原生 `<dialog>` 顶层显示；`sm` 400px / `md` 548px / `lg` 1024px / `xl` 1280px（`xl` 只读详情与日志超大浮窗，高上限 920px 且四周至少 16px，正文内部滚动）；`variant="page"` 用于卡片式二级页面（默认 `xl`，顶栏固定、中大屏内部滚动、`<768px` 恢复 `calc(100vw - 8px)`/`calc(100dvh - 8px)` 自然滚动，背景保留主列表/目录页），支持 `headerActions`（渲染于关闭按钮前）与 `bodyFlush`（去除默认正文内边距以配合内部滚动容器/吸顶表头）；`title`/`description`/`footer`/`closeLabel`；默认 `closeOnBackdrop=false`（遮罩点击不关闭，Esc 与关闭按钮可关）；`dismissible=false` 时提交中忽略 Esc 与关闭；`initialFocusRef` 可指定初始焦点；固定 header/footer、唯一可滚动 body，关闭后焦点归还触发点。打开期间锁定背景滚动。
 - `ConfirmDialog`：基于 `Dialog`，`tone` 默认 `danger`（实心危险确认、初始焦点取消），`loading` 时不可关闭；必须传 `confirmLabel`/`cancelLabel`，影响说明用 `description`/`children`。不可逆/危险操作必须用它，普通编辑用标准 `Dialog` 承载完整字段表单。
 - `Drawer`：`side` 左/右（默认右）、`width` 默认 440px、窄屏不超过视口；同样默认 `closeOnBackdrop=false`、Esc/关闭按钮/焦点归还/滚动锁；窄屏导航抽屉与注册表详情复用。
 - `Popover` / `Menu`：传送/顶层定位并按触发控件对齐、视口边界收敛；`Menu` 项为 `role="menuitem"`，支持 ArrowUp/ArrowDown/Home/End/Enter/Space，Esc/Tab/外部点击关闭并把焦点还给触发器，`href` 项渲染真实链接，`aria-disabled` 项不可聚焦。`Popover` 支持 `trigger`/`open`/`onOpenChange`/`side`/`align` 等（见 `Popover.tsx`），左侧/下方碰撞收敛由 `anchored.ts` 计算。
-- 多浮层同时打开时只有最上层响应 Escape/焦点模型；嵌套浮层的层栈由 `components/ui/modal.ts`（`pushLayer`/`removeLayer`/`isTopLayer`）与 `anchored.ts` 管理；页面不要手写全局 `z-index` 层级或自建焦点陷阱。
+- 多浮层同时打开时只有最上层响应 Escape/焦点模型；嵌套浮层的层栈由 `components/ui/modal.ts`（`pushLayer`/`removeLayer`/`isTopLayer`）与 `anchored.ts` 管理，`handleCancel` 调用 `event.stopPropagation()` 防止嵌套 `<dialog>` 的合成 cancel 事件冒泡到外层卡片 `Dialog`；页面不要手写全局 `z-index` 层级或自建焦点陷阱。
 - `Tooltip` 当前**没有**共享实现；需要说明的图标按钮用 `aria-label` + `title`，或使用 `InfoBar`/说明文字，不新写页面私有 Tooltip 样式。
 - 所有浮层视觉由 `ui.css` 的 token 统一（`--color-surface-overlay`/`--shadow-overlay`/`--radius-panel` 等），页面不自造浮层样式；浮层动画成对实现且不得改变焦点时序与键盘模型。
 - 旧 `web/src/composables/useOverlayBehavior.ts` 仅作归档残留，不再作为新组件依赖；新浮层组合 `Dialog`/`Drawer`/`Popover`/`Menu` 即可复用最新的模态和锚定实现。

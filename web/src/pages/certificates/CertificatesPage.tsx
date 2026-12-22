@@ -23,6 +23,7 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   IconButton,
   InfoBar,
@@ -1621,33 +1622,15 @@ export default function CertificatesPage() {
   return (
     <Page className="cert-page">
       <PageHeader
-        title={showDetail ? detailTitle || t('common.loading') : modeTitle}
-        description={showDetail ? detailDescription : modeDescription}
-        actions={showDetail ? detailActions : toolbarActions}
-        back={
-          showDetail ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              icon={<ArrowLeft aria-hidden="true" />}
-              onClick={closeDetail}
-            >
-              {t('common.backToList')}
-            </Button>
-          ) : undefined
-        }
+        title={modeTitle}
+        description={modeDescription}
+        actions={toolbarActions}
       />
       <PageBody fill className="cert-body">
-        <div className="cert-viewport">
-          {/* List layer: stays mounted so switching to a detail keeps filters,
-              scroll and query state. Hidden from pointer / AT while detail is open. */}
-          <section
-            className="cert-layer"
-            aria-label={t('certificatesPage.sectionTabs')}
-            aria-hidden={showDetail || undefined}
-            inert={showDetail}
-          >
+        <section
+          className="cert-layer"
+          aria-label={t('certificatesPage.sectionTabs')}
+        >
             <Tabs
               tabs={modeTabs}
               value={mode}
@@ -1901,19 +1884,25 @@ export default function CertificatesPage() {
                 />
               ) : null}
             </div>
-          </section>
-
-          {/* Detail layer: only reachable through `?selected=<id>`. */}
-          <section
-            className="cert-layer cert-layer--detail"
-            aria-label={detailTitle || t('common.details')}
-            aria-hidden={!showDetail || undefined}
-            inert={!showDetail}
-          >
-            {renderDetail()}
-          </section>
-        </div>
+        </section>
       </PageBody>
+
+      {/* Detail card dialog: driven by `?selected=<id>`. */}
+      <Dialog
+        variant="page"
+        size="xl"
+        open={showDetail}
+        onOpenChange={(open) => {
+          if (!open) closeDetail();
+        }}
+        title={detailTitle || t('common.loading')}
+        description={detailDescription}
+        headerActions={detailActions}
+        closeLabel={t('common.close')}
+        className="cert-detail-dialog"
+      >
+        {renderDetail()}
+      </Dialog>
 
       <IssueDialog
         open={dialog === 'issue'}

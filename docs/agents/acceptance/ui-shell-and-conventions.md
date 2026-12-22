@@ -153,7 +153,20 @@
 - **外观连续切换**（`UI-SHELL-020/063`）：写入统一串行（按点击顺序提交，只有最新意图可提交响应/回滚）；`fetchAppearance` 等待在途写入并丢弃迟到 GET；`AppearanceFlyout` 保存期间不再丢点击，只累计在途写入并在全部结束后清除 `aria-busy`。回滚目标是最近一次服务端确认态。覆盖：`design/appearance.test.ts`（12 例）与 `components/layout/__tests__/AppearanceFlyout.test.tsx`（2 例）。
 - **折线图空白/颜色**（`UI-SRV-026/027`、`UI-FAC-018`）：`MetricChart` 自带根与宿主尺寸（176px）与 tooltip 样式，不依赖 `servers.css` 是否加载；`normalizeColorForCanvas` 将 Chromium 的 `color(srgb …)` 计算值规范化为 ECharts/zrender 可解析的 `rgb()`；`appendToBody` 的 tooltip 占位节点在首次显示前 `display:none`，避免 2px 空边框累计撑高文档，显示时由 ECharts 的内联 `display:block` 恢复。覆盖：`MetricChart.test.tsx`（16 例）与 `utils/cssColor.test.ts`（7 例）。
 - **滚动链**（`UI-SHELL-012/013/064`）：`useContentWheelForward` 在指针位于可滚动内层时交原生滚动，到顶/底后按自然祖先把剩余 delta 交给外层及页面并只在实际滚动时 `preventDefault`；`shell.css` 将页面正文、表格、日志、设置正文等主滚动容器的纵向 overscroll 恢复为 `auto`，但 `Dialog`/`Drawer`/导航/浮层仍保持 `contain`。覆盖：`composables/useContentWheelForward.test.tsx`（17 例）及真实 390/1440 滚轮探测。
-- **只读超大浮窗统一**（`UI-SHELL-039/058/059`）：`Dialog size="xl"` 为 1280×920 上限、视口四周 16px 安全边距、固定 header/footer、唯一正文内部滚动；服务器详情、事件详情、日志详情、应用容器日志、容器文件预览与服务器容器日志统一采用；表单/确认仍保留原有尺寸。
+- **只读超大浮窗统一**（`UI-SHELL-039/058/059`）：`Dialog size="xl"` 为 1280×920 上限、视口四周 16px 安全边距、固定 header/footer、唯一正文内部滚动；服务器详情、事件详情、日志详情、应用容器日志、容器文件预览与服务器容器日志统一采用；表单/确认仍保留原有尺寸。（2026-12-22 已进一步将 `variant="page"` 卡片式二级页面推广至凭据、证书/密钥、DNS、应用与设施二级视图，见下节。）
 - **收窄页列居中**（`UI-SHELL-064`）：`.page--narrow`、`.page--form` 增加 `margin-inline:auto`，设置、账户、备份、WebDAV 等 800–1000px 内容列与其余内部区块水平居中，不再整列靠左。
 
 收口证据（代码全部落盘后）：`task test:web` 退出 0，**68 个测试文件 / 500 个用例全部通过**；`task build:web` 退出 0（`tsc --noEmit` + `vite build`，仅 chunk >500kB 非阻塞警告）。日志：`tmp/web-rewrite/test-web-final-2026-12-18.log`、`tmp/web-rewrite/build-web-final-2026-12-18.log`。Mock + headless Chrome（1440/1024/768/390）实测：600ms 慢 PUT 时连续点浅色→深色按 `light→dark` 发送并落深色，失败回滚后仍可继续切换；服务器详情、事件详情、日志详情、应用容器日志 4 个入口的浮窗实测均为共享 `xl` 形状，1440/1024/768 下服务器详情的文档高度恢复为 900/900/900（无 16px 溢出），390 下内部滚动正常；图表画布有尺寸与实际着色；390 下列表滚到底/顶后页面可继续滚动，1440 桌面无页面级滚动。上述为 Mock 环境下定点探测，不是完整 Playwright E2E/axe；详见 `tmp/web-rewrite/lead-*`、`probe-*` 与 `screens/xl-*` 等证据文件。
+
+### 2026-12-22 — 卡片式二级页面推广（`Dialog variant="page"`）
+
+仅前端组件、页面样式、单测与验收/规范文档改动，后端 API、ORM 表、权限、后台任务和前端路由路径均不变。
+
+- **共享浮窗增强**（`UI-SHELL-039/041/057/058/059`）：`Dialog`（`web/src/components/ui/Dialog.tsx`、`ui.css`）新增 `variant="page"`（默认 `xl`、顶栏固定、中大屏内部滚动、`<768px` 收敛为 `calc(100vw - 8px)`/`calc(100dvh - 8px)`）、`headerActions`（渲染于关闭按钮前）与 `bodyFlush`（去除正文内边距以承载内部滚动/吸顶表头）；`modal.ts` 的 `handleCancel` 补充 `event.stopPropagation()`，避免嵌套 `<dialog>` 按 Esc 时的合成 cancel 事件冒泡关闭外层卡片。
+- **推广范围（6 个模块）**：
+  1. **凭据详情**（`/credentials`）：由右侧 `Drawer` 改为 `Dialog variant="page"`，详情区改为响应式双列卡片网格（`<=899px` 单列）。
+  2. **证书与密钥详情**（`/certificates/*`）：移除页内 `inert` 层切换，列表与 `PageHeader` 保持挂载，详情改为 `Dialog variant="page"`。
+  3. **DNS 域名记录**（`/dns/domains`）：移除页内 `inert` 层切换，列表与 `PageHeader` 保持挂载，记录表改为 `Dialog variant="page" bodyFlush`（窄屏表格区域自然滚动）。
+  4. **应用详情与创建/编辑**（`/applications/apps/:applicationId`、`/create`、`:applicationId/edit`）：`ApplicationListView` 保持挂载并在变更后通过 `refreshToken` 静默刷新；详情（含顶部固定 `Tabs` 与操作区）及创建/编辑改为 `Dialog variant="page" bodyFlush`，子浮窗与确认框作为兄弟节点渲染；编辑保存中禁用外层关闭并保留未保存离开确认。
+  5. **设施二级视图**（`/applications/facility-apps/:kind[/config]`）：`FacilityLayout` 改为 `Dialog variant="page"`（`fill` 时启用 `bodyFlush`），已知设施（入口代理与规则编辑器、存储共享、网络探测、指标监控）背后保持 `FacilityCatalog` 挂载并在返回目录时刷新统计；未知设施类型仍渲染独立不可用提示浮窗。
+

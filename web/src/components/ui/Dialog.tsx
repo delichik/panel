@@ -7,6 +7,7 @@ import { IconButton } from './Button';
 import { useModalDialog } from './modal';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
+export type DialogVariant = 'default' | 'page';
 
 export interface DialogProps {
   open: boolean;
@@ -21,6 +22,12 @@ export interface DialogProps {
    * Forms and confirmations keep `md`/`lg`/`sm`.
    */
   size?: DialogSize;
+  /** Visual framing preset. `page` renders the server-detail style floating card page. */
+  variant?: DialogVariant;
+  /** Action controls rendered inside the header before the close button. */
+  headerActions?: ReactNode;
+  /** Remove default body padding and turn the body into a flex container for split/pinned layouts. */
+  bodyFlush?: boolean;
   footer?: ReactNode;
   closeLabel?: string;
   /**
@@ -59,7 +66,10 @@ export function Dialog({
   onOpenChange,
   title,
   description,
-  size = 'md',
+  size,
+  variant = 'default',
+  headerActions,
+  bodyFlush = false,
   footer,
   closeLabel,
   closeOnBackdrop = false,
@@ -81,13 +91,14 @@ export function Dialog({
     closeOnBackdrop,
     initialFocusRef: initialFocusRef ?? panelRef,
   });
+  const resolvedSize = size ?? (variant === 'page' ? 'xl' : 'md');
   const resolvedCloseLabel = closeLabel ?? t('ui.closeDialog');
-  const hasHeader = Boolean(title) || Boolean(description) || !hideCloseButton;
+  const hasHeader = Boolean(title) || Boolean(description) || Boolean(headerActions) || !hideCloseButton;
 
   return createPortal(
     <dialog
       ref={dialogRef}
-      className={cn('ui-dialog', `ui-dialog--${size}`, className)}
+      className={cn('ui-dialog', `ui-dialog--${resolvedSize}`, variant === 'page' && 'ui-dialog--page', className)}
       aria-modal={open ? 'true' : undefined}
       aria-labelledby={title ? titleId : undefined}
       aria-describedby={description ? descriptionId : undefined}
@@ -98,7 +109,7 @@ export function Dialog({
     >
       <div ref={panelRef} tabIndex={-1} className={cn('ui-dialog__panel', panelClassName)}>
         {hasHeader ? (
-          <header className={cn('ui-dialog__header', !title && !description && 'ui-dialog__header--bare')}>
+          <header className={cn('ui-dialog__header', !title && !description && !headerActions && 'ui-dialog__header--bare')}>
             {title || description ? (
               <div className="ui-dialog__heading">
                 {title ? (
@@ -115,6 +126,7 @@ export function Dialog({
             ) : (
               <span className="ui-dialog__heading-spacer" />
             )}
+            {headerActions ? <div className="ui-dialog__header-actions">{headerActions}</div> : null}
             {!hideCloseButton ? (
               <IconButton
                 className="ui-dialog__close"
@@ -130,7 +142,7 @@ export function Dialog({
             ) : null}
           </header>
         ) : null}
-        <div className="ui-dialog__body">{children}</div>
+        <div className={cn('ui-dialog__body', bodyFlush && 'ui-dialog__body--flush')}>{children}</div>
         {footer ? <footer className="ui-dialog__footer">{footer}</footer> : null}
       </div>
     </dialog>,

@@ -252,8 +252,46 @@
 }
 
 /* --------------------------------------------------------------------------
- * Detail — /applications/apps/:applicationId
+ * Detail — /applications/apps/:applicationId (card dialog)
  * ------------------------------------------------------------------------ */
+
+.apps-detail-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.apps-detail-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  flex: none;
+}
+
+.apps-detail-topbar__tabs {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.apps-detail-topbar__tabs .ui-tabs--line {
+  border-bottom: 0;
+}
+
+.apps-detail-scroll,
+.apps-editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
 
 .apps-detail-actions {
   display: flex;
@@ -1395,6 +1433,22 @@
 
   .apps-tabs-shell {
     position: static;
+  }
+
+  .apps-detail-body {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .apps-detail-topbar {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .apps-detail-scroll,
+  .apps-editor-scroll {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding: var(--space-3);
   }
 
   .apps-form-grid--two,

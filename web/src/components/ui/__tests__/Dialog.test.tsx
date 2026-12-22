@@ -162,6 +162,34 @@ describe('Dialog', () => {
     staticDialog(true, { closeLabel: 'Dismiss details' });
     expect(screen.getByRole('button', { name: 'Dismiss details' })).toBeInTheDocument();
   });
+
+  it('supports variant="page" with xl default size, headerActions, and bodyFlush', () => {
+    staticDialog(true, {
+      variant: 'page',
+      headerActions: <button type="button">Edit</button>,
+      bodyFlush: true,
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Details' });
+    expect(dialog).toHaveClass('ui-dialog--xl', 'ui-dialog--page');
+    expect(within(dialog).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(dialog.querySelector('.ui-dialog__body')).toHaveClass('ui-dialog__body--flush');
+  });
+
+  it('stops nested dialog Esc cancel events from closing the outer dialog', () => {
+    const outerChange = vi.fn();
+    const innerChange = vi.fn();
+    render(
+      <Dialog open variant="page" onOpenChange={outerChange} title="Outer page">
+        <Dialog open onOpenChange={innerChange} title="Inner dialog">
+          <p>Nested</p>
+        </Dialog>
+      </Dialog>,
+    );
+    const inner = screen.getByRole('dialog', { name: 'Inner dialog' });
+    pressEscape(inner);
+    expect(innerChange).toHaveBeenCalledWith(false);
+    expect(outerChange).not.toHaveBeenCalled();
+  });
 });
 
 describe('ConfirmDialog', () => {

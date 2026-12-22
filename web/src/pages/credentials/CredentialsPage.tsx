@@ -18,7 +18,6 @@ import {
   CodeEditor,
   ConfirmDialog,
   Dialog,
-  Drawer,
   EmptyState,
   FormField,
   IconButton,
@@ -941,15 +940,17 @@ export default function CredentialsPage() {
         </PageBody>
       </Page>
 
-      {/* ----------------------------- detail drawer ----------------------------- */}
-      <Drawer
+      {/* ----------------------------- detail card ----------------------------- */}
+      <Dialog
+        variant="page"
+        size="xl"
         open={detailOpen}
         onOpenChange={(open) => { if (!open) closeDetail(); }}
         title={detailTitle}
         description={selectedCredential?.username || undefined}
-        width={520}
-        footer={detailActions}
-        className="cred-drawer"
+        headerActions={detailActions}
+        closeLabel={t('common.close')}
+        className="cred-detail-dialog"
       >
         {selectedCredential ? (
           <div className="cred-detail">
@@ -1025,7 +1026,7 @@ export default function CredentialsPage() {
             <Skeleton width="100%" height={48} />
           </div>
         ) : null}
-      </Drawer>
+      </Dialog>
 
       {/* ----------------------------- create / edit ----------------------------- */}
       <Dialog

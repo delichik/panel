@@ -1247,6 +1247,7 @@
 .ui-tabs {
   position: relative;
   display: flex;
+  flex: none;
   align-items: stretch;
   gap: 2px;
   min-width: 0;
@@ -2098,6 +2099,13 @@
   color: var(--color-text);
 }
 
+.ui-dialog:focus,
+.ui-dialog:focus-visible,
+.ui-dialog__panel:focus,
+.ui-dialog__panel:focus-visible {
+  outline: none;
+}
+
 .ui-dialog::backdrop {
   background: var(--color-overlay);
   animation: ui-fade-in var(--duration-normal) var(--ease-standard) both;
@@ -2221,6 +2229,46 @@
   gap: var(--space-2);
   flex: none;
   padding: 4px 22px 18px;
+}
+
+.ui-dialog__header-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  margin-left: auto;
+}
+
+/* Server-detail style card page overlay: pinned header/footer, optional flush
+   flex body for internal topbars, tabs, and scroll regions. */
+.ui-dialog--page .ui-dialog__header {
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.ui-dialog--page .ui-dialog__title {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+}
+
+.ui-dialog--page .ui-dialog__body {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.ui-dialog--page .ui-dialog__body--flush {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ui-dialog--page .ui-dialog__footer {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--color-border);
 }
 
 .ui-confirm-dialog__content {
@@ -2909,6 +2957,60 @@
 
   .ui-popover {
     max-width: calc(100vw - 16px);
+  }
+}
+
+@media (max-width: 767px) {
+  .ui-dialog.ui-dialog--page {
+    width: calc(100vw - 8px);
+    max-width: calc(100vw - 8px);
+    height: calc(100dvh - 8px);
+    max-height: calc(100dvh - 8px);
+    margin: 4px;
+  }
+
+  .ui-dialog.ui-dialog--page .ui-dialog__panel {
+    height: 100%;
+    max-height: none;
+  }
+
+  .ui-dialog--page .ui-dialog__header {
+    padding: var(--space-3) var(--space-3) var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .ui-dialog--page .ui-dialog__heading {
+    flex: 1 1 calc(100% - 44px);
+  }
+
+  .ui-dialog--page .ui-dialog__close {
+    order: 2;
+  }
+
+  .ui-dialog--page .ui-dialog__header-actions {
+    order: 3;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+    padding-top: var(--space-1);
+  }
+
+  .ui-dialog--page .ui-dialog__body {
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
+
+  .ui-dialog--page .ui-dialog__body--flush {
+    padding: 0;
+    overflow-y: auto;
+  }
+
+  .ui-dialog.ui-dialog--page .ui-tabs--line {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .ui-dialog.ui-dialog--page .ui-tabs--line::after {
+    top: var(--ui-tab-top, auto);
   }
 }
 

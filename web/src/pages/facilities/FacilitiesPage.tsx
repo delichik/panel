@@ -1,4 +1,5 @@
-﻿import { useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { EmptyState } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { FacilityLayout } from './FacilityLayout';
@@ -27,13 +28,39 @@ export default function FacilitiesPage() {
   const { pathname } = useLocation();
   const { t } = useI18n();
   const { kind, configure } = parseFacilityRoute(pathname);
+  const isKnownKind = Boolean(kind && (FACILITY_KINDS as readonly string[]).includes(kind));
 
-  if (!kind) return <FacilityCatalog />;
+  const [catalogRefreshToken, setCatalogRefreshToken] = useState(0);
+  const previousKindRef = useRef<string | null>(kind);
 
-  if (kind === 'reverse-proxy') return <ReverseProxyFacility configure={configure} />;
-  if (kind === 'network-probe') return <NetworkProbeFacility configure={configure} />;
-  if (kind === 'metrics') return <MetricsFacility configure={configure} />;
-  if (kind === 'storage-share') return <StorageShareFacility configure={configure} />;
+  useEffect(() => {
+    const previous = previousKindRef.current;
+    previousKindRef.current = kind;
+    if (previous && (FACILITY_KINDS as readonly string[]).includes(previous) && !kind) {
+      setCatalogRefreshToken((value) => value + 1);
+    }
+  }, [kind]);
+
+  if (!kind) return <FacilityCatalog refreshToken={catalogRefreshToken} />;
+
+  if (isKnownKind) {
+    const overlay =
+      kind === 'reverse-proxy' ? (
+        <ReverseProxyFacility configure={configure} />
+      ) : kind === 'network-probe' ? (
+        <NetworkProbeFacility configure={configure} />
+      ) : kind === 'metrics' ? (
+        <MetricsFacility configure={configure} />
+      ) : (
+        <StorageShareFacility configure={configure} />
+      );
+    return (
+      <>
+        <FacilityCatalog refreshToken={catalogRefreshToken} />
+        {overlay}
+      </>
+    );
+  }
 
   return (
     <FacilityLayout title={t('applicationsPage.facilityUnavailable')} description={t('applicationsPage.facilityUnavailableDescription', { kind })}>

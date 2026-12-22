@@ -116,13 +116,14 @@ describe('DnsPage – domain list and records', () => {
     await user.click(within(row).getByRole('button', { name: 'Manage records' }));
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?domain=d1'));
-    expect(await screen.findByRole('heading', { level: 2, name: 'example.com' })).toBeInTheDocument();
-    expect(await screen.findByText('www')).toBeInTheDocument();
+    const recordsDialog = await screen.findByRole('dialog', { name: /example\.com/ });
+    expect(within(recordsDialog).getByRole('heading', { level: 2, name: /example\.com/ })).toBeInTheDocument();
+    expect(await within(recordsDialog).findByText('www')).toBeInTheDocument();
     expect(mocks.dns.listRecords).toHaveBeenCalledWith('d1', expect.anything());
 
     /* Create a record: errors stay hidden until interacted with or blurred. */
-    await user.click(screen.getByRole('button', { name: 'Add record' }));
-    const createDialog = await screen.findByRole('dialog');
+    await user.click(within(recordsDialog).getByRole('button', { name: 'Add record' }));
+    const createDialog = await screen.findByRole('dialog', { name: 'Add record' });
     const createButton = within(createDialog).getByRole('button', { name: 'Create' });
     expect(createButton).toBeDisabled();
     expect(within(createDialog).queryByText('Record content is required.')).not.toBeInTheDocument();
@@ -145,13 +146,13 @@ describe('DnsPage – domain list and records', () => {
       ttl: 300,
       proxied: false,
     });
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByText('198.51.100.7')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add record' })).not.toBeInTheDocument());
+    expect(await within(recordsDialog).findByText('198.51.100.7')).toBeInTheDocument();
 
     /* Edit the record: inline validation recovers once content is supplied again. */
-    const firstRow = screen.getByText('www').closest('tr')!;
+    const firstRow = within(recordsDialog).getByText('www').closest('tr')!;
     await user.click(within(firstRow).getByRole('button', { name: 'Edit' }));
-    const editDialog = await screen.findByRole('dialog');
+    const editDialog = await screen.findByRole('dialog', { name: 'Edit record' });
     const contentInput = within(editDialog).getByLabelText(/^Content\b/);
     await user.clear(contentInput);
     expect(within(editDialog).getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -165,25 +166,25 @@ describe('DnsPage – domain list and records', () => {
       'r1',
       { type: 'A', name: 'www', value: '203.0.113.20', ttl: 300, proxied: false },
     ]);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByText('203.0.113.20')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit record' })).not.toBeInTheDocument());
+    expect(await within(recordsDialog).findByText('203.0.113.20')).toBeInTheDocument();
 
     /* Delete asks for confirmation, then removes the record and reloads the snapshot. */
-    const updatedRow = screen.getByText('203.0.113.20').closest('tr')!;
+    const updatedRow = within(recordsDialog).getByText('203.0.113.20').closest('tr')!;
     await user.click(within(updatedRow).getByRole('button', { name: 'Delete' }));
-    const confirm = await screen.findByRole('dialog');
+    const confirm = await screen.findByRole('dialog', { name: 'Delete record' });
     expect(within(confirm).getByText('Delete record')).toBeInTheDocument();
     expect(mocks.dns.deleteRecord).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(mocks.dns.deleteRecord).toHaveBeenCalledWith('d1', 'r1'));
-    await waitFor(() => expect(screen.queryByText('203.0.113.20')).not.toBeInTheDocument());
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(within(recordsDialog).queryByText('203.0.113.20')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog', { name: 'Delete record' })).not.toBeInTheDocument();
 
-    /* Back clears ?domain and shows the zone list again. */
-    await user.click(screen.getByRole('button', { name: 'Back' }));
+    /* Close clears ?domain and dismisses the records card dialog. */
+    await user.click(within(recordsDialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('domain='));
-    expect(await screen.findByRole('button', { name: 'Manage records' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /example\.com/ })).not.toBeInTheDocument();
   });
 
   it('validates the domain form, creates a zone with a token, edits without rotating it, and reveals the stored token', async () => {

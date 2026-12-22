@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -183,17 +183,18 @@ describe('CertificatesPage – domain certificates', () => {
     await user.click(nameButton);
 
     expect(screen.getByTestId('location')).toHaveTextContent('?selected=c1');
-    expect(screen.getByRole('heading', { level: 1, name: 'app.example.com' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Coverage' })).toBeInTheDocument();
-    expect(screen.getByText('Seamark Test CA')).toBeInTheDocument();
+    const detailDialog = screen.getByRole('dialog', { name: 'app.example.com' });
+    expect(within(detailDialog).getByRole('heading', { level: 2, name: 'app.example.com' })).toBeInTheDocument();
+    expect(within(detailDialog).getByRole('heading', { name: 'Coverage' })).toBeInTheDocument();
+    expect(within(detailDialog).getByText('Seamark Test CA')).toBeInTheDocument();
     // Both the root domain and the subdomain are listed in the coverage card.
-    expect(screen.getAllByText('example.com').length).toBeGreaterThan(0);
+    expect(within(detailDialog).getAllByText('example.com').length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('button', { name: 'Back to list' }));
+    await user.click(within(detailDialog).getByRole('button', { name: 'Close' }));
     expect(screen.getByTestId('location')).not.toHaveTextContent('selected');
 
     await user.click(await screen.findByRole('button', { name: 'Issue certificate' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog', { name: 'Issue certificate' });
     await user.type(within(dialog).getByLabelText(/^Name\b/), 'Web app');
     await user.click(within(dialog).getByRole('button', { name: 'Issue certificate' }));
 
@@ -204,7 +205,7 @@ describe('CertificatesPage – domain certificates', () => {
       prefixes: ['@'],
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?selected=c2'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Web app' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Web app' })).toBeInTheDocument();
   });
 
   it('hides management actions when the user lacks manage permissions', async () => {
@@ -271,7 +272,7 @@ describe('CertificatesPage – self-signed certificates', () => {
       years: 5,
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?selected=s2'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Root' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'New Root' })).toBeInTheDocument();
   });
 });
 
@@ -296,14 +297,15 @@ describe('CertificatesPage – key assets', () => {
     await user.click(within(row).getByRole('button', { name: 'Details' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent('?selected=a1');
-    expect(screen.getByRole('heading', { level: 1, name: 'web-tls' })).toBeInTheDocument();
-    const certificateButton = await screen.findByRole('button', { name: 'Certificate' });
+    const detailDialog = screen.getByRole('dialog', { name: 'web-tls' });
+    expect(within(detailDialog).getByRole('heading', { level: 2, name: 'web-tls' })).toBeInTheDocument();
+    const certificateButton = await within(detailDialog).findByRole('button', { name: 'Certificate' });
     await user.click(certificateButton);
     await waitFor(() => expect(mocks.keyAssets.downloadFile).toHaveBeenCalledWith('a1', 'certificate'));
     expect(mocks.saveBlobDownload).toHaveBeenCalledTimes(1);
 
     // Export from the row overflow menu.
-    await user.click(screen.getByRole('button', { name: 'Back to list' }));
+    await user.click(within(detailDialog).getByRole('button', { name: 'Close' }));
     const listRow = await screen.findByRole('row', { name: /web-tls/ });
     await user.click(within(listRow).getByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Export asset' }));

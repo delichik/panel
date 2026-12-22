@@ -12,31 +12,13 @@
   min-height: 0;
 }
 
-.dns-viewport {
-  position: relative;
-  display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-}
-
 .dns-layer {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  grid-area: 1 / 1;
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-}
-
-/* The hidden layer stays mounted (keeps scroll position and query state) but
-   must not be reachable by keyboard or pointer while the record view is open. */
-.dns-layer[inert],
-.dns-layer[aria-hidden="true"] {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 /* ── domain list ─────────────────────────────────────────────────────────── */
@@ -160,23 +142,9 @@
   flex: 0 0 auto;
 }
 
-/* ── record view ─────────────────────────────────────────────────────────── */
-.dns-layer--detail {
-  overflow: hidden;
-}
-
-.dns-detail-header {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
-}
-
-.dns-detail-heading {
-  display: flex;
+/* ── record card dialog ──────────────────────────────────────────────────── */
+.dns-detail-title-row {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
@@ -185,18 +153,22 @@
 
 .dns-detail-title {
   margin: 0;
-  font-size: var(--text-group);
-  font-weight: 650;
-  line-height: 1.4;
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: var(--leading-title);
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
-.dns-detail-meta {
+.dns-detail-body {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+  overflow: hidden;
 }
 
 .dns-notice {
@@ -328,21 +300,40 @@
     height: auto;
   }
 
-  .dns-viewport {
-    min-height: 420px;
-  }
-
   .dns-search {
     flex: 1 1 100%;
     width: 100%;
   }
 
-  .dns-table-region .ui-table-wrap.fill-scroll {
-    min-height: 180px;
+  .dns-detail-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    padding: var(--space-3);
   }
 
-  .dns-layer--detail {
+  .dns-detail-dialog .dns-table-region .ui-table-wrap.fill-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .dns-detail-dialog .dns-col-type {
+    width: auto;
+  }
+
+  .dns-detail-dialog .dns-col-ttl {
+    width: auto;
+  }
+
+  .dns-detail-dialog .dns-cell-name {
+    min-width: 0;
+  }
+
+  .dns-detail-dialog .dns-cell-mono {
+    max-width: none;
     overflow: visible;
+    text-overflow: clip;
   }
 
   .dns-cell-mono {

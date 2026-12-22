@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  Dialog,
   EmptyState,
   IconButton,
   InfoBar,
@@ -401,7 +402,7 @@ export default function DnsPage() {
   const recordToneErrorId = domainId && recordsError ? domainId : undefined;
   const detailTitle = activeDomain?.name ?? '';
 
-  const headerActions = showDetail ? (
+  const recordHeaderActions = (
     <>
       <Button
         variant="secondary"
@@ -425,7 +426,9 @@ export default function DnsPage() {
         </Button>
       ) : null}
     </>
-  ) : (
+  );
+
+  const listHeaderActions = (
     <>
       <Button
         variant="secondary"
@@ -451,16 +454,12 @@ export default function DnsPage() {
 
   return (
     <Page className="dns-page">
-      <PageHeader title={t('routes.dns.title')} description={t('routes.dns.description')} actions={headerActions} />
+      <PageHeader title={t('routes.dns.title')} description={t('routes.dns.description')} actions={listHeaderActions} />
       <PageBody fill>
-        <div className="dns-viewport">
-          {/* ----------------------------- domain list ----------------------------- */}
-          <section
-            className="dns-layer dns-layer--list"
-            aria-label={t('routes.dns.title')}
-            aria-hidden={showDetail || undefined}
-            inert={showDetail}
-          >
+        <section
+          className="dns-layer dns-layer--list"
+          aria-label={t('routes.dns.title')}
+        >
             <PageToolbar className="dns-toolbar">
               <SearchInput
                 className="dns-search"
@@ -625,213 +624,209 @@ export default function DnsPage() {
                 ) : null}
               </>
             )}
-          </section>
+        </section>
+      </PageBody>
 
-          {/* ----------------------------- record detail --------------------------- */}
-          {showDetail ? (
-            <section
-              className="dns-layer dns-layer--detail"
-              aria-label={detailTitle ? `${t('dnsPage.records')} · ${detailTitle}` : t('dnsPage.records')}
-            >
-              <div className="dns-detail-header">
-                <div className="dns-detail-heading">
+      {/* ----------------------------- record detail card --------------------------- */}
+      <Dialog
+        variant="page"
+        size="xl"
+        bodyFlush
+        open={showDetail}
+        onOpenChange={(open) => {
+          if (!open) closeDomain();
+        }}
+        title={
+          <span className="dns-detail-title-row">
+            <span className="dns-detail-title">{activeDomain?.name ?? (detailTitle || t('dnsPage.records'))}</span>
+            {activeDomain ? (
+              <Badge tone={domainTone(activeDomain, domainId === recordToneErrorId ? domainId : undefined)}>
+                {activeDomain.provider}
+              </Badge>
+            ) : null}
+            {snapshot?.stale ? <Badge tone="warning">{t('dnsPage.staleSnapshot')}</Badge> : null}
+          </span>
+        }
+        description={
+          snapshot?.observedAt
+            ? t('dnsPage.snapshotAt', { time: formatDateTime(snapshot.observedAt, t('common.never')) })
+            : t('dnsPage.recordsHint')
+        }
+        headerActions={recordHeaderActions}
+        closeLabel={t('common.close')}
+        className="dns-detail-dialog"
+      >
+        <div className="dns-detail-body">
+          {!activeDomain && detailResolving ? (
+            <div className="dns-state fill-scroll" role="status">
+              <span className="row dns-loading">
+                <Spinner size="sm" /> {t('common.loading')}
+              </span>
+            </div>
+          ) : null}
+
+          {!activeDomain && !detailResolving && detailResolveError ? (
+            <div className="dns-state fill-scroll">
+              <EmptyState
+                icon={<RefreshCw aria-hidden="true" />}
+                title={t('common.loadFailed')}
+                description={detailResolveError}
+                action={
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
-                    icon={<ArrowLeft aria-hidden="true" />}
-                    onClick={closeDomain}
+                    icon={<RefreshCw aria-hidden="true" />}
+                    onClick={() => setResolveReloadKey((key) => key + 1)}
                   >
+                    {t('common.retry')}
+                  </Button>
+                }
+              />
+            </div>
+          ) : null}
+
+          {!activeDomain && !detailResolving && !detailResolveError && detailNotFound ? (
+            <div className="dns-state fill-scroll">
+              <EmptyState
+                icon={<RefreshCw aria-hidden="true" />}
+                title={t('dnsPage.domainNotFound')}
+                description={t('dnsPage.selectDomainHint')}
+                action={
+                  <Button variant="secondary" size="sm" icon={<ArrowLeft aria-hidden="true" />} onClick={closeDomain}>
                     {t('common.back')}
                   </Button>
-                  <h2 className="dns-detail-title">{activeDomain?.name ?? detailTitle}</h2>
-                  {activeDomain ? (
-                    <Badge tone={domainTone(activeDomain, domainId === recordToneErrorId ? domainId : undefined)}>
-                      {activeDomain.provider}
-                    </Badge>
-                  ) : null}
-                  {snapshot?.stale ? <Badge tone="warning">{t('dnsPage.staleSnapshot')}</Badge> : null}
-                </div>
-                <div className="dns-detail-meta">
-                  {snapshot?.observedAt ? (
-                    <span className="text-caption">
-                      {t('dnsPage.snapshotAt', { time: formatDateTime(snapshot.observedAt, t('common.never')) })}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+                }
+              />
+            </div>
+          ) : null}
 
-              {!activeDomain && detailResolving ? (
-                <div className="dns-state fill-scroll" role="status">
-                  <span className="row dns-loading">
-                    <Spinner size="sm" /> {t('common.loading')}
-                  </span>
-                </div>
+          {activeDomain ? (
+            <>
+              {snapshot?.refreshing ? (
+                <InfoBar tone="info" className="dns-notice">
+                  {t('dnsPage.recordsRefreshing')}
+                </InfoBar>
+              ) : null}
+              {snapshot?.lastRefreshError ? (
+                <InfoBar tone="danger" className="dns-notice">
+                  {t('dnsPage.recordsRefreshFailed', { message: snapshot.lastRefreshError })}
+                </InfoBar>
               ) : null}
 
-              {!activeDomain && !detailResolving && detailResolveError ? (
+              {recordsError ? (
                 <div className="dns-state fill-scroll">
                   <EmptyState
                     icon={<RefreshCw aria-hidden="true" />}
-                    title={t('common.loadFailed')}
-                    description={detailResolveError}
+                    title={t('dnsPage.recordsLoadFailed')}
+                    description={recordsError}
                     action={
                       <Button
                         variant="secondary"
                         size="sm"
                         icon={<RefreshCw aria-hidden="true" />}
-                        onClick={() => setResolveReloadKey((key) => key + 1)}
+                        onClick={() => setRecordsReloadKey((key) => key + 1)}
                       >
                         {t('common.retry')}
                       </Button>
                     }
                   />
                 </div>
-              ) : null}
-
-              {!activeDomain && !detailResolving && !detailResolveError && detailNotFound ? (
-                <div className="dns-state fill-scroll">
-                  <EmptyState
-                    icon={<RefreshCw aria-hidden="true" />}
-                    title={t('dnsPage.domainNotFound')}
-                    description={t('dnsPage.selectDomainHint')}
-                    action={
-                      <Button variant="secondary" size="sm" icon={<ArrowLeft aria-hidden="true" />} onClick={closeDomain}>
-                        {t('common.back')}
-                      </Button>
-                    }
-                  />
-                </div>
-              ) : null}
-
-              {activeDomain ? (
-                <>
-                  {snapshot?.refreshing ? (
-                    <InfoBar tone="info" className="dns-notice">
-                      {t('dnsPage.recordsRefreshing')}
-                    </InfoBar>
-                  ) : null}
-                  {snapshot?.lastRefreshError ? (
-                    <InfoBar tone="danger" className="dns-notice">
-                      {t('dnsPage.recordsRefreshFailed', { message: snapshot.lastRefreshError })}
-                    </InfoBar>
-                  ) : null}
-
-                  {recordsError ? (
-                    <div className="dns-state fill-scroll">
-                      <EmptyState
-                        icon={<RefreshCw aria-hidden="true" />}
-                        title={t('dnsPage.recordsLoadFailed')}
-                        description={recordsError}
-                        action={
-                          <Button
-                            variant="secondary"
-                            size="sm"
+              ) : (
+                <div className="dns-table-region" aria-busy={recordsLoading || undefined}>
+                  <Table wrapped stickyHeader wrapClassName="fill-scroll" className="dns-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="dns-col-type">
+                          {t('common.type')}
+                        </th>
+                        <th scope="col">{t('dnsPage.recordName')}</th>
+                        <th scope="col">{t('dnsPage.recordValue')}</th>
+                        <th scope="col" className="dns-col-ttl">
+                          {t('dnsPage.ttl')}
+                        </th>
+                        {canManage ? (
+                          <th scope="col" className="dns-col-actions">
+                            {t('common.actions')}
+                          </th>
+                        ) : null}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recordsLoading && !snapshot ? (
+                        <TableEmptyRow colSpan={canManage ? 5 : 4}>
+                          <span className="row dns-loading">
+                            <Spinner size="sm" /> {t('common.loading')}
+                          </span>
+                        </TableEmptyRow>
+                      ) : null}
+                      {snapshot && snapshot.items.length === 0 ? (
+                        <TableEmptyRow colSpan={canManage ? 5 : 4}>
+                          <EmptyState
+                            compact
                             icon={<RefreshCw aria-hidden="true" />}
-                            onClick={() => setRecordsReloadKey((key) => key + 1)}
-                          >
-                            {t('common.retry')}
-                          </Button>
-                        }
-                      />
-                    </div>
-                  ) : (
-                    <div className="dns-table-region" aria-busy={recordsLoading || undefined}>
-                      <Table wrapped stickyHeader wrapClassName="fill-scroll" className="dns-table">
-                        <thead>
-                          <tr>
-                            <th scope="col" className="dns-col-type">
-                              {t('common.type')}
-                            </th>
-                            <th scope="col">{t('dnsPage.recordName')}</th>
-                            <th scope="col">{t('dnsPage.recordValue')}</th>
-                            <th scope="col" className="dns-col-ttl">
-                              {t('dnsPage.ttl')}
-                            </th>
-                            {canManage ? (
-                              <th scope="col" className="dns-col-actions">
-                                {t('common.actions')}
-                              </th>
-                            ) : null}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {recordsLoading && !snapshot ? (
-                            <TableEmptyRow colSpan={canManage ? 5 : 4}>
-                              <span className="row dns-loading">
-                                <Spinner size="sm" /> {t('common.loading')}
-                              </span>
-                            </TableEmptyRow>
+                            title={t('dnsPage.noRecords')}
+                            description={t('dnsPage.noRecordsHint')}
+                            action={
+                              canManage ? (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  icon={<Plus aria-hidden="true" />}
+                                  onClick={() => setRecordDialog({ domain: activeDomain, record: null })}
+                                >
+                                  {t('dnsPage.addRecord')}
+                                </Button>
+                              ) : undefined
+                            }
+                          />
+                        </TableEmptyRow>
+                      ) : null}
+                      {snapshot?.items.map((record) => (
+                        <tr key={record.id} data-record-id={record.id}>
+                          <td>
+                            <Badge tone="neutral">{record.type}</Badge>
+                          </td>
+                          <td>
+                            <span className="dns-cell-name">{record.name}</span>
+                          </td>
+                          <td>
+                            <span className="dns-cell-mono" title={record.value}>
+                              {record.value}
+                            </span>
+                          </td>
+                          <td className="dns-cell-num">{record.ttl}</td>
+                          {canManage ? (
+                            <td className="dns-col-actions">
+                              <div className="dns-actions">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<Pencil aria-hidden="true" />}
+                                  onClick={() => setRecordDialog({ domain: activeDomain, record })}
+                                >
+                                  {t('common.edit')}
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  icon={<Trash2 aria-hidden="true" />}
+                                  onClick={() => askDelete({ kind: 'record', record })}
+                                >
+                                  {t('common.delete')}
+                                </Button>
+                              </div>
+                            </td>
                           ) : null}
-                          {snapshot && snapshot.items.length === 0 ? (
-                            <TableEmptyRow colSpan={canManage ? 5 : 4}>
-                              <EmptyState
-                                compact
-                                icon={<RefreshCw aria-hidden="true" />}
-                                title={t('dnsPage.noRecords')}
-                                description={t('dnsPage.noRecordsHint')}
-                                action={
-                                  canManage ? (
-                                    <Button
-                                      variant="primary"
-                                      size="sm"
-                                      icon={<Plus aria-hidden="true" />}
-                                      onClick={() => setRecordDialog({ domain: activeDomain, record: null })}
-                                    >
-                                      {t('dnsPage.addRecord')}
-                                    </Button>
-                                  ) : undefined
-                                }
-                              />
-                            </TableEmptyRow>
-                          ) : null}
-                          {snapshot?.items.map((record) => (
-                            <tr key={record.id} data-record-id={record.id}>
-                              <td>
-                                <Badge tone="neutral">{record.type}</Badge>
-                              </td>
-                              <td>
-                                <span className="dns-cell-name">{record.name}</span>
-                              </td>
-                              <td>
-                                <span className="dns-cell-mono" title={record.value}>
-                                  {record.value}
-                                </span>
-                              </td>
-                              <td className="dns-cell-num">{record.ttl}</td>
-                              {canManage ? (
-                                <td className="dns-col-actions">
-                                  <div className="dns-actions">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      icon={<Pencil aria-hidden="true" />}
-                                      onClick={() => setRecordDialog({ domain: activeDomain, record })}
-                                    >
-                                      {t('common.edit')}
-                                    </Button>
-                                    <Button
-                                      variant="danger"
-                                      size="sm"
-                                      icon={<Trash2 aria-hidden="true" />}
-                                      onClick={() => askDelete({ kind: 'record', record })}
-                                    >
-                                      {t('common.delete')}
-                                    </Button>
-                                  </div>
-                                </td>
-                              ) : null}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </Table>
-                    </div>
-                  )}
-                </>
-              ) : null}
-            </section>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </div>
+              )}
+            </>
           ) : null}
         </div>
-      </PageBody>
+      </Dialog>
 
       <DomainFormDialog
         open={Boolean(domainDialog)}

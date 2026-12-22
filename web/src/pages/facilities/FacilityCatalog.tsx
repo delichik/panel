@@ -99,7 +99,11 @@ export function buildScopeStats(
   return { nodes, scope };
 }
 
-export default function FacilityCatalog() {
+export interface FacilityCatalogProps {
+  refreshToken?: number;
+}
+
+export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogProps = {}) {
   const { t } = useI18n();
   const [statuses, setStatuses] = useState<Record<FacilityCatalogKind, LoadStatus>>({
     'reverse-proxy': 'loading',
@@ -206,6 +210,14 @@ export default function FacilityCatalog() {
       requestRef.current += 1;
     };
   }, [load]);
+
+  const lastRefreshTokenRef = useRef(refreshToken);
+  useEffect(() => {
+    if (refreshToken !== lastRefreshTokenRef.current) {
+      lastRefreshTokenRef.current = refreshToken;
+      if (refreshToken > 0) void load();
+    }
+  }, [refreshToken, load]);
 
   const kindMeta = useMemo(
     () =>

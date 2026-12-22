@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { ApplicationDetailView } from './ApplicationDetailView';
@@ -43,14 +43,13 @@ function withQuery(path: string, returnSearch: string): string {
  * - `/applications/apps/:applicationId` detail (`tab`, `instance` URL state in ApplicationDetailView)
  * - `/applications/apps/:applicationId/edit`
  *
- * List search/page survive the detail → edit → detail round-trip through
- * location state and the detail URL, so returning to the list restores the
- * previous query state. The facility-apps and registries families are separate
- * pages owned by the facilities module.
+ * The application list stays mounted underneath detail and editor card
+ * dialogs so closing returns immediately with preserved filters and scroll.
  */
 export default function ApplicationsPage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [listRefreshToken, setListRefreshToken] = useState(0);
 
   const normalized = location.pathname.replace(/\/+$/, '') || '/';
   const routeState = (location.state ?? null) as AppsLocationState | null;
@@ -58,6 +57,10 @@ export default function ApplicationsPage() {
     routeState && typeof routeState.returnSearch === 'string'
       ? routeState.returnSearch
       : listQueryFromSearch(location.search);
+
+  const bumpListRefresh = useCallback(() => {
+    setListRefreshToken((value) => value + 1);
+  }, []);
 
   const openList = useCallback(() => {
     navigate(withQuery(BASE, returnSearch));
@@ -88,56 +91,65 @@ export default function ApplicationsPage() {
     : '';
   const segments = detailId ? detailId.split('/') : [];
 
-  if (normalized === `${BASE}/create`) {
-    return (
+  const isCreate = normalized === `${BASE}/create`;
+  const isEdit = segments.length === 2 && segments[1] === 'edit' && Boolean(segments[0]);
+  const isDetail = segments.length === 1 && Boolean(segments[0]);
+  const isList = normalized === BASE;
+
+  if (!isList && !isCreate && !isEdit && !isDetail) {
+    // Unknown path under this family: send the user to the application list.
+    return <Navigate replace to={withQuery(BASE, returnSearch)} />;
+  }
+
+  let overlay = null;
+  if (isCreate) {
+    overlay = (
       <ApplicationEditorView
         key="create"
         onCancel={openList}
         onDone={(applicationId) => {
+          bumpListRefresh();
           if (applicationId) navigate(withQuery(`${BASE}/${encodeURIComponent(applicationId)}`, returnSearch));
           else openList();
         }}
       />
     );
-  }
-
-  if (segments.length === 2 && segments[1] === 'edit' && segments[0]) {
+  } else if (isEdit) {
     const applicationId = safeDecode(segments[0]);
-    return (
+    overlay = (
       <ApplicationEditorView
         key={`edit-${applicationId}`}
         applicationId={applicationId}
         onCancel={() => navigate(withQuery(`${BASE}/${encodeURIComponent(applicationId)}`, returnSearch))}
         onDone={(savedId) => {
+          bumpListRefresh();
           const target = savedId || applicationId;
           navigate(withQuery(`${BASE}/${encodeURIComponent(target)}`, returnSearch));
         }}
       />
     );
-  }
-
-  if (segments.length === 1 && segments[0]) {
+  } else if (isDetail) {
     const applicationId = safeDecode(segments[0]);
-    return (
+    overlay = (
       <ApplicationDetailView
         key={`detail-${applicationId}`}
         applicationId={applicationId}
         onBack={openList}
         onOpenEdit={openEdit}
+        onMutated={bumpListRefresh}
       />
     );
   }
 
-  if (normalized === BASE) {
-    return (
+  return (
+    <>
       <ApplicationListView
         key="list"
+        refreshToken={listRefreshToken}
         onCreate={openCreate}
         onOpenDetail={openDetail}
       />
-    );
-  }
-
-  // Unknown path under this family: send the user to the application list.
-  return <Navigate replace to={withQuery(BASE, returnSearch)} />;
+      {overlay}
+    </>
+  );
 }
