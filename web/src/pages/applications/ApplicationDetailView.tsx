@@ -103,7 +103,7 @@ export function ApplicationsDiagnosticsList({ items, emptyText = '' }: { items: 
     <div className="apps-diagnostics">
       {items.map((item, index) => (
         <InfoBar key={`${item.code}-${item.field ?? ''}-${index}`} tone={item.severity === 'error' ? 'danger' : item.severity === 'info' ? 'info' : 'warning'}>
-          {item.field ? `${item.field}: ` : ''}
+          {item.field && item.code !== 'validation' ? `${item.field}: ` : ''}
           {item.message}
           {diagnosticDetailText(item, t)}
         </InfoBar>
@@ -637,6 +637,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
         variant="page"
         size="xl"
         bodyFlush
+        closeOnBackdrop
         open
         onOpenChange={(next) => { if (!next) onBack(); }}
         title={dialogTitle}

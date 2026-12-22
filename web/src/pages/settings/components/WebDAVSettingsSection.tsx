@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { ClipboardList, ExternalLink } from '@/icons';
-import { Badge, Button, InfoBar, Input, Switch, useErrorDialog, useToast } from '@/components/ui';
+import { ExternalLink } from '@/icons';
+import { Badge, Button, CopyButton, InfoBar, Input, Switch, useErrorDialog, useToast } from '@/components/ui';
 import { settingsApi } from '@/api/settings';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
@@ -157,14 +157,6 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
       crypto.getRandomValues(values);
       setPasswordInput(Array.from(values, (value) => PASSWORD_ALPHABET[value % PASSWORD_ALPHABET.length]).join(''));
     }
-    async function copyText(text: string, message: string) {
-      try {
-        await navigator.clipboard.writeText(text);
-        toast.success(message);
-      } catch (err) {
-        notifyError(t('common.copyFailed'), err);
-      }
-    }
     function openInBrowser(url: string) {
       window.open(url, '_blank', 'noopener,noreferrer');
     }
@@ -237,14 +229,15 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                   className="webdav-url-input"
                   onFocus={(event) => event.currentTarget.select()}
                 />
-                <Button
+                <CopyButton
+                  value={fullUrl(endpointPath)}
                   size="sm"
                   variant="secondary"
-                  icon={<ClipboardList size={14} aria-hidden="true" />}
-                  onClick={() => void copyText(fullUrl(endpointPath), t('settingsPage.webdav.urlCopied'))}
-                >
-                  {t('common.copy')}
-                </Button>
+                  label={t('common.copy')}
+                  copiedLabel={t('common.copied')}
+                  onCopied={() => toast.success(t('settingsPage.webdav.urlCopied'))}
+                  onError={(err) => notifyError(t('common.copyFailed'), err)}
+                />
                 <Button
                   size="sm"
                   variant="secondary"
@@ -336,14 +329,15 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                     />
                   </div>
                   <div className="webdav-mount-row__actions">
-                    <Button
+                    <CopyButton
+                      value={fullUrl(mount.path)}
                       size="sm"
                       variant="secondary"
-                      icon={<ClipboardList size={14} aria-hidden="true" />}
-                      onClick={() => void copyText(fullUrl(mount.path), t('settingsPage.webdav.urlCopied'))}
-                    >
-                      {t('common.copy')}
-                    </Button>
+                      label={t('common.copy')}
+                      copiedLabel={t('common.copied')}
+                      onCopied={() => toast.success(t('settingsPage.webdav.urlCopied'))}
+                      onError={(err) => notifyError(t('common.copyFailed'), err)}
+                    />
                     <Button
                       size="sm"
                       variant="secondary"

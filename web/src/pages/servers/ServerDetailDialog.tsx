@@ -387,6 +387,7 @@ export function ServerDetailDialog({
         onOpenChange={(next) => {
           if (!next) onClose();
         }}
+        closeOnBackdrop
         className="srv-detail-dialog"
         panelClassName="srv-detail-panel"
         size="xl"

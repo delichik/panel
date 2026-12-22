@@ -1,4 +1,4 @@
-import type { ComponentPropsWithRef, CSSProperties, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentPropsWithRef, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 
 export interface TableProps extends Omit<ComponentPropsWithRef<'table'>, 'className'> {
@@ -30,6 +30,39 @@ export function Table({
   children,
   ...tableProps
 }: TableProps) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!wrapped || !el) return;
+
+    const update = () => {
+      const canLeft = el.scrollLeft > 1;
+      const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      if (canLeft) el.dataset.scrollLeft = 'true';
+      else delete el.dataset.scrollLeft;
+      if (canRight) el.dataset.scrollRight = 'true';
+      else delete el.dataset.scrollRight;
+    };
+
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(update);
+      observer.observe(el);
+      if (el.firstElementChild) observer.observe(el.firstElementChild);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      observer?.disconnect();
+    };
+  }, [wrapped]);
+
   const table = (
     <table
       {...tableProps}
@@ -45,7 +78,7 @@ export function Table({
   );
   if (!wrapped) return table;
   return (
-    <div className={cn('ui-table-wrap', wrapClassName)} style={wrapStyle}>
+    <div ref={wrapRef} className={cn('ui-table-wrap', wrapClassName)} style={wrapStyle}>
       {table}
     </div>
   );

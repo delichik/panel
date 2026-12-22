@@ -7,7 +7,7 @@ import type { ExtraMessageModule } from '../extra';
  */
 const messages: ExtraMessageModule = {
   en: {
-    'settingsPage.description': 'Manage runtime behavior, access security, notifications, certificates, and system branding. Changes save automatically once the server confirms them.',
+    'settingsPage.description': 'Runtime, security, notifications, certificates, and branding. Changes auto-save.',
     'settingsPage.sectionDescriptions.general': 'Runtime behavior, access security, and system settings for the control panel.',
     'settingsPage.sectionDescriptions.security': 'Login failure limits, SSH access retention, and the JWT signing secret.',
     'settingsPage.sectionDescriptions.system': 'Login page text and server variable definitions.',
@@ -31,7 +31,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.refreshFailed': 'Failed to refresh settings.',
 
     'settingsPage.confirm.jwt-secret.checkbox': 'I understand that all existing sessions will be invalidated.',
-    'settingsPage.confirm.system-certificate.impact': 'Regenerating replaces the existing system-managed Agent certificate. Servers that have not received the replacement may fail to connect until their Agent certificate is updated.',
+    'settingsPage.confirm.system-certificate.impact': 'Replaces the managed Agent certificate; outdated servers may temporarily disconnect.',
     'settingsPage.systemCertificateFingerprint': 'Fingerprint',
     'settingsPage.systemCertificateBuiltIn': 'Built-in',
 
@@ -54,7 +54,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.backupKindAll': 'All backup types',
   },
   'zh-CN': {
-    'settingsPage.description': '管理运行行为、访问安全、通知、证书与系统品牌设置。修改经服务端确认后自动保存。',
+    'settingsPage.description': '运行、安全、通知、证书与品牌设置，修改后自动保存。',
     'settingsPage.sectionDescriptions.general': '控制面板的运行行为、访问安全与系统设置。',
     'settingsPage.sectionDescriptions.security': '登录失败限制、SSH 访问保留策略与 JWT 签名密钥。',
     'settingsPage.sectionDescriptions.system': '登录页文案与服务器变量定义。',
@@ -78,7 +78,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.refreshFailed': '刷新设置失败。',
 
     'settingsPage.confirm.jwt-secret.checkbox': '我了解现有会话将全部失效。',
-    'settingsPage.confirm.system-certificate.impact': '重新生成会替换现有的系统托管 Agent 证书；尚未收到新证书的服务器在 Agent 证书更新前可能无法连接。',
+    'settingsPage.confirm.system-certificate.impact': '将替换系统托管 Agent 证书，未更新的服务器可能短暂断连。',
     'settingsPage.systemCertificateFingerprint': '指纹',
     'settingsPage.systemCertificateBuiltIn': '内置',
 

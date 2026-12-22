@@ -271,7 +271,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   }
 
   return (
-    <FacilityLayout title={title} description={description} actions={headerActions} fill>
+    <FacilityLayout title={title} description={description} actions={headerActions} fill closeOnBackdrop={!configure}>
       <Tabs
         ariaLabel={t('facilitiesPage.tabs.label')}
         value={configure ? 'configure' : 'overview'}

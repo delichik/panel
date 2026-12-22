@@ -11,9 +11,9 @@ const messages: ExtraMessageModule = {
     'registriesPage.add': 'Add registry',
     'registriesPage.editDefaultTitle': 'Edit default registry',
     'registriesPage.editDefaultDescription':
-      'Docker Hub is built in. Its prefix is fixed and it cannot be deleted; you can still adjust TLS, credentials and the default acceleration mirror.',
+      'Built-in Docker Hub: prefix is fixed; TLS, credentials, and mirror can change.',
     'registriesPage.formDescription':
-      'Credentials and CA certificates are sent to the agent only for the duration of a single image check or pull.',
+      'Credentials and CA certs are sent to Agents only during checks/pulls.',
     'registriesPage.tableLabel': 'Image registries',
     'registriesPage.columnRegistry': 'Registry',
     'registriesPage.columnEndpoint': 'Endpoint',
@@ -37,7 +37,7 @@ const messages: ExtraMessageModule = {
       'The credential list is unavailable right now. Existing references are shown by ID only; editing still keeps them.',
     'registriesPage.readOnlyTitle': 'Read-only access',
     'registriesPage.readOnlyDescription':
-      'You can view registries and test connections. Adding, editing and deleting requires the registries.manage permission.',
+      'Read-only access (requires registries.manage to edit).',
     'registriesPage.permissionDeniedTitle': 'No access to image registries',
     'registriesPage.permissionDeniedDescription':
       'Your account needs the registries.view permission to open this page.',
@@ -54,7 +54,7 @@ const messages: ExtraMessageModule = {
     'registriesPage.testAuthenticated': 'Authenticated',
     'registriesPage.testAnonymous': 'Anonymous',
     'registriesPage.prefixHint':
-      'Bare host[:port] with an optional path, for example harbor.local:5000/team. No scheme, query or whitespace.',
+      'host[:port][/path], e.g. harbor.local:5000/team (no scheme or whitespace).',
     'registriesPage.prefixLockedHint': 'The built-in docker.io prefix is fixed and cannot be changed.',
     'registriesPage.schemeHint': 'Use HTTP only for trusted local mirrors; credentials sent over HTTP are not encrypted.',
     'registriesPage.insecureHint': 'Does not validate the server certificate. Use only for trusted internal registries.',
@@ -107,9 +107,9 @@ const messages: ExtraMessageModule = {
     'registriesPage.add': '添加镜像仓库',
     'registriesPage.editDefaultTitle': '编辑默认镜像仓库',
     'registriesPage.editDefaultDescription':
-      'Docker Hub 为内置仓库，前缀固定且不可删除；仍可调整 TLS、凭据和默认加速镜像。',
+      '内置仓库，前缀固定且不可删，可调整 TLS、凭据与加速镜像。',
     'registriesPage.formDescription':
-      '凭据与 CA 证书仅在单次镜像检查或拉取期间下发给 Agent，Agent 不长期保存。',
+      '凭据与 CA 仅在单次检查或拉取时下发给 Agent。',
     'registriesPage.tableLabel': '镜像仓库列表',
     'registriesPage.columnRegistry': '镜像仓库',
     'registriesPage.columnEndpoint': '访问端点',
@@ -130,7 +130,7 @@ const messages: ExtraMessageModule = {
     'registriesPage.credentialHint': '仅列出适用场景包含镜像仓库的密码凭据；仓库无需认证时请保持匿名。',
     'registriesPage.credentialsUnavailable': '凭据列表暂时不可用，现有引用仅显示 ID；保存时仍会保留。',
     'registriesPage.readOnlyTitle': '只读访问',
-    'registriesPage.readOnlyDescription': '你可以查看镜像仓库并测试连接；新增、编辑和删除需要 registries.manage 权限。',
+    'registriesPage.readOnlyDescription': '仅支持查看与测试连接，编辑需要 registries.manage 权限。',
     'registriesPage.permissionDeniedTitle': '无权访问镜像仓库',
     'registriesPage.permissionDeniedDescription': '你的账号需要 registries.view 权限才能打开此页面。',
     'registriesPage.testOk': '连接成功',
@@ -144,7 +144,7 @@ const messages: ExtraMessageModule = {
     'registriesPage.testLatency': '{latency} ms',
     'registriesPage.testAuthenticated': '已认证',
     'registriesPage.testAnonymous': '匿名',
-    'registriesPage.prefixHint': '仅填写主机[:端口]及可选路径，例如 harbor.local:5000/team；不要包含协议、查询串或空白。',
+    'registriesPage.prefixHint': '仅填 host[:port][/path]，如 harbor.local:5000/team，不含协议。',
     'registriesPage.prefixLockedHint': '内置 docker.io 仓库的前缀固定，不可修改。',
     'registriesPage.schemeHint': '仅对可信的本地镜像仓库使用 HTTP；通过 HTTP 发送的凭据不会被加密。',
     'registriesPage.insecureHint': '不校验服务端证书，仅用于可信的内部镜像仓库。',

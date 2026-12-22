@@ -70,7 +70,7 @@
 
 .page-header__description {
   margin: 0;
-  max-width: 76ch;
+  max-width: 68ch;
   font-size: var(--text-body);
   line-height: 1.55;
   color: var(--color-text-secondary);

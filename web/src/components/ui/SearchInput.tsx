@@ -71,6 +71,10 @@ export function SearchInput({
         >
           <X aria-hidden="true" />
         </button>
+      ) : !disabled ? (
+        <kbd className="ui-search__kbd" aria-hidden="true">
+          /
+        </kbd>
       ) : null}
     </div>
   );

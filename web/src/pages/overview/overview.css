@@ -305,7 +305,6 @@
 }
 
 .ov-probe__select .ui-select__control {
-  height: 36px;
   font-size: var(--text-body);
 }
 
@@ -533,7 +532,7 @@
   min-width: 0;
 }
 
-@container node-card (max-width: 300px) {
+@container node-card (max-width: 360px) {
   .ov-card__row,
   .ov-skel-row {
     grid-template-columns: minmax(0, 1fr);

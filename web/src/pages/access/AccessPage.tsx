@@ -907,6 +907,7 @@ export default function AccessPage() {
             <Button
               type="button"
               variant="secondary"
+              size="sm"
               icon={<RefreshCw aria-hidden="true" />}
               loading={refreshing}
               onClick={handleRefresh}
@@ -916,6 +917,7 @@ export default function AccessPage() {
             <Button
               type="button"
               variant="primary"
+              size="sm"
               icon={<Plus aria-hidden="true" />}
               onClick={() =>
                 section === 'users' ? setUserDialog({ user: null }) : setRoleDialog({ role: null })

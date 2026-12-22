@@ -188,4 +188,21 @@ describe('ApplicationsPage', () => {
     expect(await screen.findByDisplayValue('storefront')).toBeTruthy();
     expect(mocks.applications.get).toHaveBeenCalledWith('app-storefront');
   });
+
+  it('returns to the application list when cancelling an edit started from the list menu', async () => {
+    const user = userEvent.setup();
+    renderPage('/applications/apps');
+
+    const moreButton = await screen.findByRole('button', { name: `${translate('ui.moreActions')} storefront` });
+    await user.click(moreButton);
+    await user.click(await screen.findByRole('menuitem', { name: translate('v3.common.edit') }));
+
+    expect(await screen.findByRole('heading', { name: translate('applicationsPage.applicationEditor') })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: translate('common.close') }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.getByRole('heading', { name: translate('applicationsPage.applications') })).toBeTruthy();
+  });
 });

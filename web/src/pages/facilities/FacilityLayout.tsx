@@ -14,6 +14,8 @@ export interface FacilityLayoutProps {
   onBack?: () => void;
   /** When false, Esc and close button are disabled (e.g. while saving). */
   dismissible?: boolean;
+  /** Allow backdrop clicks to dismiss read-only facility views. */
+  closeOnBackdrop?: boolean;
 }
 
 /** Shared floating card-page dialog frame for facility detail/config views. */
@@ -26,6 +28,7 @@ export function FacilityLayout({
   backTo = '/applications/facility-apps',
   onBack,
   dismissible = true,
+  closeOnBackdrop = false,
 }: FacilityLayoutProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -40,6 +43,7 @@ export function FacilityLayout({
       bodyFlush={Boolean(fill)}
       open
       dismissible={dismissible}
+      closeOnBackdrop={closeOnBackdrop}
       onOpenChange={(next) => {
         if (!next) handleClose();
       }}

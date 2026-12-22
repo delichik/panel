@@ -253,7 +253,7 @@ export function ContainersTab({ server }: ContainersTabProps) {
                       {row.managed ? <Badge tone="info">{t('resourcesPage.managed')}</Badge> : null}
                     </div>
                   </td>
-                  <td className="u-mono u-break">{row.image}</td>
+                  <td className="u-mono">{row.image}</td>
                   <td>
                     <div className="srv-cell-stack">
                       <Badge tone={containerTone(row)}>{row.state || t('common.notAvailable')}</Badge>

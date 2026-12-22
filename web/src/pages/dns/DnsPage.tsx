@@ -576,7 +576,13 @@ export default function DnsPage() {
                         return (
                         <tr key={domain.id} data-domain-id={domain.id}>
                           <td>
-                            <strong className="dns-cell-name">{domain.name}</strong>
+                            <button
+                              type="button"
+                              className="ui-table-link dns-cell-name"
+                              onClick={() => openDomain(domain)}
+                            >
+                              {domain.name}
+                            </button>
                           </td>
                           <td>
                             <Badge tone={domainTone(domain, domain.id === recordToneErrorId ? domain.id : undefined)}>
@@ -632,6 +638,7 @@ export default function DnsPage() {
         variant="page"
         size="xl"
         bodyFlush
+        closeOnBackdrop
         open={showDetail}
         onOpenChange={(open) => {
           if (!open) closeDomain();

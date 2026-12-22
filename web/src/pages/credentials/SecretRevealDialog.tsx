@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Eye, EyeOff } from '@/icons';
-import { Button, Dialog, InfoBar, Skeleton } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { Download, Eye, EyeOff } from '@/icons';
+import { Button, CopyButton, Dialog, InfoBar, Skeleton } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { saveBlobDownload } from '@/api/download';
-import { isAbortError } from '@/utils/requestState';
 
 export interface SecretRevealItem {
   key: string;
@@ -26,12 +25,11 @@ export interface SecretRevealDialogProps {
 
 const MASK_INLINE = '•'.repeat(16);
 const MASK_MULTILINE = '•'.repeat(32);
-const COPIED_RESET_MS = 1800;
 
 /**
  * One-time secret material viewer. Values are masked by default and only
  * revealed per item on explicit request; copied secrets are never logged or
- * stored, and the visible/copied state resets whenever the dialog closes.
+ * stored, and the visible state resets whenever the dialog closes.
  */
 export function SecretRevealDialog({
   open,
@@ -44,44 +42,14 @@ export function SecretRevealDialog({
 }: SecretRevealDialogProps) {
   const { t } = useI18n();
   const [visibleKeys, setVisibleKeys] = useState<string[]>([]);
-  const [copiedKey, setCopiedKey] = useState('');
-  const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (open) return;
     setVisibleKeys([]);
-    setCopiedKey('');
-    if (copiedTimer.current !== null) {
-      window.clearTimeout(copiedTimer.current);
-      copiedTimer.current = null;
-    }
   }, [open]);
-
-  useEffect(
-    () => () => {
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
 
   function toggleVisible(key: string) {
     setVisibleKeys((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]));
-  }
-
-  async function copyValue(item: SecretRevealItem) {
-    try {
-      if (!navigator.clipboard?.writeText) return;
-      await navigator.clipboard.writeText(item.value);
-      setCopiedKey(item.key);
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
-      copiedTimer.current = window.setTimeout(() => {
-        copiedTimer.current = null;
-        setCopiedKey('');
-      }, COPIED_RESET_MS);
-    } catch (copyError) {
-      if (isAbortError(copyError)) return;
-      // Clipboard permission failures are non-fatal: the operator can still reveal and select the value.
-    }
   }
 
   function downloadValue(item: SecretRevealItem) {
@@ -126,7 +94,6 @@ export function SecretRevealDialog({
               const masked = item.masked !== false;
               const visible = !masked || visibleKeys.includes(item.key);
               const display = visible ? item.value : item.multiline ? MASK_MULTILINE : MASK_INLINE;
-              const copied = copiedKey === item.key;
               return (
                 <li key={item.key} className="cred-secret__item">
                   <div className="cred-secret__head">
@@ -143,15 +110,14 @@ export function SecretRevealDialog({
                           {visible ? t('secrets.hide') : t('secrets.show')}
                         </Button>
                       ) : null}
-                      <Button
+                      <CopyButton
+                        value={item.value}
                         variant="ghost"
                         size="sm"
-                        icon={copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                        aria-label={t('credentialsPage.copySecret', { label: item.label })}
-                        onClick={() => void copyValue(item)}
-                      >
-                        {copied ? t('common.copied') : t('common.copy')}
-                      </Button>
+                        label={t('common.copy')}
+                        ariaLabel={t('credentialsPage.copySecret', { label: item.label })}
+                        copiedLabel={t('common.copied')}
+                      />
                       {item.filename ? (
                         <Button
                           variant="ghost"

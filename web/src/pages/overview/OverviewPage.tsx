@@ -415,6 +415,7 @@ export function OverviewPage() {
               trigger={
                 <Button
                   variant="secondary"
+                  size="sm"
                   icon={<TimerReset size={14} aria-hidden="true" />}
                   title={t('autoRefresh.hint')}
                   data-testid="overview-auto-refresh"
@@ -454,6 +455,7 @@ export function OverviewPage() {
             </Popover>
             <Button
               variant="primary"
+              size="sm"
               icon={<RefreshCcw size={14} aria-hidden="true" />}
               loading={refreshing}
               disabled={initialLoading}

@@ -170,3 +170,13 @@
   4. **应用详情与创建/编辑**（`/applications/apps/:applicationId`、`/create`、`:applicationId/edit`）：`ApplicationListView` 保持挂载并在变更后通过 `refreshToken` 静默刷新；详情（含顶部固定 `Tabs` 与操作区）及创建/编辑改为 `Dialog variant="page" bodyFlush`，子浮窗与确认框作为兄弟节点渲染；编辑保存中禁用外层关闭并保留未保存离开确认。
   5. **设施二级视图**（`/applications/facility-apps/:kind[/config]`）：`FacilityLayout` 改为 `Dialog variant="page"`（`fill` 时启用 `bodyFlush`），已知设施（入口代理与规则编辑器、存储共享、网络探测、指标监控）背后保持 `FacilityCatalog` 挂载并在返回目录时刷新统计；未知设施类型仍渲染独立不可用提示浮窗。
 
+### 2026-12-22 — 按钮尺寸统一、交互抛光、浮窗收口与文案精简
+
+仅前端样式、共享组件、页面交互、i18n 文案与单测/文档改动，后端 API、ORM 表、权限与路由路径不变。
+
+- **按钮与控件尺寸统一**：`--control-md` 由 `40px` 收敛为 `36px`（`tokens.css`）；全部业务页 `PageHeader` 操作按钮与 `AccountPage` 表格行 `IconButton` 统一为 `size="sm"`（`32px`）；增强浅色模式下禁用 `Checkbox`/`Radio` 边框对比度（`--color-border-strong`）。
+- **共享交互与动效**：新增 `CopyButton`（`web/src/components/ui/CopyButton.tsx`）并替换账户、凭据/证书/设置密钥弹窗及 WebDAV 复制按钮；`AppShell` 支持按 `/` 聚焦当前可见 `SearchInput`（跳过输入控件与代码编辑器，`SearchInput` 空态显示 `/` 提示）；`Table` 自动维护 `data-scroll-left`/`data-scroll-right` 提供宽表横向滚动边缘阴影；为 `Dialog`/`Drawer` 增加渐进式 `@starting-style` + `transition-behavior: allow-discrete` 退场动画（遵守 `prefers-reduced-motion`）。
+- **卡片浮窗收口与直达交互**：`RegistriesPage` 创建/编辑从 `Drawer` 迁至 `Dialog variant="page"`（`720px`）并移除与结果横幅重叠的成功 Toast；`EventDetailDialog`/`LogDetailDialog` 启用 `variant="page"`；只读详情卡统一开启 `closeOnBackdrop=true`（表单/编辑/确认保持 `false`）；DNS、事件、日志、镜像仓库主名称/消息改为可点击直达详情/编辑；修复应用列表行菜单打开编辑后点关闭误跳详情卡的问题；修复入口代理顶栏「设置」跳往只读页签而非可编辑 `/config?tab=settings` 的问题。
+- **视觉瑕疵修复与文案精简**：修复概览页离线节点 `CPU —` 下 24 个空点及 `390px` 下 `Network down` 截断（`@container node-card` 断点调至 `360px`）；修复服务器 `PackagesTab`/`ContainersTab` `768px` 工具栏换行与版本号断词；移除 `AccountPage` 重复「可选备注」提示及应用编辑校验错误 `name:` 原始前缀；对齐 `debugPage.taskRuntime` 为「事件运行时」；按 `68ch` 限制说明/提示最大行宽，并同步精简 85 对过长 `en`/`zh-CN` 提示与诊断文案（键名与占位符完全不变，`i18n.test.ts` 与 `keyCoverage.test.ts` 校验）。
+
+

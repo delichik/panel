@@ -1295,6 +1295,7 @@ function SettingsTab({
 
 export function ReverseProxyFacility({ configure }: { configure: boolean }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = useSessionStore((state) => state.permissions);
@@ -1428,7 +1429,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
           size="sm"
           variant="secondary"
           icon={<Settings2 size={14} aria-hidden="true" />}
-          onClick={() => setTab('settings')}
+          onClick={() => navigate('/applications/facility-apps/reverse-proxy/config?tab=settings')}
         >
           {t('applicationsPage.facilityTabSettings')}
         </Button>
@@ -1446,7 +1447,13 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
   );
 
   return (
-    <FacilityLayout title={t('applicationsPage.gatewayEditor')} description={t('applicationsPage.gatewayEditorDescription')} actions={headerActions} fill>
+    <FacilityLayout
+      title={t('applicationsPage.gatewayEditor')}
+      description={t('applicationsPage.gatewayEditorDescription')}
+      actions={headerActions}
+      fill
+      closeOnBackdrop={!configure}
+    >
       {loading && !config ? (
         <LoadingBlock label={t('common.loading')} />
       ) : loadError && !config ? (

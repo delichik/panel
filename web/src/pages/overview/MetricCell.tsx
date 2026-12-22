@@ -61,7 +61,7 @@ export function MetricCell({
           {text}
         </span>
       </div>
-      {plain ? null : placeholder ? (
+      {plain ? null : placeholder || (muted && (!history || history.every((point) => point === null))) ? (
         <div
           className="ov-metric__placeholder"
           role="img"

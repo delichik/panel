@@ -742,7 +742,8 @@ export default function DebugPage() {
           <div className="ops-header-actions">
             <Button
               variant="secondary"
-              icon={<RefreshCw size={16} aria-hidden="true" />}
+              size="sm"
+              icon={<RefreshCw size={15} aria-hidden="true" />}
               loading={diagnosticsLoading}
               disabled={clear.running}
               onClick={() => void loadAll()}
@@ -751,7 +752,8 @@ export default function DebugPage() {
             </Button>
             <Button
               variant={paused ? 'primary' : 'secondary'}
-              icon={paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+              size="sm"
+              icon={paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
               aria-pressed={paused}
               onClick={() => setPaused((value) => !value)}
             >

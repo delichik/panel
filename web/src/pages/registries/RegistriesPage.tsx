@@ -15,7 +15,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Drawer,
+  Dialog,
   EmptyState,
   FormField,
   IconButton,
@@ -485,7 +485,6 @@ export default function RegistriesPage() {
       const result = await registriesApi.test(item.id);
       if (!mounted.current) return;
       setTestState({ id: item.id, ok: result.ok, result: result.ok ? result : undefined, error: result.ok ? undefined : result.primary.error || t('registriesPage.testFailed') });
-      if (result.ok) toast.success(t('registriesPage.testOk'));
     } catch (error) {
       if (!mounted.current) return;
       setTestState({ id: item.id, ok: false, error: errorMessage(error, t('registriesPage.testFailed')) });
@@ -692,7 +691,17 @@ export default function RegistriesPage() {
                   <tr key={item.id} className={item.isDefault ? 'reg-row--default' : undefined}>
                     <th scope="row" className="reg-cell-name">
                       <div className="reg-name-cell">
-                        <span className="reg-name-cell__title">{item.name}</span>
+                        {canManage ? (
+                          <button
+                            type="button"
+                            className="ui-table-link reg-name-cell__title"
+                            onClick={() => openEdit(item)}
+                          >
+                            {item.name}
+                          </button>
+                        ) : (
+                          <span className="reg-name-cell__title">{item.name}</span>
+                        )}
                         <span className="reg-name-cell__prefix u-mono">{item.prefix}</span>
                         <div className="reg-name-cell__badges">
                           {item.isDefault ? (
@@ -817,19 +826,22 @@ export default function RegistriesPage() {
         )}
       </PageBody>
 
-      <Drawer
+      <Dialog
         open={formOpen}
         onOpenChange={handleFormOpenChange}
         title={editing ? (editing.isDefault ? t('registriesPage.editDefaultTitle') : t('registriesPage.editTitle')) : t('registriesPage.createTitle')}
         description={editing?.isDefault ? t('registriesPage.editDefaultDescription') : t('registriesPage.formDescription')}
-        width={640}
+        variant="page"
+        size="lg"
+        className="reg-form-dialog"
         dismissible={!saving}
+        closeOnBackdrop={false}
         footer={
           <div className="reg-form-footer">
-            <Button variant="secondary" onClick={() => handleFormOpenChange(false)} disabled={saving}>
+            <Button variant="secondary" size="sm" onClick={() => handleFormOpenChange(false)} disabled={saving}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" loading={saving} onClick={() => void save()}>
+            <Button variant="primary" size="sm" loading={saving} onClick={() => void save()}>
               {t('common.save')}
             </Button>
           </div>
@@ -1043,7 +1055,7 @@ export default function RegistriesPage() {
             </section>
           ) : null}
         </form>
-      </Drawer>
+      </Dialog>
 
       <ConfirmDialog
         open={pendingDiscard}

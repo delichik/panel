@@ -537,6 +537,7 @@ export default function EventsPage() {
             {canManageSettings ? (
               <Button
                 variant="ghost"
+                size="sm"
                 icon={<Settings2 aria-hidden="true" />}
                 onClick={() => void navigate('/settings/events')}
               >
@@ -546,6 +547,7 @@ export default function EventsPage() {
             {canExport ? (
               <Button
                 variant="secondary"
+                size="sm"
                 icon={<Download aria-hidden="true" />}
                 loading={exporting}
                 onClick={() => void handleExport()}
@@ -555,6 +557,7 @@ export default function EventsPage() {
             ) : null}
             <Button
               variant="secondary"
+              size="sm"
               icon={<RefreshCw aria-hidden="true" />}
               loading={loading}
               onClick={handleRefresh}
@@ -825,7 +828,13 @@ export default function EventsPage() {
                           <code className="ops-mono ev-module">{item.module || notAvailable}</code>
                         </td>
                         <td className="ev-cell-title">
-                          <div className="ev-title">{titleText}</div>
+                          <button
+                            type="button"
+                            className="ui-table-link ev-title"
+                            onClick={() => openDetail(item.id)}
+                          >
+                            {titleText}
+                          </button>
                           {showSummary ? (
                             <div className={cn('ev-summary', failed && 'is-failure')}>{summary}</div>
                           ) : null}

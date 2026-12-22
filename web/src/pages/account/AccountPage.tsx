@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ClipboardList, Eye, Plus, RefreshCw, Trash2 } from '@/icons';
+import { Eye, Plus, RefreshCw, Trash2 } from '@/icons';
 import {
   accessCredentialsApi,
   type AccessCredential,
@@ -10,6 +10,7 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  CopyButton,
   Dialog,
   EmptyState,
   FormField,
@@ -252,16 +253,6 @@ export default function AccountPage() {
     }
   }
 
-  async function copyTokenValue(value: string) {
-    if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(t('common.copied'));
-    } catch {
-      // Clipboard access may be denied; the token stays selectable in the field.
-    }
-  }
-
   async function revoke() {
     if (!revokeTarget) return;
     try {
@@ -471,21 +462,23 @@ export default function AccountPage() {
                                   <IconButton
                                     label={t('account.credentials.viewToken')}
                                     variant="ghost"
+                                    size="sm"
                                     onClick={() => void openViewToken(row)}
                                   >
-                                    <Eye size={16} aria-hidden="true" />
+                                    <Eye size={15} aria-hidden="true" />
                                   </IconButton>
                                 ) : null}
                                 <IconButton
                                   label={t('account.credentials.revoke')}
                                   variant="ghost"
+                                  size="sm"
                                   disabled={
                                     row.status !== 'active' ||
                                     (isTempCredential && session.credentialScope === 'readonly')
                                   }
                                   onClick={() => setRevokeTarget(row)}
                                 >
-                                  <Trash2 size={16} aria-hidden="true" />
+                                  <Trash2 size={15} aria-hidden="true" />
                                 </IconButton>
                               </div>
                             </td>
@@ -528,7 +521,7 @@ export default function AccountPage() {
         <div className="account-dialog-body">
           {!created ? (
             <>
-              <FormField label={t('account.credentials.note')} hint={t('account.credentials.notePlaceholder')}>
+              <FormField label={t('account.credentials.note')}>
                 <Input
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
@@ -589,13 +582,14 @@ export default function AccountPage() {
                   onFocus={(event) => event.currentTarget.select()}
                   aria-label={t('account.credentials.viewTokenTitle')}
                 />
-                <IconButton
-                  label={t('common.copy')}
+                <CopyButton
+                  value={created.token}
+                  iconOnly
                   variant="secondary"
-                  onClick={() => void copyTokenValue(created.token)}
-                >
-                  <ClipboardList size={16} aria-hidden="true" />
-                </IconButton>
+                  size="md"
+                  label={t('common.copy')}
+                  onCopied={() => toast.success(t('common.copied'))}
+                />
               </div>
               <p className="account-meta">
                 {t('account.credentials.expiresAt')}: {formatDateTime(created.expiresAt)}
@@ -636,14 +630,15 @@ export default function AccountPage() {
               onFocus={(event) => event.currentTarget.select()}
               aria-label={t('account.credentials.viewTokenTitle')}
             />
-            <IconButton
-              label={t('common.copy')}
+            <CopyButton
+              value={viewedToken}
+              iconOnly
               variant="secondary"
+              size="md"
+              label={t('common.copy')}
               disabled={viewingToken || !viewedToken}
-              onClick={() => void copyTokenValue(viewedToken)}
-            >
-              <ClipboardList size={16} aria-hidden="true" />
-            </IconButton>
+              onCopied={() => toast.success(t('common.copied'))}
+            />
           </div>
           {viewTarget ? (
             <p className="account-meta">

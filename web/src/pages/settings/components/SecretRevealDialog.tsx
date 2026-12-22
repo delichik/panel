@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Download, Eye } from '@/icons';
-import { Button, Dialog, InfoBar, Skeleton } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { Download, Eye } from '@/icons';
+import { Button, CopyButton, Dialog, InfoBar, Skeleton } from '@/components/ui';
 import { saveBlobDownload } from '@/api/download';
 import './secretReveal.css';
 
@@ -55,43 +55,18 @@ export function SecretRevealDialog({
   onOpenChange,
 }: SecretRevealDialogProps) {
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
-  const [copiedKey, setCopiedKey] = useState('');
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [copyError, setCopyError] = useState('');
 
   useEffect(() => {
     if (open) return;
     setVisibleKeys({});
-    setCopiedKey('');
     setCopyError('');
-    if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    copiedTimer.current = undefined;
   }, [open]);
-
-  useEffect(
-    () => () => {
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-    },
-    [],
-  );
 
   const isVisible = (item: SecretRevealItem) => (item.masked === false ? true : Boolean(visibleKeys[item.key]));
 
   function toggleVisible(item: SecretRevealItem) {
     setVisibleKeys((prev) => ({ ...prev, [item.key]: !(item.masked === false ? true : Boolean(prev[item.key])) }));
-  }
-
-  async function copyItem(item: SecretRevealItem) {
-    if (!item.value) return;
-    try {
-      await navigator.clipboard.writeText(item.value);
-      setCopyError('');
-      setCopiedKey(item.key);
-      if (copiedTimer.current) clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopiedKey(''), 1800);
-    } catch {
-      setCopyError(copyLabel);
-    }
   }
 
   function downloadItem(item: SecretRevealItem) {
@@ -131,7 +106,6 @@ export function SecretRevealDialog({
         ) : (
           items.map((item) => {
             const visible = isVisible(item);
-            const copied = copiedKey === item.key;
             return (
               <div key={item.key} className="secret-reveal__item">
                 <div className="secret-reveal__head">
@@ -148,14 +122,15 @@ export function SecretRevealDialog({
                         {visible ? hideLabel : showLabel}
                       </Button>
                     ) : null}
-                    <Button
+                    <CopyButton
+                      value={item.value}
                       size="sm"
                       variant="ghost"
-                      icon={copied ? <Check size={14} aria-hidden="true" /> : undefined}
-                      onClick={() => void copyItem(item)}
-                    >
-                      {copied ? copiedLabel : copyLabel}
-                    </Button>
+                      label={copyLabel}
+                      copiedLabel={copiedLabel}
+                      onCopied={() => setCopyError('')}
+                      onError={() => setCopyError(copyLabel)}
+                    />
                     {item.filename ? (
                       <Button
                         size="sm"

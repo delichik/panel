@@ -50,13 +50,14 @@ export interface ApplicationListViewProps {
   refreshToken?: number;
   onCreate: () => void;
   onOpenDetail: (applicationId: string, search: URLSearchParams) => void;
+  onOpenEdit?: (applicationId: string, search: URLSearchParams) => void;
 }
 
 /**
  * `/applications/apps` list (UI-APP-001/002/004/005/006/009/024).
  * URL state: `search`, `page`, `application` (highlighted selection).
  */
-export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail }: ApplicationListViewProps) {
+export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, onOpenEdit }: ApplicationListViewProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const toast = useToast();
@@ -369,7 +370,10 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail }
                       rowMenu.push({
                         label: t('v3.common.edit'),
                         icon: <Pencil size={15} aria-hidden="true" />,
-                        onSelect: () => navigate(`/applications/apps/${encodeURIComponent(item.id)}/edit`),
+                        onSelect: () => {
+                          if (onOpenEdit) onOpenEdit(item.id, searchParams);
+                          else navigate(`/applications/apps/${encodeURIComponent(item.id)}/edit`);
+                        },
                       });
                     }
                     if (canDeploy) {

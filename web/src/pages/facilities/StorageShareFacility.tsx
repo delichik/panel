@@ -356,6 +356,7 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
       description={description}
       actions={headerActions}
       fill
+      closeOnBackdrop={!configure}
       onBack={() => {
         if (dirty) setPendingLeaving(true);
         else navigate('/applications/facility-apps');

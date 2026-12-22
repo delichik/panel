@@ -11,6 +11,7 @@ import {
   UserCircle,
 } from '@/icons';
 import { Button, Drawer, Menu, Spinner, useErrorDialog } from '@/components/ui';
+import { getModalContainer } from '@/components/ui/modal';
 import { useContentWheelForward } from '@/composables/useContentWheelForward';
 import { useI18n, setLocale } from '@/i18n';
 import { useAppearance } from '@/design/appearance';
@@ -128,6 +129,57 @@ export default function AppShell() {
     };
     query.addEventListener('change', handleChange);
     return () => query.removeEventListener('change', handleChange);
+  }, []);
+
+  useEffect(() => {
+    let cleanupGuard: (() => void) | null = null;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          Boolean(target.closest('.cm-editor')))
+      ) {
+        return;
+      }
+      const modalContainer = getModalContainer();
+      const scope =
+        modalContainer instanceof HTMLDialogElement ? modalContainer : mainContent.current;
+      if (!scope) return;
+      const inputs = scope.querySelectorAll<HTMLInputElement>('input.ui-search__control:not(:disabled)');
+      const candidate = Array.from(inputs).find((input) => input.getClientRects().length > 0) ?? inputs[0];
+      if (!candidate) return;
+      event.preventDefault();
+      cleanupGuard?.();
+      const suppressSlash = (inputEvent: InputEvent) => {
+        if (inputEvent.data === '/') {
+          inputEvent.preventDefault();
+        }
+        cleanupGuard?.();
+      };
+      candidate.addEventListener('beforeinput', suppressSlash);
+      const timer = window.setTimeout(() => cleanupGuard?.(), 50);
+      cleanupGuard = () => {
+        candidate.removeEventListener('beforeinput', suppressSlash);
+        window.clearTimeout(timer);
+        cleanupGuard = null;
+      };
+      window.requestAnimationFrame(() => {
+        candidate.focus();
+        candidate.select();
+      });
+    };
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      cleanupGuard?.();
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, []);
 
   // Move focus to the new page heading (or the content region) after client-side

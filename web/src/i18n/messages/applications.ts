@@ -245,7 +245,7 @@ const messages: ExtraMessageModule = {
     'appsUi.port.label': 'Port name',
     'appsUi.port.openFirewall': 'Open this port in the firewall',
     'appsUi.port.openFirewallHint':
-      'Requires a static host port. When enabled, Seamark manages the allow rule for this port and protocol.',
+      'Requires a static host port; Seamark manages the allow rule.',
     'appsUi.port.protocol': 'Protocol',
 
     'appsUi.proxy.addHeader': 'Add header',
@@ -316,7 +316,7 @@ const messages: ExtraMessageModule = {
 
     'appsUi.restore.checkbox': 'I understand that restoring overwrites the current persistent data.',
     'appsUi.restore.confirmDescription':
-      'Restore persistent data for “{name}” from {file}? The current data on the selected node will be overwritten.',
+      'Restore “{name}” from {file}? Current persistent data will be overwritten.',
     'appsUi.restore.impact':
       'Restoring overwrites the persistent directory on the selected node and requests a restart. This cannot be undone.',
 
@@ -596,7 +596,7 @@ const messages: ExtraMessageModule = {
     'appsUi.port.hostPortPlaceholder': '动态',
     'appsUi.port.label': '端口名称',
     'appsUi.port.openFirewall': '在防火墙中开放此端口',
-    'appsUi.port.openFirewallHint': '需要固定宿主机端口。启用后，Seamark 将管理此端口和协议对应的允许规则。',
+    'appsUi.port.openFirewallHint': '需固定宿主机端口，启用后自动管理放行规则。',
     'appsUi.port.protocol': '协议',
 
     'appsUi.proxy.addHeader': '添加请求头',
@@ -665,7 +665,7 @@ const messages: ExtraMessageModule = {
     'appsUi.proxyPath.zeroHint': '0 表示继承网关默认值。',
 
     'appsUi.restore.checkbox': '我确认恢复操作会覆盖当前持久化数据。',
-    'appsUi.restore.confirmDescription': '使用 {file} 恢复“{name}”的持久化数据？所选节点上的当前数据将被覆盖。',
+    'appsUi.restore.confirmDescription': '使用 {file} 恢复“{name}”？当前持久化数据将被覆盖。',
     'appsUi.restore.impact': '恢复操作会覆盖所选节点上的持久化目录并请求重启，且无法撤销。',
 
     'appsUi.runtime.attempt': '尝试次数',

@@ -199,6 +199,7 @@
 
 .settings-card__tip {
   flex: 1 1 100%;
+  max-width: 68ch;
   font-size: var(--text-caption);
   line-height: 1.55;
   color: var(--color-text-secondary);
@@ -207,6 +208,7 @@
 
 .settings-card__desc {
   margin: 0;
+  max-width: 68ch;
   font-size: var(--text-caption);
   line-height: 1.55;
   color: var(--color-text-secondary);

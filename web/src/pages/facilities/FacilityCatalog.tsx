@@ -250,7 +250,8 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
         actions={
           <Button
             variant="secondary"
-            icon={<RefreshCw size={16} aria-hidden="true" />}
+            size="sm"
+            icon={<RefreshCw size={15} aria-hidden="true" />}
             loading={refreshing}
             onClick={() => void load()}
           >

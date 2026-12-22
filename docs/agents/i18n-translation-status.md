@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮啰嗦文案精简与调试标题对齐（2026-12-22）：同步精简 `web/src/i18n/index.ts` 及 `messages/{servers,settings,facilities,applications,registries}.ts` 中 85 对过长 `en` / `zh-CN` 说明、提示、诊断与确认影响文案（覆盖服务器/安全、设置/WebDAV/备份/自动更新、设施诊断/入口代理、镜像仓库、账户与调试），并将 `debugPage.taskRuntime` 对齐为 `Events runtime` / `事件运行时`。无新增或删除键，所有插值占位符保持不变，由 `i18n.test.ts` 与 `keyCoverage.test.ts` 校验；后端未新增错误码。
+
 - 本轮系统更新后重启提示词条（2026-12-22）：前端新增 `serversPage.rebootRequired`、`serversPage.rebootRequiredTitle`、`serversPage.rebootRequiredDescription`、`serversPage.rebootRequiredPackages`（`web/src/i18n/messages/servers.ts`）与 `overviewPage.rebootRequiredShort`、`overviewPage.rebootRequiredHint`（`web/src/i18n/messages/overview.ts`）共 6 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 与 `keyCoverage.test.ts` 校验）；后端未新增错误码。
 
 - 本轮诊断页（Debug）状态与指标词条补齐（2026-12-22）：前端新增 `debugPage.metric.failedRetryable`、`debugPage.metric.queued`、`debugPage.databaseTablesUnavailable`、`debugPage.paused` 共 4 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 与 `keyCoverage.test.ts` 校验）；后端未新增错误码。

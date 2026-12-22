@@ -10,6 +10,7 @@ const BASE = '/applications/apps';
 
 interface AppsLocationState {
   returnSearch?: string;
+  from?: 'list' | 'detail';
 }
 
 function safeDecode(value: string): string {
@@ -67,7 +68,7 @@ export default function ApplicationsPage() {
   }, [navigate, returnSearch]);
 
   const openCreate = useCallback(() => {
-    navigate(`${BASE}/create`, { state: { returnSearch } });
+    navigate(`${BASE}/create`, { state: { returnSearch, from: 'list' } });
   }, [navigate, returnSearch]);
 
   const openDetail = useCallback(
@@ -79,9 +80,22 @@ export default function ApplicationsPage() {
     [navigate],
   );
 
+  const openEditFromList = useCallback(
+    (applicationId: string, preserved: URLSearchParams) => {
+      const query = preserved.toString();
+      const search = query ? `?${query}` : '';
+      navigate(`${BASE}/${encodeURIComponent(applicationId)}/edit`, {
+        state: { returnSearch: search, from: 'list' },
+      });
+    },
+    [navigate],
+  );
+
   const openEdit = useCallback(
     (applicationId: string) => {
-      navigate(`${BASE}/${encodeURIComponent(applicationId)}/edit`, { state: { returnSearch } });
+      navigate(`${BASE}/${encodeURIComponent(applicationId)}/edit`, {
+        state: { returnSearch, from: 'detail' },
+      });
     },
     [navigate, returnSearch],
   );
@@ -120,7 +134,10 @@ export default function ApplicationsPage() {
       <ApplicationEditorView
         key={`edit-${applicationId}`}
         applicationId={applicationId}
-        onCancel={() => navigate(withQuery(`${BASE}/${encodeURIComponent(applicationId)}`, returnSearch))}
+        onCancel={() => {
+          if (routeState?.from === 'list') openList();
+          else navigate(withQuery(`${BASE}/${encodeURIComponent(applicationId)}`, returnSearch));
+        }}
         onDone={(savedId) => {
           bumpListRefresh();
           const target = savedId || applicationId;
@@ -148,6 +165,7 @@ export default function ApplicationsPage() {
         refreshToken={listRefreshToken}
         onCreate={openCreate}
         onOpenDetail={openDetail}
+        onOpenEdit={openEditFromList}
       />
       {overlay}
     </>

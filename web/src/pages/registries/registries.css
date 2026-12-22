@@ -242,7 +242,11 @@
   overflow-wrap: anywhere;
 }
 
-/* Drawer form. */
+/* Card dialog form. */
+.reg-form-dialog {
+  --ui-dialog-width: 720px;
+}
+
 .reg-form {
   display: flex;
   flex-direction: column;

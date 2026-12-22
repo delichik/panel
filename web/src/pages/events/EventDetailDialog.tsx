@@ -94,6 +94,8 @@ export function EventDetailDialog({
       }}
       title={title}
       size="xl"
+      variant="page"
+      closeOnBackdrop
       className="ev-detail-dialog"
       footer={footer}
     >

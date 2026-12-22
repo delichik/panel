@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Copy, Download, Eye, EyeOff } from '@/icons';
+import { Download, Eye, EyeOff } from '@/icons';
 import { useI18n } from '@/i18n';
-import { Button, Dialog, EmptyState, InfoBar, Spinner, useToast } from '@/components/ui';
+import { Button, CopyButton, Dialog, EmptyState, InfoBar, Spinner, useToast } from '@/components/ui';
 
 export interface SecretRevealItem {
   key: string;
@@ -63,16 +63,6 @@ export function SecretRevealDialog({
   useEffect(() => {
     setRevealed({});
   }, [open, items, loading]);
-
-  async function handleCopy(item: SecretRevealItem) {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(item.value);
-      toast.success(t('common.copied'));
-    } catch {
-      toast.error(t('common.copyFailed'));
-    }
-  }
 
   function handleDownload(item: SecretRevealItem) {
     try {
@@ -146,14 +136,15 @@ export function SecretRevealDialog({
                           {revealed[item.key] ? t('secrets.hide') : t('secrets.show')}
                         </Button>
                       ) : null}
-                      <Button
+                      <CopyButton
+                        value={item.value}
                         variant="ghost"
                         size="sm"
-                        icon={<Copy aria-hidden="true" />}
-                        onClick={() => void handleCopy(item)}
-                      >
-                        {t('common.copy')}
-                      </Button>
+                        label={t('common.copy')}
+                        copiedLabel={t('common.copied')}
+                        onCopied={() => toast.success(t('common.copied'))}
+                        onError={() => toast.error(t('common.copyFailed'))}
+                      />
                       <Button
                         variant="ghost"
                         size="sm"

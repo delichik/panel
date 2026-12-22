@@ -402,6 +402,7 @@ export default function LogsPage() {
           <div className="ops-header-actions">
             <Button
               variant="ghost"
+              size="sm"
               icon={<FileText aria-hidden="true" />}
               onClick={openEvents}
             >
@@ -409,6 +410,7 @@ export default function LogsPage() {
             </Button>
             <Button
               variant="secondary"
+              size="sm"
               icon={<RefreshCw aria-hidden="true" />}
               loading={loading}
               onClick={handleRefresh}
@@ -583,7 +585,7 @@ export default function LogsPage() {
                             <span className="ops-muted">{notAvailable}</span>
                           )}
                         </td>
-                        <td className="logs-cell-message">
+                        <td className="logs-cell-message" onClick={() => openLine(line)} style={{ cursor: 'pointer' }}>
                           {structured ? (
                             <dl className="logs-structured">
                               {errorCode ? (

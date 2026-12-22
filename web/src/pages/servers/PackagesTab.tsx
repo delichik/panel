@@ -333,8 +333,8 @@ export function PackagesTab({ server, canRestart = false, onRequestRestart }: Pa
                   />
                 </td>
                 <td className="u-break"><span className="u-mono">{item.name}</span></td>
-                <td className="u-mono">{item.installedVersion || '—'}</td>
-                <td className="u-mono">{item.candidateVersion || '—'}</td>
+                <td className="u-mono srv-cell-nowrap">{item.installedVersion || '—'}</td>
+                <td className="u-mono srv-cell-nowrap">{item.candidateVersion || '—'}</td>
                 <td>{renderUpdateBadge(item)}</td>
               </tr>
             ))

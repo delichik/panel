@@ -944,6 +944,7 @@ export default function CredentialsPage() {
       <Dialog
         variant="page"
         size="xl"
+        closeOnBackdrop
         open={detailOpen}
         onOpenChange={(open) => { if (!open) closeDetail(); }}
         title={detailTitle}

@@ -895,7 +895,7 @@
 
 .ui-checkbox__input:disabled + .ui-checkbox__mark {
   background: var(--color-surface-muted);
-  border-color: var(--color-border);
+  border-color: var(--color-border-strong);
 }
 
 .ui-checkbox__input:checked:disabled + .ui-checkbox__mark,
@@ -1115,7 +1115,7 @@
 
 .ui-radio__input:disabled + .ui-radio__mark {
   background: var(--color-surface-muted);
-  border-color: var(--color-border);
+  border-color: var(--color-border-strong);
 }
 
 .ui-radio__input:disabled + .ui-radio__mark .ui-radio__dot {
@@ -3030,3 +3030,174 @@
     transition: none;
   }
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * Shared CopyButton, Search shortcut hint, clickable table links & scroll cues
+ * ────────────────────────────────────────────────────────────────────────── */
+
+.ui-copy-btn.is-copied {
+  color: var(--color-success-fg, var(--color-success));
+}
+
+.ui-search__kbd {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  transform: translateY(-50%);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-muted);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ui-search:focus-within .ui-search__kbd {
+  opacity: 0;
+}
+
+@media (max-width: 767px) {
+  .ui-search__kbd {
+    display: none;
+  }
+}
+
+.ui-table-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.ui-table-link:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ui-table-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.ui-table-wrap[data-scroll-left='true'] {
+  box-shadow: inset 12px 0 12px -12px color-mix(in srgb, var(--color-text) 20%, transparent);
+}
+
+.ui-table-wrap[data-scroll-right='true'] {
+  box-shadow: inset -12px 0 12px -12px color-mix(in srgb, var(--color-text) 20%, transparent);
+}
+
+.ui-table-wrap[data-scroll-left='true'][data-scroll-right='true'] {
+  box-shadow:
+    inset 12px 0 12px -12px color-mix(in srgb, var(--color-text) 20%, transparent),
+    inset -12px 0 12px -12px color-mix(in srgb, var(--color-text) 20%, transparent);
+}
+
+/* Progressive prose readability cap for dense hints/descriptions */
+.ui-field__hint,
+.ui-dialog__description {
+  max-width: 68ch;
+}
+
+/* Progressive-enhancement exit transitions for native <dialog> & Drawer */
+@supports (transition-behavior: allow-discrete) {
+  .ui-dialog,
+  .ui-drawer {
+    transition:
+      display var(--duration-fast) allow-discrete,
+      overlay var(--duration-fast) allow-discrete;
+  }
+
+  .ui-dialog .ui-dialog__panel {
+    animation: none;
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+    transition:
+      opacity var(--duration-fast) var(--ease-standard),
+      transform var(--duration-fast) var(--ease-enter);
+  }
+
+  .ui-dialog[open] .ui-dialog__panel {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .ui-dialog::backdrop,
+  .ui-drawer::backdrop {
+    animation: none;
+    opacity: 0;
+    transition:
+      opacity var(--duration-fast) var(--ease-standard),
+      display var(--duration-fast) allow-discrete,
+      overlay var(--duration-fast) allow-discrete;
+  }
+
+  .ui-dialog[open]::backdrop,
+  .ui-drawer[open]::backdrop {
+    opacity: 1;
+  }
+
+  .ui-drawer--right .ui-drawer__panel {
+    animation: none;
+    transform: translateX(100%);
+    transition: transform var(--duration-normal) var(--ease-enter);
+  }
+
+  .ui-drawer--left .ui-drawer__panel {
+    animation: none;
+    transform: translateX(-100%);
+    transition: transform var(--duration-normal) var(--ease-enter);
+  }
+
+  .ui-drawer[open] .ui-drawer__panel {
+    transform: translateX(0);
+  }
+
+  @starting-style {
+    .ui-dialog[open] .ui-dialog__panel {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+
+    .ui-dialog[open]::backdrop,
+    .ui-drawer[open]::backdrop {
+      opacity: 0;
+    }
+
+    .ui-drawer--right[open] .ui-drawer__panel {
+      transform: translateX(100%);
+    }
+
+    .ui-drawer--left[open] .ui-drawer__panel {
+      transform: translateX(-100%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-dialog,
+    .ui-drawer,
+    .ui-dialog .ui-dialog__panel,
+    .ui-drawer .ui-drawer__panel,
+    .ui-dialog::backdrop,
+    .ui-drawer::backdrop {
+      transition: none;
+    }
+  }
+}
+

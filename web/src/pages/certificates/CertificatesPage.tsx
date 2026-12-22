@@ -1891,6 +1891,7 @@ export default function CertificatesPage() {
       <Dialog
         variant="page"
         size="xl"
+        closeOnBackdrop
         open={showDetail}
         onOpenChange={(open) => {
           if (!open) closeDetail();

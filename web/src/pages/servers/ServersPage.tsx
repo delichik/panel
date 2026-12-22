@@ -574,7 +574,8 @@ export function ServersPage() {
           actions={
             <Button
               variant="primary"
-              icon={<Plus size={16} aria-hidden />}
+              size="sm"
+              icon={<Plus size={15} aria-hidden />}
               disabled={!canManage}
               onClick={openCreate}
             >

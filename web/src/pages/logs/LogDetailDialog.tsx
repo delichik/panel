@@ -96,6 +96,8 @@ export function LogDetailDialog({
       }}
       title={t('logsPage.detailTitle')}
       size="xl"
+      variant="page"
+      closeOnBackdrop
       closeLabel={t('common.close')}
       footer={
         <div className="ops-dialog__footer-actions">
