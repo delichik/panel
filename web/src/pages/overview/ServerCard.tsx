@@ -1,5 +1,6 @@
 import {
   Activity,
+  Anchor,
   ChevronRight,
   CircleGauge,
   Download,
@@ -259,6 +260,16 @@ export function ServerCard({ card, thresholds }: ServerCardProps) {
           <span className="sr-only">{statusLabel}</span>
           <div className="ov-card__title-row">
             <h2 className="ov-card__name">{card.server.name}</h2>
+            {card.server.isPanelHost ? (
+              <Badge
+                tone="info"
+                icon={<Anchor size={12} aria-hidden="true" />}
+                title={t('overviewPage.panelHostHint')}
+                data-testid="panel-host-badge"
+              >
+                {t('overviewPage.panelHostShort')}
+              </Badge>
+            ) : null}
             {card.isProbeSource ? (
               <span className="ov-card__probe">{t('overviewPage.probeSourceBadge')}</span>
             ) : null}

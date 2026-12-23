@@ -84,6 +84,7 @@ export interface ServerDto {
   lastCheckedAt?: string | null;
   lastError?: string;
   hostKeyMismatch?: boolean;
+  isPanelHost?: boolean;
   initialTaskId?: string;
   createdAt?: string;
   updatedAt?: string;

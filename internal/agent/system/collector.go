@@ -22,6 +22,7 @@ import (
 var (
 	rebootRequiredPath     = "/var/run/reboot-required"
 	rebootRequiredPkgsPath = "/var/run/reboot-required.pkgs"
+	bootIDPath             = "/proc/sys/kernel/random/boot_id"
 )
 
 const (
@@ -67,7 +68,18 @@ func (LocalCollector) SystemTraits(ctx context.Context) (map[string]string, erro
 	if rebootRequired && len(rebootPkgs) > 0 {
 		traits[agentcontract.TraitSystemRebootRequiredPackages] = strings.Join(rebootPkgs, ", ")
 	}
+	if bootID := readBootID(); bootID != "" {
+		traits[agentcontract.TraitSystemBootID] = bootID
+	}
 	return traits, nil
+}
+
+func readBootID() string {
+	data, err := os.ReadFile(bootIDPath)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(string(data)))
 }
 
 func readRebootRequired() (bool, []string) {

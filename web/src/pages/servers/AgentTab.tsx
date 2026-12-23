@@ -406,14 +406,25 @@ export function AgentTab({ server, onReload, refreshToken = 0 }: AgentTabProps) 
         open={restartOpen}
         onOpenChange={(open) => { if (!busy) setRestartOpen(open); }}
         title={t('serversPage.confirmRestartTitle')}
-        description={t('serversPage.confirmRestartDescription')}
+        description={t('serversPage.confirmRestartDescription', { name: server.name })}
         confirmLabel={t('serversPage.restart')}
         cancelLabel={t('common.cancel')}
         tone="danger"
         loading={busy === 'restart'}
         onConfirm={restart}
       >
-        <p className="srv-confirm-impact">{t('serversPage.confirmRestartImpact')}</p>
+        <p className="srv-confirm-impact">{t('serversPage.confirmRestartImpact', { name: server.name })}</p>
+        {server.isPanelHost ? (
+          <div className="srv-confirm-warning">
+            <InfoBar
+              tone="warning"
+              title={t('serversPage.confirmRestartPanelHostTitle')}
+              data-testid="restart-panel-host-warning"
+            >
+              {t('serversPage.confirmRestartPanelHostWarning')}
+            </InfoBar>
+          </div>
+        ) : null}
       </ConfirmDialog>
 
       <ConfirmDialog

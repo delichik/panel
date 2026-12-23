@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮 Seamark 宿主机标识、非阻断重启提示与过时文案修复（2026-12-22）：前端新增 `serversPage.panelHost`、`serversPage.panelHostHint`、`serversPage.confirmRestartPanelHostTitle`、`serversPage.confirmRestartPanelHostWarning`（`web/src/i18n/messages/servers.ts`）与 `overviewPage.panelHostShort`、`overviewPage.panelHostHint`（`web/src/i18n/messages/overview.ts`）共 6 个键，en / zh-CN 同键且值非空；移除已废弃且未被引用的 `applicationsPage.panelHostRegisteredHint`、`applicationsPage.panelHostNotRegisteredHint`（en / zh-CN 同步删除）；修复 `AgentTab` 重启确认文案缺失 `{name}` 插值；后端将 `internal/platform/i18n/i18n.go` 中 4 条 `panel_host_*` 的「Panel 宿主节点」统一为「Seamark 宿主节点」，未新增后端错误码。
+
 - 本轮啰嗦文案精简与调试标题对齐（2026-12-22）：同步精简 `web/src/i18n/index.ts` 及 `messages/{servers,settings,facilities,applications,registries}.ts` 中 85 对过长 `en` / `zh-CN` 说明、提示、诊断与确认影响文案（覆盖服务器/安全、设置/WebDAV/备份/自动更新、设施诊断/入口代理、镜像仓库、账户与调试），并将 `debugPage.taskRuntime` 对齐为 `Events runtime` / `事件运行时`。无新增或删除键，所有插值占位符保持不变，由 `i18n.test.ts` 与 `keyCoverage.test.ts` 校验；后端未新增错误码。
 
 - 本轮系统更新后重启提示词条（2026-12-22）：前端新增 `serversPage.rebootRequired`、`serversPage.rebootRequiredTitle`、`serversPage.rebootRequiredDescription`、`serversPage.rebootRequiredPackages`（`web/src/i18n/messages/servers.ts`）与 `overviewPage.rebootRequiredShort`、`overviewPage.rebootRequiredHint`（`web/src/i18n/messages/overview.ts`）共 6 个键，en / zh-CN 同键且值非空（`i18n.test.ts` 与 `keyCoverage.test.ts` 校验）；后端未新增错误码。

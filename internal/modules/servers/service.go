@@ -215,6 +215,7 @@ func (s *Service) prepareServerForRead(ctx context.Context, srv Server) Server {
 		// Refresh derived 1h stability without requiring a new stream write.
 		applyReportStability(srv.Traits, time.Now().UTC(), false)
 	}
+	srv.IsPanelHost = isPanelHostBootID(readLocalBootID(), srv.Traits[agentcontract.TraitSystemBootID])
 	srv.LoadAverage = s.latestLoadAverage(ctx, srv.ID)
 	// Legacy servers registered before ipv4/ipv6 were persisted only carry the
 	// derived host; split it back so edit forms and DNS sync can use the stored
@@ -1279,8 +1280,9 @@ func (s *Service) RecordAgentReportStream(ctx context.Context, serverID string, 
 }
 
 // SyncRebootRequired queries the node's Agent SystemTraits and persists
-// sys.reboot_required (and sys.reboot_required_packages). Legacy Agents that do
-// not report sys.reboot_required leave existing traits untouched.
+// sys.reboot_required (and sys.reboot_required_packages) as well as
+// sys.boot_id when reported. Legacy Agents omitting those keys leave existing
+// traits untouched.
 func (s *Service) SyncRebootRequired(ctx context.Context, serverID string) error {
 	if s == nil || s.agent == nil {
 		return nil
@@ -1304,29 +1306,40 @@ func (s *Service) syncRebootRequiredWithAgent(ctx context.Context, serverID, bas
 	if err != nil {
 		return err
 	}
-	raw, ok := detected[agentcontract.TraitSystemRebootRequired]
-	if !ok {
+	raw, hasReboot := detected[agentcontract.TraitSystemRebootRequired]
+	nextBootID := normalizeBootID(detected[agentcontract.TraitSystemBootID])
+	if !hasReboot && nextBootID == "" {
 		return nil
-	}
-	required := strings.EqualFold(strings.TrimSpace(raw), "true")
-	nextRequired := strconv.FormatBool(required)
-	nextPkgs := ""
-	if required {
-		nextPkgs = strings.TrimSpace(detected[agentcontract.TraitSystemRebootRequiredPackages])
 	}
 	traits, err := s.loadServerTraits(ctx, serverID)
 	if err != nil {
 		return err
 	}
-	if traits[agentcontract.TraitSystemRebootRequired] == nextRequired &&
-		traits[agentcontract.TraitSystemRebootRequiredPackages] == nextPkgs {
-		return nil
+	changed := false
+	if hasReboot {
+		required := strings.EqualFold(strings.TrimSpace(raw), "true")
+		nextRequired := strconv.FormatBool(required)
+		nextPkgs := ""
+		if required {
+			nextPkgs = strings.TrimSpace(detected[agentcontract.TraitSystemRebootRequiredPackages])
+		}
+		if traits[agentcontract.TraitSystemRebootRequired] != nextRequired ||
+			traits[agentcontract.TraitSystemRebootRequiredPackages] != nextPkgs {
+			traits[agentcontract.TraitSystemRebootRequired] = nextRequired
+			if nextPkgs != "" {
+				traits[agentcontract.TraitSystemRebootRequiredPackages] = nextPkgs
+			} else {
+				delete(traits, agentcontract.TraitSystemRebootRequiredPackages)
+			}
+			changed = true
+		}
 	}
-	traits[agentcontract.TraitSystemRebootRequired] = nextRequired
-	if nextPkgs != "" {
-		traits[agentcontract.TraitSystemRebootRequiredPackages] = nextPkgs
-	} else {
-		delete(traits, agentcontract.TraitSystemRebootRequiredPackages)
+	if nextBootID != "" && traits[agentcontract.TraitSystemBootID] != nextBootID {
+		traits[agentcontract.TraitSystemBootID] = nextBootID
+		changed = true
+	}
+	if !changed {
+		return nil
 	}
 	return s.saveServerTraits(ctx, serverID, traits)
 }
@@ -1669,6 +1682,11 @@ func (s *Service) refreshServerTraits(ctx context.Context, taskID string, srv Se
 			sysTraits = detected
 			if strings.EqualFold(strings.TrimSpace(sysTraits[agentcontract.TraitSystemRebootRequired]), "false") {
 				delete(sysTraits, agentcontract.TraitSystemRebootRequiredPackages)
+			}
+			if bootID := normalizeBootID(sysTraits[agentcontract.TraitSystemBootID]); bootID != "" {
+				sysTraits[agentcontract.TraitSystemBootID] = bootID
+			} else {
+				delete(sysTraits, agentcontract.TraitSystemBootID)
 			}
 		} else {
 			_ = s.tasks.AppendLog(ctx, taskID, "system", "failed to detect system traits: "+traitsErr.Error())

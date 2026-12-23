@@ -3278,3 +3278,117 @@ func TestSyncRebootRequiredAndSummaryProjection(t *testing.T) {
 	}
 	_ = store
 }
+
+func TestPanelHostDetectionAndBootIDSync(t *testing.T) {
+	const hostBootID = "550e8400-e29b-41d4-a716-446655440000"
+	const otherBootID = "11111111-2222-3333-4444-555555555555"
+
+	origReader := readLocalBootID
+	t.Cleanup(func() { readLocalBootID = origReader })
+	readLocalBootID = func() string { return hostBootID }
+
+	fakeAgent := &serverFakeAgentClient{
+		systemTraits: map[string]string{
+			agentcontract.TraitSystemBootID: "  550E8400-E29B-41D4-A716-446655440000\n",
+		},
+	}
+	svc, _, _ := testServerService(t, nil)
+	svc.SetAgentClient(fakeAgent)
+	ctx := context.Background()
+
+	hostSrv, err := svc.Create(ctx, SaveRequest{Name: "host-node", IPv4: "127.0.0.1", Port: 22, SSHUsername: "root", CredentialID: "cred_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSrv, err := svc.Create(ctx, SaveRequest{Name: "other-node", IPv4: "127.0.0.2", Port: 22, SSHUsername: "root", CredentialID: "cred_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, srv := range []Server{hostSrv, otherSrv} {
+		if err := svc.markAgentConfigured(ctx, srv.ID, "https://"+srv.Host+":9786"); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.markAgentStatus(ctx, srv.ID, agentcontract.StatusCompatible, agentcontract.Version, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := svc.SyncRebootRequired(ctx, hostSrv.ID); err != nil {
+		t.Fatalf("SyncRebootRequired(host) error: %v", err)
+	}
+	fakeAgent.systemTraits = map[string]string{agentcontract.TraitSystemBootID: otherBootID}
+	if err := svc.SyncRebootRequired(ctx, otherSrv.ID); err != nil {
+		t.Fatalf("SyncRebootRequired(other) error: %v", err)
+	}
+
+	gotHost, err := svc.Get(ctx, hostSrv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gotHost.IsPanelHost || gotHost.Traits[agentcontract.TraitSystemBootID] != hostBootID {
+		t.Fatalf("host Get = (isPanelHost=%v, boot_id=%q), want (true, %q)", gotHost.IsPanelHost, gotHost.Traits[agentcontract.TraitSystemBootID], hostBootID)
+	}
+
+	gotOther, err := svc.Get(ctx, otherSrv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotOther.IsPanelHost {
+		t.Fatalf("other node unexpectedly marked as Panel host")
+	}
+
+	summaries, err := svc.ListSummaries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range summaries {
+		if _, leaked := s.Traits[agentcontract.TraitSystemBootID]; leaked {
+			t.Fatalf("ListSummaries leaked raw sys.boot_id for %s", s.ID)
+		}
+		if s.ID == hostSrv.ID && !s.IsPanelHost {
+			t.Fatalf("ListSummaries did not set IsPanelHost for host server")
+		}
+		if s.ID == otherSrv.ID && s.IsPanelHost {
+			t.Fatalf("ListSummaries wrongly set IsPanelHost for other server")
+		}
+	}
+
+	page, err := svc.ListSummaryPage(ctx, 1, 20, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range page.Items {
+		if _, leaked := s.Traits[agentcontract.TraitSystemBootID]; leaked {
+			t.Fatalf("ListSummaryPage leaked raw sys.boot_id for %s", s.ID)
+		}
+		if s.ID == hostSrv.ID && !s.IsPanelHost {
+			t.Fatalf("ListSummaryPage did not set IsPanelHost for host server")
+		}
+		if s.ID == otherSrv.ID && s.IsPanelHost {
+			t.Fatalf("ListSummaryPage wrongly set IsPanelHost for other server")
+		}
+	}
+
+	// Legacy Agent omitting sys.boot_id must preserve stored boot_id.
+	fakeAgent.systemTraits = map[string]string{agentcontract.TraitSystemRebootRequired: "false"}
+	if err := svc.SyncRebootRequired(ctx, hostSrv.ID); err != nil {
+		t.Fatalf("SyncRebootRequired(legacy) error: %v", err)
+	}
+	gotHost, err = svc.Get(ctx, hostSrv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gotHost.IsPanelHost || gotHost.Traits[agentcontract.TraitSystemBootID] != hostBootID {
+		t.Fatalf("legacy agent cleared sys.boot_id: isPanelHost=%v boot_id=%q", gotHost.IsPanelHost, gotHost.Traits[agentcontract.TraitSystemBootID])
+	}
+
+	// Empty local boot_id must never match any server.
+	readLocalBootID = func() string { return "" }
+	gotHost, err = svc.Get(ctx, hostSrv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotHost.IsPanelHost {
+		t.Fatalf("empty local boot_id must not match")
+	}
+}

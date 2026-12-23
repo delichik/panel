@@ -100,6 +100,13 @@
 }
 .srv-name-link:hover { color: var(--color-accent-hover); text-decoration: underline; }
 .srv-name-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.srv-name-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 100%;
+}
 .srv-name-link__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srv-cell-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .srv-cell-sub { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); overflow-wrap: anywhere; }
@@ -698,6 +705,7 @@
 .srv-inline-error { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .srv-confirm-impact { margin: 0; color: var(--color-text-secondary); font-size: var(--text-body); line-height: var(--leading-body); overflow-wrap: anywhere; }
 .srv-confirm-impact + .srv-confirm-impact { margin-top: var(--space-2); }
+.srv-confirm-warning { margin-top: var(--space-3); }
 .srv-confirm-check { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
 .srv-detail-alert { flex: none; padding: var(--space-3) var(--space-5) 0; }
 .srv-section-connection, .srv-section-proxy { display: contents; }

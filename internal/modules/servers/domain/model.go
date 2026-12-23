@@ -28,6 +28,7 @@ type Server struct {
 	LastCheckedAt   *time.Time        `json:"lastCheckedAt"`
 	LastError       string            `json:"lastError,omitempty"`
 	HostKeyMismatch bool              `json:"hostKeyMismatch,omitempty"`
+	IsPanelHost     bool              `json:"isPanelHost,omitempty"`
 	InitialTaskID   string            `json:"initialTaskId,omitempty"`
 	CreatedAt       time.Time         `json:"createdAt"`
 	UpdatedAt       time.Time         `json:"updatedAt"`
@@ -59,6 +60,7 @@ type ServerSummary struct {
 	LastCheckedAt   *time.Time        `json:"lastCheckedAt"`
 	LastError       string            `json:"lastError,omitempty"`
 	HostKeyMismatch bool              `json:"hostKeyMismatch,omitempty"`
+	IsPanelHost     bool              `json:"isPanelHost,omitempty"`
 	UpdatedAt       time.Time         `json:"updatedAt"`
 
 	// 连接方式摘要：列表页只需展示模式与隧道/代理地址，不暴露密码。

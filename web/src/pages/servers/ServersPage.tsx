@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  Anchor,
   Eye,
   MoreHorizontal,
   Pencil,
@@ -755,13 +756,25 @@ export function ServersPage() {
                     return (
                       <tr key={server.id} data-server-id={server.id}>
                         <td className="srv-col-name">
-                          <button
-                            type="button"
-                            className="srv-name-link"
-                            onClick={() => openDetail(server.id)}
-                          >
-                            {server.name}
-                          </button>
+                          <div className="srv-name-row">
+                            <button
+                              type="button"
+                              className="srv-name-link"
+                              onClick={() => openDetail(server.id)}
+                            >
+                              {server.name}
+                            </button>
+                            {server.isPanelHost ? (
+                              <Badge
+                                tone="info"
+                                icon={<Anchor size={12} aria-hidden />}
+                                title={t('serversPage.panelHostHint')}
+                                data-testid="panel-host-badge"
+                              >
+                                {t('serversPage.panelHost')}
+                              </Badge>
+                            ) : null}
+                          </div>
                           {server.os?.prettyName ? (
                             <span className="srv-cell-sub">{server.os.prettyName}</span>
                           ) : null}

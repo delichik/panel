@@ -71,6 +71,11 @@ const messages: ExtraMessageModule = {
     'serversPage.rebootRequiredDescription':
       'Recent system package updates require a reboot to take effect. You can restart the host whenever it is convenient.',
     'serversPage.rebootRequiredPackages': 'Triggered by: {packages}',
+    'serversPage.panelHost': 'Seamark host',
+    'serversPage.panelHostHint': 'This server is running Seamark.',
+    'serversPage.confirmRestartPanelHostTitle': 'This server runs Seamark',
+    'serversPage.confirmRestartPanelHostWarning':
+      'Restarting it will take Seamark offline until the host and container start back up. You can still continue.',
   },
   'zh-CN': {
     'common.success': '操作成功',
@@ -137,6 +142,11 @@ const messages: ExtraMessageModule = {
     'serversPage.rebootRequiredDescription':
       '最近更新的系统软件包需要重启系统后才能生效，您可以自行决定重启时机。',
     'serversPage.rebootRequiredPackages': '触发软件包：{packages}',
+    'serversPage.panelHost': 'Seamark 宿主机',
+    'serversPage.panelHostHint': '当前服务器正在运行 Seamark。',
+    'serversPage.confirmRestartPanelHostTitle': '该服务器正在运行 Seamark',
+    'serversPage.confirmRestartPanelHostWarning':
+      '重启该服务器会导致 Seamark 暂时离线，直到服务器与容器重新启动完成。您仍可继续重启。',
   },
 };
 

@@ -308,8 +308,12 @@ func (s *Service) ListSummaries(ctx context.Context) ([]ServerSummary, error) {
 		return nil, err
 	}
 	byID := serverByID(all)
+	localBootID := readLocalBootID()
 	for i := range out {
 		s.decorateSummaryProxy(&out[i], byID)
+		if full, ok := byID[out[i].ID]; ok {
+			out[i].IsPanelHost = isPanelHostBootID(localBootID, full.Traits[agentcontract.TraitSystemBootID])
+		}
 	}
 	return out, nil
 }
@@ -324,8 +328,12 @@ func (s *Service) ListSummaryPage(ctx context.Context, page, pageSize int, query
 		return httpx.ListPage[ServerSummary]{}, err
 	}
 	byID := serverByID(all)
+	localBootID := readLocalBootID()
 	for i := range result.Items {
 		s.decorateSummaryProxy(&result.Items[i], byID)
+		if full, ok := byID[result.Items[i].ID]; ok {
+			result.Items[i].IsPanelHost = isPanelHostBootID(localBootID, full.Traits[agentcontract.TraitSystemBootID])
+		}
 	}
 	return result, nil
 }

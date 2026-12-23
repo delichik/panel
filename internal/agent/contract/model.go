@@ -36,6 +36,7 @@ const (
 
 	TraitSystemRebootRequired         = "sys.reboot_required"
 	TraitSystemRebootRequiredPackages = "sys.reboot_required_packages"
+	TraitSystemBootID                 = "sys.boot_id"
 
 	StatusCompatible   = "compatible"
 	StatusIncompatible = "incompatible"

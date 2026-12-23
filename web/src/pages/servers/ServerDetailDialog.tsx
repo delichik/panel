@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  Anchor,
   History,
   MoreHorizontal,
   Pencil,
@@ -422,6 +423,16 @@ export function ServerDetailDialog({
               <span className="srv-detail-head__name">{server.name}</span>
               <span className="srv-detail-head__badges">
                 <Badge tone={serverSummaryTone(server)}>{t(serverSummaryStatusKey(server))}</Badge>
+                {server.isPanelHost ? (
+                  <Badge
+                    tone="info"
+                    icon={<Anchor size={12} aria-hidden />}
+                    title={t('serversPage.panelHostHint')}
+                    data-testid="panel-host-badge"
+                  >
+                    {t('serversPage.panelHost')}
+                  </Badge>
+                ) : null}
                 {serverRebootRequired(server) ? (
                   <Badge tone="warning" icon={<RotateCw size={12} aria-hidden />}>
                     {t('serversPage.rebootRequired')}
@@ -620,6 +631,17 @@ export function ServerDetailDialog({
         <p className="srv-confirm-impact">
           {server ? t('serversPage.confirmRestartImpact', { name: server.name }) : ''}
         </p>
+        {server?.isPanelHost ? (
+          <div className="srv-confirm-warning">
+            <InfoBar
+              tone="warning"
+              title={t('serversPage.confirmRestartPanelHostTitle')}
+              data-testid="restart-panel-host-warning"
+            >
+              {t('serversPage.confirmRestartPanelHostWarning')}
+            </InfoBar>
+          </div>
+        ) : null}
       </ConfirmDialog>
 
       <ConfirmDialog

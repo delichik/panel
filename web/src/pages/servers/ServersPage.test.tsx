@@ -179,4 +179,17 @@ describe('ServersPage – list, URL state and dialogs', () => {
     expect(await screen.findByText('Reboot node')).toBeInTheDocument();
     expect(screen.getAllByText('Reboot required')).toHaveLength(1);
   });
+
+  it('shows the Seamark host badge only when isPanelHost is true', async () => {
+    const hostNode = makeServer({
+      id: 'srv-host',
+      name: 'Seamark node',
+      isPanelHost: true,
+    });
+    mocks.servers.listPage.mockResolvedValue({ items: [alpha, hostNode], total: 2, page: 1, pageSize: 20 });
+    renderPage();
+    expect(await screen.findByText('Seamark node')).toBeInTheDocument();
+    expect(screen.getAllByTestId('panel-host-badge')).toHaveLength(1);
+    expect(screen.getByText('Seamark host')).toBeInTheDocument();
+  });
 });

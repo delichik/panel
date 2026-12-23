@@ -83,3 +83,22 @@ func TestReadRebootRequired(t *testing.T) {
 		t.Fatalf("unexpected pkgs: %#v", pkgs)
 	}
 }
+
+func TestReadBootID(t *testing.T) {
+	origPath := bootIDPath
+	t.Cleanup(func() { bootIDPath = origPath })
+
+	dir := t.TempDir()
+	bootIDPath = filepath.Join(dir, "boot_id")
+
+	if got := readBootID(); got != "" {
+		t.Fatalf("missing boot_id file: got %q, want empty", got)
+	}
+
+	if err := os.WriteFile(bootIDPath, []byte("  550E8400-E29B-41D4-A716-446655440000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readBootID(); got != "550e8400-e29b-41d4-a716-446655440000" {
+		t.Fatalf("readBootID = %q, want lowercased trimmed UUID", got)
+	}
+}

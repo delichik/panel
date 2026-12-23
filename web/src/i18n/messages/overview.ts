@@ -13,6 +13,8 @@ const messages: ExtraMessageModule = {
     'overviewPage.staleTitle': 'Showing previously loaded data',
     'overviewPage.rebootRequiredShort': 'Reboot',
     'overviewPage.rebootRequiredHint': 'System reboot required after package updates',
+    'overviewPage.panelHostShort': 'Seamark host',
+    'overviewPage.panelHostHint': 'This server is running Seamark',
   },
   'zh-CN': {
     'overviewPage.heroLabel': '集群概览',
@@ -22,6 +24,8 @@ const messages: ExtraMessageModule = {
     'overviewPage.staleTitle': '当前显示上次加载的数据',
     'overviewPage.rebootRequiredShort': '需重启',
     'overviewPage.rebootRequiredHint': '系统软件包更新后需要重启系统',
+    'overviewPage.panelHostShort': '宿主机',
+    'overviewPage.panelHostHint': '当前服务器正在运行 Seamark',
   },
 };
 
