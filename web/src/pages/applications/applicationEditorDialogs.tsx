@@ -1133,11 +1133,12 @@ export function TextAssetDialog({ open, onClose, fileName, initialContent, initi
 
 export interface UploadAssetDialogProps extends DialogBaseProps {
   replaceName: string | null;
+  replaceKind?: 'binary' | 'archive';
   existingNames: string[];
   onSave: (name: string, file: File, kind: 'binary' | 'archive') => void;
 }
 
-export function UploadAssetDialog({ open, onClose, replaceName, existingNames, onSave }: UploadAssetDialogProps) {
+export function UploadAssetDialog({ open, onClose, replaceName, replaceKind, existingNames, onSave }: UploadAssetDialogProps) {
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'binary' | 'archive'>('binary');
@@ -1148,10 +1149,10 @@ export function UploadAssetDialog({ open, onClose, replaceName, existingNames, o
   useEffect(() => {
     if (!open) return;
     setName(replaceName ?? '');
-    setKind('binary');
+    setKind(replaceKind ?? 'binary');
     setFile(null);
     setErrors({});
-  }, [open, replaceName]);
+  }, [open, replaceName, replaceKind]);
 
   function submit() {
     const next: Record<string, string> = {};
@@ -1161,7 +1162,7 @@ export function UploadAssetDialog({ open, onClose, replaceName, existingNames, o
     if (!file) next.file = t('appsUi.validation.fileRequired');
     setErrors(next);
     if (Object.keys(next).length) return;
-    if (file) onSave(trimmed, file, kind);
+    if (file) onSave(trimmed, file, replaceName ? (replaceKind ?? kind) : kind);
   }
 
   return (

@@ -10,6 +10,7 @@ import {
   RefreshCcw,
   Save,
   Trash2,
+  Upload,
 } from '@/icons';
 import { applicationsApi } from '@/api/applications';
 import { saveBlobDownload } from '@/api/download';
@@ -269,8 +270,10 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
   const sessionRef = useRef<ApplicationEditSession | null>(null);
   const revisionRef = useRef(0);
   const [assetEditingKey, setAssetEditingKey] = useState<string | null>(null);
+  const [assetDownloadingKey, setAssetDownloadingKey] = useState<string | null>(null);
   const [textDialog, setTextDialog] = useState<{ fileName: string | null; initialName: string; initialContent: string } | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [replaceTarget, setReplaceTarget] = useState<{ key: string; name: string; kind: 'binary' | 'archive' } | null>(null);
   const [assetDelete, setAssetDelete] = useState<AssetFileItem | null>(null);
 
   const [envDialog, setEnvDialog] = useState<{ row: KeyValueRow | null; index: number } | null>(null);
@@ -538,11 +541,25 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
   };
 
   const saveUploadAsset = (name: string, file: File, kind: 'binary' | 'archive') => {
-    applyAssetMutation({ type: 'upsert', key: name, name, kind, file, size: file.size });
+    if (replaceTarget) {
+      applyAssetMutation({
+        type: 'upsert',
+        key: replaceTarget.key,
+        name: replaceTarget.name,
+        kind: replaceTarget.kind,
+        file,
+        size: file.size,
+      });
+    } else {
+      applyAssetMutation({ type: 'upsert', key: name, name, kind, file, size: file.size });
+    }
+    setReplaceTarget(null);
     setUploadOpen(false);
   };
 
   const downloadAsset = async (asset: AssetFileItem) => {
+    if (assetDownloadingKey) return;
+    setAssetDownloadingKey(asset.key);
     try {
       const pendingFile = findPendingFile(assetRef.current, asset.key);
       if (pendingFile) {
@@ -559,6 +576,8 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
       saveBlobDownload(result);
     } catch (error) {
       notifyError(t('applicationsPage.operationFailed'), errorMessage(error));
+    } finally {
+      setAssetDownloadingKey(null);
     }
   };
 
@@ -1238,11 +1257,24 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
                                 title={t('applicationsPage.editTextFile')}
                                 onClick={() => void openTextAsset(asset)}
                               />
-                            ) : null}
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Upload size={14} />}
+                                aria-label={`${t('appsUi.asset.replace')} ${asset.name}`}
+                                title={t('appsUi.asset.replace')}
+                                onClick={() => {
+                                  setReplaceTarget({ key: asset.key, name: asset.name, kind: asset.kind === 'archive' ? 'archive' : 'binary' });
+                                  setUploadOpen(true);
+                                }}
+                              />
+                            )}
                             <Button
                               size="sm"
                               variant="ghost"
                               icon={<Download size={14} />}
+                              loading={assetDownloadingKey === asset.key}
                               aria-label={`${t('appsUi.asset.download')} ${asset.name}`}
                               title={t('appsUi.asset.download')}
                               onClick={() => void downloadAsset(asset)}
@@ -1438,8 +1470,12 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
       />
       <UploadAssetDialog
         open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        replaceName={null}
+        onClose={() => {
+          setUploadOpen(false);
+          setReplaceTarget(null);
+        }}
+        replaceName={replaceTarget?.name ?? null}
+        replaceKind={replaceTarget?.kind}
         existingNames={fileNames}
         onSave={saveUploadAsset}
       />

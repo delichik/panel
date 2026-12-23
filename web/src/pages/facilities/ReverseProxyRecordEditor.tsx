@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Download, Plus, Save, Trash2, Upload, X } from '@/icons';
+import { ChevronDown, ChevronRight, Download, FileText, Pencil, Plus, Save, Trash2, Upload, X } from '@/icons';
 import {
   Badge,
   Button,
@@ -15,6 +15,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { saveBlobDownload } from '@/api/download';
 import { reverseProxyFacilityApi } from '@/api/facilityApps';
 import type { ServerDto } from '@/types/servers';
 import type { Diagnostic, HttpHeader, HttpRouteOptions } from '@/types/applications';
@@ -40,6 +41,7 @@ import {
   validateCustomDirectives,
   validateFacilityPathFields,
 } from '@/pages/applications/model';
+import { TextAssetDialog } from '@/pages/applications/applicationEditorDialogs';
 import { FacilityLayout } from './FacilityLayout';
 import { LoadError, LoadingBlock, MultiServerPicker, SectionCard, errorText, hasApiCode, isApiStatus } from './shared';
 import {
@@ -58,6 +60,21 @@ interface PendingAsset {
   file: File;
   filename: string;
   size: number;
+}
+
+const TEXT_ASSET_EXTENSIONS = new Set([
+  'txt', 'html', 'htm', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx',
+  'json', 'xml', 'svg', 'md', 'markdown', 'yaml', 'yml', 'conf', 'ini',
+  'toml', 'csv', 'env', 'sh', 'log', 'webmanifest', 'map',
+]);
+
+function isEditableTextAsset(asset: { kind: string; contentMode: 'text' | 'binary'; filename?: string; name: string }): boolean {
+  if (asset.kind === 'uploaded_bundle') return false;
+  if (asset.contentMode === 'text') return true;
+  const candidate = (asset.filename || asset.name).toLowerCase();
+  const dot = candidate.lastIndexOf('.');
+  if (dot < 0 || dot === candidate.length - 1) return false;
+  return TEXT_ASSET_EXTENSIONS.has(candidate.slice(dot + 1));
 }
 
 type FieldErrors = Record<string, string>;
@@ -187,7 +204,23 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
   const [assetKind, setAssetKind] = useState<'uploaded_file' | 'uploaded_bundle'>('uploaded_file');
   const [assetFile, setAssetFile] = useState<File | null>(null);
   const [assetError, setAssetError] = useState('');
+  const [editingAssetKey, setEditingAssetKey] = useState<string | null>(null);
+  const [downloadingAssetKey, setDownloadingAssetKey] = useState<string | null>(null);
+  const [textDialog, setTextDialog] = useState<{
+    fileName: string | null;
+    initialName: string;
+    initialContent: string;
+    kind: 'uploaded_file';
+    contentMode: 'text' | 'binary';
+    filename: string;
+  } | null>(null);
+  const [replaceTarget, setReplaceTarget] = useState<{
+    name: string;
+    kind: 'uploaded_file' | 'uploaded_bundle';
+    contentMode: 'text' | 'binary';
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const sessionRef = useRef<FacilityEditSession | null>(null);
   const mounted = useRef(true);
@@ -423,6 +456,25 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
     clearFeedback();
   }
 
+  const pendingByName = useMemo(() => {
+    const map = new Map<string, PendingAsset>();
+    for (const item of pendingAssets) map.set(item.name, item);
+    return map;
+  }, [pendingAssets]);
+
+  function upsertPendingAsset(entry: PendingAsset) {
+    setPendingAssets((prev) => {
+      const idx = prev.findIndex((item) => item.name === entry.name);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = entry;
+        return next;
+      }
+      return [...prev, entry];
+    });
+    clearFeedback();
+  }
+
   function addPendingAsset() {
     const name = assetName.trim();
     if (!name || /[\\/]/.test(name) || name.includes('..')) {
@@ -437,23 +489,108 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
       setAssetError(t('applicationsPage.facilityRecordAssetFileRequired'));
       return;
     }
-    setPendingAssets((prev) => [
-      ...prev,
-      { name, kind: assetKind, contentMode: 'binary', file: assetFile, filename: assetFile.name, size: assetFile.size },
-    ]);
+    upsertPendingAsset({ name, kind: assetKind, contentMode: 'binary', file: assetFile, filename: assetFile.name, size: assetFile.size });
     setAssetName('');
     setAssetFile(null);
     setAssetError('');
     if (fileInputRef.current) fileInputRef.current.value = '';
-    clearFeedback();
+  }
+
+  function openNewTextAsset() {
+    setTextDialog({
+      fileName: null,
+      initialName: '',
+      initialContent: '',
+      kind: 'uploaded_file',
+      contentMode: 'text',
+      filename: '',
+    });
+  }
+
+  async function openEditAsset(asset: { name: string; kind: string; contentMode: 'text' | 'binary'; filename?: string }) {
+    if (editingAssetKey || saving) return;
+    const pending = pendingByName.get(asset.name);
+    setEditingAssetKey(asset.name);
+    try {
+      let content = '';
+      if (pending) {
+        content = await pending.file.text();
+      } else {
+        const result = await reverseProxyFacilityApi.downloadStaticAsset(recordId, asset.name, asset.filename || asset.name);
+        content = await result.blob.text();
+      }
+      setTextDialog({
+        fileName: asset.name,
+        initialName: asset.name,
+        initialContent: content,
+        kind: 'uploaded_file',
+        contentMode: pending?.contentMode ?? asset.contentMode,
+        filename: pending?.filename || asset.filename || asset.name,
+      });
+    } catch (err) {
+      toast.error(errorText(err, t));
+    } finally {
+      setEditingAssetKey(null);
+    }
+  }
+
+  function saveTextAsset(name: string, content: string) {
+    if (!textDialog) return;
+    const byteSize = new Blob([content]).size;
+    if (textDialog.contentMode === 'text' && byteSize > 1024 * 1024) {
+      toast.error(t('appsUi.asset.textTooLarge'));
+      return;
+    }
+    const targetName = textDialog.fileName ?? name;
+    const targetFilename = textDialog.fileName ? textDialog.filename || targetName : name;
+    const file = new File([content], targetFilename, { type: 'text/plain;charset=utf-8' });
+    upsertPendingAsset({
+      name: targetName,
+      kind: textDialog.kind,
+      contentMode: textDialog.contentMode,
+      file,
+      filename: targetFilename,
+      size: file.size,
+    });
+    setTextDialog(null);
+  }
+
+  function triggerReplaceAsset(asset: { name: string; kind: string; contentMode: 'text' | 'binary' }) {
+    if (saving) return;
+    setReplaceTarget({
+      name: asset.name,
+      kind: asset.kind === 'uploaded_bundle' ? 'uploaded_bundle' : 'uploaded_file',
+      contentMode: asset.contentMode,
+    });
+    if (replaceFileInputRef.current) {
+      replaceFileInputRef.current.value = '';
+      replaceFileInputRef.current.click();
+    }
+  }
+
+  function handleReplaceFileChange(file: File | null) {
+    const target = replaceTarget;
+    setReplaceTarget(null);
+    if (!target || !file) return;
+    upsertPendingAsset({
+      name: target.name,
+      kind: target.kind,
+      contentMode: target.contentMode,
+      file,
+      filename: file.name,
+      size: file.size,
+    });
   }
 
   function removePendingAsset(name: string) {
+    const isCommitted = assets.some((item) => item.name === name);
     setPendingAssets((prev) => prev.filter((item) => item.name !== name));
-    setDraft((prev) => ({
-      ...prev,
-      paths: prev.paths.map((path) => (path.assetName === name ? { ...path, assetName: '' } : path)),
-    }));
+    if (!isCommitted) {
+      setDraft((prev) => ({
+        ...prev,
+        paths: prev.paths.map((path) => (path.assetName === name ? { ...path, assetName: '' } : path)),
+      }));
+    }
     clearFeedback();
   }
 
@@ -641,11 +778,21 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
     }
   }
 
-  async function downloadAsset(asset: StaticAsset) {
+  async function downloadAsset(asset: { name: string; filename?: string }) {
+    if (downloadingAssetKey) return;
+    setDownloadingAssetKey(asset.name);
     try {
-      await reverseProxyFacilityApi.downloadStaticAsset(recordId, asset.name, asset.filename || asset.name);
+      const pending = pendingByName.get(asset.name);
+      if (pending) {
+        saveBlobDownload({ blob: pending.file, filename: pending.filename || pending.name });
+        return;
+      }
+      const result = await reverseProxyFacilityApi.downloadStaticAsset(recordId, asset.name, asset.filename || asset.name);
+      saveBlobDownload(result);
     } catch (err) {
       toast.error(errorText(err, t));
+    } finally {
+      setDownloadingAssetKey(null);
     }
   }
 
@@ -949,47 +1096,136 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                   <p className="fac-muted">{t('applicationsPage.noAssetsHint')}</p>
                 ) : (
                   <ul className="fac-rp-list">
-                    {assets.map((asset) => (
-                      <li key={`committed-${asset.name}`} className="fac-rp-asset fac-rp-inline">
-                        <span>
-                          <strong>{asset.name}</strong>{' '}
-                          <span className="fac-muted">
-                            {asset.filename} · {formatSize(asset.size)}
+                    {assets.map((asset) => {
+                      const override = pendingByName.get(asset.name);
+                      const display = override ?? asset;
+                      const editable = isEditableTextAsset(display);
+                      return (
+                        <li key={`committed-${asset.name}`} className="fac-rp-asset fac-rp-inline">
+                          <span>
+                            <strong>{asset.name}</strong>{' '}
+                            <span className="fac-muted">
+                              {display.filename} · {formatSize(display.size)}
+                              {override ? ` · ${t('applicationsPage.facilityRecordPendingUpload')}` : ''}
+                            </span>
                           </span>
-                        </span>
-                        {recordId ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={<Download size={14} aria-hidden="true" />}
-                            onClick={() => void downloadAsset(asset)}
-                          >
-                            {t('applicationsPage.facilityRecordDownload')}
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))}
-                    {pendingAssets.map((asset) => (
-                      <li key={`pending-${asset.name}`} className="fac-rp-asset fac-rp-inline">
-                        <span>
-                          <strong>{asset.name}</strong>{' '}
-                          <span className="fac-muted">
-                            {asset.filename} · {formatSize(asset.size)} · {t('applicationsPage.facilityRecordPendingUpload')}
+                          <span className="fac-actions">
+                            {editable ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Pencil size={14} aria-hidden="true" />}
+                                loading={editingAssetKey === asset.name}
+                                disabled={Boolean(saving)}
+                                onClick={() => void openEditAsset(display)}
+                              >
+                                {t('common.edit')}
+                              </Button>
+                            ) : null}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={<Upload size={14} aria-hidden="true" />}
+                              disabled={Boolean(saving)}
+                              onClick={() => triggerReplaceAsset(display)}
+                            >
+                              {t('appsUi.asset.replace')}
+                            </Button>
+                            {recordId || override ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Download size={14} aria-hidden="true" />}
+                                loading={downloadingAssetKey === asset.name}
+                                onClick={() => void downloadAsset(display)}
+                              >
+                                {t('applicationsPage.facilityRecordDownload')}
+                              </Button>
+                            ) : null}
+                            {override ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<X size={14} aria-hidden="true" />}
+                                disabled={Boolean(saving)}
+                                onClick={() => removePendingAsset(asset.name)}
+                              >
+                                {t('appsUi.asset.revert')}
+                              </Button>
+                            ) : null}
                           </span>
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={<X size={14} aria-hidden="true" />}
-                          disabled={Boolean(saving)}
-                          onClick={() => removePendingAsset(asset.name)}
-                        >
-                          {t('common.delete')}
-                        </Button>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
+                    {pendingAssets
+                      .filter((asset) => !assets.some((committed) => committed.name === asset.name))
+                      .map((asset) => {
+                        const editable = isEditableTextAsset(asset);
+                        return (
+                          <li key={`pending-${asset.name}`} className="fac-rp-asset fac-rp-inline">
+                            <span>
+                              <strong>{asset.name}</strong>{' '}
+                              <span className="fac-muted">
+                                {asset.filename} · {formatSize(asset.size)} · {t('applicationsPage.facilityRecordPendingUpload')}
+                              </span>
+                            </span>
+                            <span className="fac-actions">
+                              {editable ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  icon={<Pencil size={14} aria-hidden="true" />}
+                                  loading={editingAssetKey === asset.name}
+                                  disabled={Boolean(saving)}
+                                  onClick={() => void openEditAsset(asset)}
+                                >
+                                  {t('common.edit')}
+                                </Button>
+                              ) : null}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Upload size={14} aria-hidden="true" />}
+                                disabled={Boolean(saving)}
+                                onClick={() => triggerReplaceAsset(asset)}
+                              >
+                                {t('appsUi.asset.replace')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Download size={14} aria-hidden="true" />}
+                                loading={downloadingAssetKey === asset.name}
+                                onClick={() => void downloadAsset(asset)}
+                              >
+                                {t('applicationsPage.facilityRecordDownload')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<X size={14} aria-hidden="true" />}
+                                disabled={Boolean(saving)}
+                                onClick={() => removePendingAsset(asset.name)}
+                              >
+                                {t('common.delete')}
+                              </Button>
+                            </span>
+                          </li>
+                        );
+                      })}
                   </ul>
                 )}
+
+                <input
+                  ref={replaceFileInputRef}
+                  type="file"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    handleReplaceFileChange(file);
+                    event.target.value = '';
+                  }}
+                />
 
                 <div className="fac-rp-rule">
                   <strong>{t('applicationsPage.uploadAssetTitle')}</strong>
@@ -1039,6 +1275,9 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                   <div className="fac-actions">
                     <Button size="sm" variant="secondary" icon={<Upload size={14} aria-hidden="true" />} disabled={Boolean(saving)} onClick={addPendingAsset}>
                       {t('applicationsPage.uploadAsset')}
+                    </Button>
+                    <Button size="sm" variant="secondary" icon={<FileText size={14} aria-hidden="true" />} disabled={Boolean(saving)} onClick={openNewTextAsset}>
+                      {t('applicationsPage.newTextFile')}
                     </Button>
                   </div>
                 </div>
@@ -1171,6 +1410,16 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
           </div>
         </div>
       )}
+
+      <TextAssetDialog
+        open={textDialog !== null}
+        onClose={() => setTextDialog(null)}
+        fileName={textDialog?.fileName ?? null}
+        initialName={textDialog?.initialName ?? ''}
+        initialContent={textDialog?.initialContent ?? ''}
+        existingNames={assetNames}
+        onSave={saveTextAsset}
+      />
 
       <ConfirmDialog
         open={discardOpen}
