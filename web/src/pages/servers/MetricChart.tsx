@@ -383,7 +383,11 @@ function buildOption(input: {
     grid: { left: 4, right: 10, top: 10, bottom: 4, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      appendToBody: true,
+      // Charts live inside native <dialog>.showModal() top-layer modals; appending
+      // to <body> buries the tooltip behind the dialog and its backdrop. Mount
+      // into the enclosing <dialog> when present (overflow is visible) so the
+      // tooltip escapes card clipping while remaining in the top layer.
+      appendTo: (chartContainer: HTMLElement) => chartContainer.closest('dialog') ?? document.body,
       className: 'metric-chart-tooltip',
       renderMode: 'html',
       backgroundColor: theme.surface,
@@ -450,6 +454,7 @@ function buildOption(input: {
     },
     xAxis: {
       type: 'time',
+      splitNumber: 4,
       axisLine: { lineStyle: { color: theme.gridLine } },
       axisTick: { show: false },
       axisLabel: {
@@ -500,10 +505,10 @@ const METRIC_CHART_CSS = `
   min-height: 0;
 }
 .metric-chart-tooltip {
-  /* appendToBody leaves an empty, still-static div at the end of <body>
-     before the first show; those placeholders would each add border height to
-     the document. ECharts sets an inline display:block when showing, which
-     overrides this default. */
+  /* appendTo leaves an empty, still-static div inside the target container
+     (enclosing <dialog> or <body>) before the first show; those placeholders
+     would each add border height. ECharts sets an inline display:block when
+     showing, which overrides this default. */
   display: none;
   overflow: hidden;
   border-radius: var(--radius-control);

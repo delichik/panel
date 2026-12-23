@@ -214,6 +214,26 @@ describe('MetricChart series differentiation', () => {
     expect(html).toContain('metric-chart-tooltip__marker');
   });
 
+  it('mounts tooltips inside the enclosing dialog and falls back to document.body', () => {
+    const dialog = document.createElement('dialog');
+    document.body.appendChild(dialog);
+    const { container, unmount } = render(
+      <MetricChart series={[series('rx', 'RX', 10)]} valueKind="bytes" label="Traffic" />,
+      { container: dialog.appendChild(document.createElement('div')) },
+    );
+    const option = latestOption();
+    expect(option.tooltip.appendToBody).toBeUndefined();
+    const host = container.querySelector('.metric-chart__host') as HTMLElement;
+    expect(option.tooltip.appendTo(host)).toBe(dialog);
+    unmount();
+    dialog.remove();
+
+    const outside = render(<MetricChart series={[series('rx', 'RX', 10)]} valueKind="bytes" label="Traffic" />);
+    const outsideHost = outside.container.querySelector('.metric-chart__host') as HTMLElement;
+    expect(latestOption().tooltip.appendTo(outsideHost)).toBe(document.body);
+    outside.unmount();
+  });
+
   it('disposes the ECharts instance on unmount', () => {
     const { unmount } = render(<MetricChart series={[series('rx', 'RX', 10)]} valueKind="bytes" label="Traffic" />);
     expect(captured.charts).toHaveLength(1);
