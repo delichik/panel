@@ -235,9 +235,9 @@ func (s *Service) TestConnectivity(ctx context.Context, serverID string) (Server
 	}
 	target := serverTarget(srv)
 	if _, err := s.exec.Exec(ctx, target, sshx.CommandSpec{Command: "true", Timeout: connectivitySudoTimeout}); err != nil {
-		// 通过类型化错误判定主机密钥不匹配并持久化，避免依赖错误消息文本
-		// 子串（消息格式变化时该安全标志会静默失效）。
-		hostKeyMismatch := errors.Is(err, sshx.ErrHostKeyMismatch)
+		// classifySSHHandshakeError 会把 ErrHostKeyMismatch 转成无 cause 的 panelerr，
+		// 因此需同时检查底层哨兵错误与稳定错误码 ssh_host_key_mismatch（SSH-OPS-002）。
+		hostKeyMismatch := isHostKeyMismatchError(err)
 		_ = s.recordReachability(ctx, serverID, false, hostKeyMismatch, err.Error())
 		return Server{}, err
 	}
@@ -255,6 +255,14 @@ func (s *Service) TestConnectivity(ctx context.Context, serverID string) (Server
 		return Server{}, err
 	}
 	return s.Get(ctx, serverID)
+}
+
+func isHostKeyMismatchError(err error) bool {
+	if errors.Is(err, sshx.ErrHostKeyMismatch) {
+		return true
+	}
+	var perr *panelerr.Error
+	return errors.As(err, &perr) && perr.Code == "ssh_host_key_mismatch"
 }
 
 // refreshPrivilegeForDeploy 在 Agent 部署前重新探测特权模式，用于自愈“曾因一次

@@ -346,6 +346,8 @@ export function ServersPage() {
         return true;
       } catch (err) {
         notifyError(t('serversPage.testFailed'), err);
+        if (rawServer === server.id) void loadDetail(server.id, { silent: true });
+        void reloadList({ silent: true });
         return false;
       } finally {
         setTestingId(null);

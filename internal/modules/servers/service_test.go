@@ -2997,6 +2997,38 @@ func insertServerWithError(t *testing.T, store *storage.Store, id, lastError str
 	}
 }
 
+type hostKeyMismatchPanelErrExec struct {
+	*connectivityFakeExec
+	err error
+}
+
+func (f *hostKeyMismatchPanelErrExec) Exec(context.Context, sshx.Target, sshx.CommandSpec) (sshx.CommandResult, error) {
+	return sshx.CommandResult{}, f.err
+}
+
+func TestTestConnectivityPersistsHostKeyMismatchFromPanelError(t *testing.T) {
+	exec := &hostKeyMismatchPanelErrExec{
+		connectivityFakeExec: &connectivityFakeExec{},
+		err:                  panelerr.BadGateway("ssh_host_key_mismatch", "ssh host key changed (stored SHA256:AAA, presented SHA256:BBB)"),
+	}
+	svc, _, store := testServerService(t, exec)
+	ctx := context.Background()
+	insertServerWithError(t, store, "srv_mismatch_code", "")
+
+	_, err := svc.TestConnectivity(ctx, "srv_mismatch_code")
+	var perr *panelerr.Error
+	if !errors.As(err, &perr) || perr.Code != "ssh_host_key_mismatch" {
+		t.Fatalf("expected ssh_host_key_mismatch, got %v", err)
+	}
+	var mismatch int
+	if err := store.AppDB().QueryRow(`SELECT COALESCE(host_key_mismatch,0) FROM servers WHERE id=?`, "srv_mismatch_code").Scan(&mismatch); err != nil {
+		t.Fatal(err)
+	}
+	if mismatch != 1 {
+		t.Fatalf("expected host_key_mismatch=1 persisted in DB, got %d", mismatch)
+	}
+}
+
 func TestTrustHostKeyReplacesKeyAndRefreshesConnectivity(t *testing.T) {
 	exec := &trustHostKeyFakeExec{connectivityFakeExec: &connectivityFakeExec{}}
 	svc, _, store := testServerService(t, exec)

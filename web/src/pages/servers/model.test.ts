@@ -116,6 +116,7 @@ describe('server model', () => {
     expect(serverSummaryTone({ ...server, reachable: false })).toBe('danger');
 
     expect(serverSummaryKind({ ...server, hostKeyMismatch: true })).toBe('hostKeyMismatch');
+    expect(serverSummaryKind({ ...server, reachable: false, hostKeyMismatch: true })).toBe('hostKeyMismatch');
 
     const blocked = { ...server, traits: { ...server.traits, 'agent.status': 'undeployable' } };
     expect(serverSummaryKind(blocked)).toBe('agentBlocked');

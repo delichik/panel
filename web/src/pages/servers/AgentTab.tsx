@@ -337,7 +337,7 @@ export function AgentTab({ server, onReload, refreshToken = 0 }: AgentTabProps) 
       await serversApi.trustHostKey(server.id);
       setTrustOpen(false);
       setTrustChecked(false);
-      toast.success(t('serversPage.trustHostKeySucceeded'));
+      toast.success(t('serversPage.trustHostKeySucceeded', { name: server.name }));
       await onReload();
     } catch (cause) {
       toast.error(errorText(cause, t('common.operationFailed')), t('serversPage.trustHostKey'));
@@ -420,11 +420,12 @@ export function AgentTab({ server, onReload, refreshToken = 0 }: AgentTabProps) 
         open={trustOpen}
         onOpenChange={(open) => { if (!busy) { setTrustOpen(open); if (!open) setTrustChecked(false); } }}
         title={t('serversPage.confirmTrustHostKeyTitle')}
-        description={t('serversPage.confirmTrustHostKeyDescription')}
+        description={t('serversPage.confirmTrustHostKeyDescription', { name: server.name })}
         confirmLabel={t('serversPage.trustHostKey')}
         cancelLabel={t('common.cancel')}
         tone="danger"
         loading={busy === 'trust'}
+        confirmDisabled={!trustChecked}
         onConfirm={trust}
       >
         <p className="srv-confirm-impact">{t('serversPage.confirmTrustHostKeyImpact')}</p>

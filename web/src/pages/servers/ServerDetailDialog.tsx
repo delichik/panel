@@ -6,12 +6,14 @@ import {
   RefreshCw,
   RotateCw,
   ServerCog,
+  ShieldCheck,
   Trash2,
   Wifi,
 } from '@/icons';
 import {
   Badge,
   Button,
+  Checkbox,
   ConfirmDialog,
   Dialog,
   IconButton,
@@ -21,6 +23,7 @@ import {
   Skeleton,
   Spinner,
   Tabs,
+  useToast,
   type MenuItem,
 } from '@/components/ui';
 import { useI18n } from '@/i18n';
@@ -150,6 +153,7 @@ export function ServerDetailDialog({
   refreshToken,
 }: ServerDetailDialogProps) {
   const { t } = useI18n();
+  const toast = useToast();
 
   // ── Metrics state (owned by the dialog; cleared whenever the server changes) ──
   const [metrics, setMetrics] = useState<ServerMetricsSeries | null>(null);
@@ -230,13 +234,17 @@ export function ServerDetailDialog({
   }, [autoRefreshActive, autoRefresh, serverId, loadMetrics]);
 
   // ── Header actions ──
-  const [busy, setBusy] = useState<'test' | 'deploy' | 'restart' | null>(null);
+  const [busy, setBusy] = useState<'test' | 'deploy' | 'restart' | 'trust' | null>(null);
   const [restartOpen, setRestartOpen] = useState(false);
+  const [trustOpen, setTrustOpen] = useState(false);
+  const [trustChecked, setTrustChecked] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setBusy(null);
       setRestartOpen(false);
+      setTrustOpen(false);
+      setTrustChecked(false);
     }
   }, [open]);
 
@@ -244,6 +252,8 @@ export function ServerDetailDialog({
   useEffect(() => {
     setBusy(null);
     setRestartOpen(false);
+    setTrustOpen(false);
+    setTrustChecked(false);
   }, [serverId]);
 
   const canRun = canRunPrivilegedOperation(server);
@@ -275,6 +285,22 @@ export function ServerDetailDialog({
     try {
       const ok = await onRestart(server);
       if (ok) setRestartOpen(false);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleTrustConfirm = async () => {
+    if (!server || busy || !trustChecked) return;
+    setBusy('trust');
+    try {
+      await serversApi.trustHostKey(server.id);
+      setTrustOpen(false);
+      setTrustChecked(false);
+      toast.success(t('serversPage.trustHostKeySucceeded', { name: server.name }));
+      await onReload();
+    } catch (cause) {
+      toast.error(errorText(cause, t('common.operationFailed')), t('serversPage.trustHostKey'));
     } finally {
       setBusy(null);
     }
@@ -532,6 +558,28 @@ export function ServerDetailDialog({
               </div>
             ) : null}
 
+            {server.hostKeyMismatch ? (
+              <div className="srv-detail-alert" data-testid="host-key-mismatch-alert">
+                <InfoBar tone="warning" title={t('serversPage.hostKeyMismatchTitle')}>
+                  <div className="row">
+                    <span>{t('serversPage.hostKeyMismatchDescription')}</span>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon={<ShieldCheck size={14} aria-hidden />}
+                      disabled={busy !== null}
+                      onClick={() => {
+                        setTrustChecked(false);
+                        setTrustOpen(true);
+                      }}
+                    >
+                      {t('serversPage.trustHostKey')}
+                    </Button>
+                  </div>
+                </InfoBar>
+              </div>
+            ) : null}
+
             {error ? (
               <div className="srv-detail-alert" role="alert">
                 <InfoBar tone="warning" title={t('serversPage.detailLoadFailed')}>
@@ -580,6 +628,31 @@ export function ServerDetailDialog({
         <p className="srv-confirm-impact">
           {server ? t('serversPage.confirmRestartImpact', { name: server.name }) : ''}
         </p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={trustOpen}
+        onOpenChange={(next) => {
+          if (busy !== 'trust') {
+            setTrustOpen(next);
+            if (!next) setTrustChecked(false);
+          }
+        }}
+        title={t('serversPage.confirmTrustHostKeyTitle')}
+        description={server ? t('serversPage.confirmTrustHostKeyDescription', { name: server.name }) : undefined}
+        confirmLabel={t('serversPage.trustHostKey')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        loading={busy === 'trust'}
+        confirmDisabled={!trustChecked}
+        onConfirm={handleTrustConfirm}
+      >
+        <p className="srv-confirm-impact">{t('serversPage.confirmTrustHostKeyImpact')}</p>
+        <Checkbox
+          checked={trustChecked}
+          onChange={(event) => setTrustChecked(event.target.checked)}
+          label={t('serversPage.trustHostKeyCheckbox')}
+        />
       </ConfirmDialog>
     </>
   );

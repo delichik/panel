@@ -126,7 +126,7 @@ export function serverReachabilityTone(server: ServerDto): 'success' | 'danger' 
 
 /**
  * 列表/概况对外只暴露这一枚综合状态，避免「可达」掩盖 Agent 受阻等更严重问题。
- * 优先级：不可达 → 主机密钥不匹配 → Agent 受阻/不可用/不匹配/未安装 → 正常。
+ * 优先级：主机密钥不匹配 → 不可达 → Agent 受阻/不可用/不匹配/未安装 → 正常。
  */
 export type ServerSummaryKind =
   | 'unreachable'
@@ -138,8 +138,8 @@ export type ServerSummaryKind =
   | 'ready';
 
 export function serverSummaryKind(server: ServerDto): ServerSummaryKind {
-  if (!server.reachable) return 'unreachable';
   if (server.hostKeyMismatch) return 'hostKeyMismatch';
+  if (!server.reachable) return 'unreachable';
   const enabled = server.traits?.['agent.enabled'] === 'true';
   const status = server.traits?.['agent.status'];
   if (status === 'undeployable') return 'agentBlocked';
