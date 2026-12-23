@@ -24,6 +24,7 @@ import { containersApi } from '@/api/containers';
 import { applicationsApi } from '@/api/applications';
 import { networkProbeFacilityApi } from '@/api/networkProbe';
 import { metricsFacilityApi } from '@/api/metricsFacility';
+import { reverseProxyFacilityApi } from '@/api/facilityApps';
 import type { ServerDto } from '@/types/servers';
 import type { MetricsFacilityConfig } from '@/types/metricsFacility';
 import type {
@@ -108,6 +109,7 @@ export function OverviewPage() {
   const [applications, setApplications] = useState<ApplicationSummaryDto[]>([]);
   const [applicationsTotal, setApplicationsTotal] = useState(0);
   const [applicationsError, setApplicationsError] = useState(false);
+  const [reverseProxyAlert, setReverseProxyAlert] = useState<{ stopped: boolean; error: string } | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pageError, setPageError] = useState('');
@@ -263,11 +265,12 @@ export function OverviewPage() {
         setRefreshing(true);
       }
       try {
-        const [serversResult, configResult, applicationsResult, metricsConfigResult] = await Promise.allSettled([
+        const [serversResult, configResult, applicationsResult, metricsConfigResult, proxyResult] = await Promise.allSettled([
           serversApi.list({ signal: request.signal }),
           networkProbeFacilityApi.config({ signal: request.signal }),
           applicationsApi.list({ pageSize: 200 }, { signal: request.signal }),
           metricsFacilityApi.config({ signal: request.signal }),
+          reverseProxyFacilityApi.getConfig({ signal: request.signal }),
         ]);
         if (seq !== loadSeq.current) return;
         if (serversResult.status === 'rejected') throw serversResult.reason;
@@ -283,6 +286,11 @@ export function OverviewPage() {
         probeConfigRef.current = nextProbeConfig;
         setProbeConfig(nextProbeConfig);
         setMetricsConfig(nextMetricsConfig);
+        if (proxyResult.status === 'fulfilled') {
+          const stopped = Boolean(proxyResult.value?.reconcileStopped);
+          const error = typeof proxyResult.value?.lastError === 'string' ? proxyResult.value.lastError.trim() : '';
+          setReverseProxyAlert(stopped || error ? { stopped, error } : null);
+        }
         // The application summary is independent: a failure marks only that group unavailable.
         if (applicationsResult.status === 'fulfilled') {
           applicationsRef.current = applicationsResult.value.items;
@@ -525,6 +533,25 @@ export function OverviewPage() {
           </>
         ) : (
           <>
+            {reverseProxyAlert?.stopped ? (
+              <div data-testid="overview-gateway-stopped">
+                <InfoBar tone="warning" title={t('overviewPage.facilityReconcileStoppedTitle')}>
+                  <div className="ov-stale__body">
+                    <span className="ov-stale__text">
+                      {reverseProxyAlert.error || t('facilityDiagnostics.stopped')}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => navigate('/applications/facility-apps/reverse-proxy')}
+                    >
+                      {t('overviewPage.facilityReconcileStoppedAction')}
+                    </Button>
+                  </div>
+                </InfoBar>
+              </div>
+            ) : null}
+
             {pageError && servers.length > 0 ? (
               <div data-testid="overview-stale">
                 <InfoBar tone="warning" title={t('overviewPage.staleTitle')}>

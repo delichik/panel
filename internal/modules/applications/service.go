@@ -375,15 +375,15 @@ func (s *Service) onOrchestratorJobSucceeded(ctx context.Context, job controlpla
 
 // onOrchestratorJobFailed records every Job failure (retryable and terminal)
 // against the application reconcile failure counter. Consecutive failures grow
-// the exponential backoff and, once they reach ReconcileStopAfterFailures,
-// place the application into reconcile_stopped so automatic reconciliation
-// terminates instead of retrying forever. An explicit user operation resets
-// the counter through PlanApplicationDeployment.
-func (s *Service) onOrchestratorJobFailed(ctx context.Context, job controlplane.Job, _ controlplane.ReconcileResponse) {
+// the exponential backoff (capped at 10m). Config/application failures trip
+// reconcile_stopped after ReconcileStopAfterFailures so automatic retries stop;
+// node/SSH/Agent unreachable failures keep backing off instead so recovery
+// resumes automatically once the node is reachable again.
+func (s *Service) onOrchestratorJobFailed(ctx context.Context, job controlplane.Job, response controlplane.ReconcileResponse) {
 	if s == nil || s.db == nil || strings.TrimSpace(job.ApplicationID) == "" {
 		return
 	}
-	if err := s.recordApplicationReconcileFailure(ctx, job.ApplicationID); err != nil {
+	if err := s.recordApplicationReconcileFailure(ctx, job.ApplicationID, response); err != nil {
 		logging.From(logging.With(ctx, logging.Context{Module: "applications"})).Warn("application reconcile failure recording failed", zap.String("app_id", job.ApplicationID), zap.Error(err))
 	}
 }
@@ -3540,7 +3540,7 @@ func (s *Service) deleteApplicationIfRuntimeGone(ctx context.Context, appID stri
 	return orm.New(s.db).From("reverse_proxy_routes").Where("app_id=?", appID).Delete(ctx)
 }
 
-func (s *Service) recordApplicationReconcileFailure(ctx context.Context, appID string) error {
+func (s *Service) recordApplicationReconcileFailure(ctx context.Context, appID string, response controlplane.ReconcileResponse) error {
 	if err := s.ensureApplicationReconcileStateRows(ctx, appID); err != nil {
 		return err
 	}
@@ -3553,7 +3553,9 @@ func (s *Service) recordApplicationReconcileFailure(ctx context.Context, appID s
 		nextFailures = int(failures.Int64) + 1
 	}
 	nextRun := time.Now().UTC().Add(applicationReconcileFailureBackoff(nextFailures))
-	if nextFailures >= ReconcileStopAfterFailures {
+	// 节点不可达、SSH/host key 异常或 Agent 暂不可用属于基础设施故障：保持最长 10 分钟
+	// 指数退避等待节点恢复后自动继续协调，不进入需人工解除的永久 reconcile_stopped。
+	if nextFailures >= ReconcileStopAfterFailures && !isNodeUnreachableReconcileError(response) {
 		if err := s.markApplicationReconcileStopped(ctx, appID); err != nil {
 			return err
 		}
@@ -3563,6 +3565,65 @@ func (s *Service) recordApplicationReconcileFailure(ctx context.Context, appID s
 		"reconcile_next_run_at":    nextRun.Format(time.RFC3339Nano),
 		"reconcile_success_streak": 0,
 	})
+}
+
+func isNodeUnreachableReconcileError(response controlplane.ReconcileResponse) bool {
+	code := strings.ToLower(strings.TrimSpace(response.ErrorCode))
+	class := strings.ToLower(strings.TrimSpace(response.ErrorClass))
+	if class == "retry_exhausted" || code == "max_attempts_exceeded" {
+		if lastCode, lastClass := extractLastErrorCodeClass(response.ErrorDetail); lastCode != "" || lastClass != "" {
+			code = lastCode
+			class = lastClass
+		}
+	}
+	// Agent 版本缺少必需能力属于持续配置/版本不匹配，仍应熔断等待升级。
+	if code == "agent_capability_missing" {
+		return false
+	}
+	switch class {
+	case "agent_unavailable", "node_unreachable", "server_unreachable", "network", "transport", "ssh_unavailable":
+		return true
+	}
+	switch code {
+	case "ssh_host_key_mismatch",
+		"ssh_host_key_verification_failed",
+		"ssh_connection_failed",
+		"server_proxy_dial_failed",
+		"server_unavailable",
+		"agent_not_ready",
+		"agent_required",
+		"agent_health_failed",
+		"runtime_unavailable",
+		"firewall_channel_preflight_failed",
+		"execution_evidence_unreachable":
+		return true
+	default:
+		return false
+	}
+}
+
+// extractLastErrorCodeClass parses the root error appended by orchestrator's
+// max_attempts_exceeded wrapper:
+// "retry limit reached after N attempts; last error code=<c> class=<k>: ..."
+func extractLastErrorCodeClass(detail string) (code string, class string) {
+	lower := strings.ToLower(detail)
+	if idx := strings.Index(lower, "code="); idx >= 0 {
+		rest := lower[idx+len("code="):]
+		if end := strings.IndexAny(rest, " :;\t\r\n"); end >= 0 {
+			code = rest[:end]
+		} else {
+			code = rest
+		}
+	}
+	if idx := strings.Index(lower, "class="); idx >= 0 {
+		rest := lower[idx+len("class="):]
+		if end := strings.IndexAny(rest, " :;\t\r\n"); end >= 0 {
+			class = rest[:end]
+		} else {
+			class = rest
+		}
+	}
+	return strings.TrimSpace(code), strings.TrimSpace(class)
 }
 
 func (s *Service) markApplicationReconcileStopped(ctx context.Context, appID string) error {

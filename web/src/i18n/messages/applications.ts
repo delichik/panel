@@ -171,6 +171,7 @@ const messages: ExtraMessageModule = {
     'appsUi.list.noResultsTitle': 'No matching applications',
     'appsUi.list.planningBlocked': 'Planning blocked',
     'appsUi.list.reconcileStopped': 'Reconcile stopped',
+    'appsUi.list.reconcileStoppedSummary': '{count} application(s) stopped reconciling',
     'appsUi.list.total': '{total} applications',
 
     'appsUi.logs.chooseInstance': 'Choose an instance',
@@ -523,6 +524,7 @@ const messages: ExtraMessageModule = {
     'appsUi.list.noResultsTitle': '没有匹配的应用',
     'appsUi.list.planningBlocked': '规划受阻',
     'appsUi.list.reconcileStopped': '协调已停止',
+    'appsUi.list.reconcileStoppedSummary': '{count} 个应用已停止协调',
     'appsUi.list.total': '共 {total} 个应用',
 
     'appsUi.logs.chooseInstance': '选择实例',

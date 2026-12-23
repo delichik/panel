@@ -354,10 +354,10 @@ Run HTTP 面是 `/api/v1/executions*`；诊断读面是 `/api/v1/events*` 与 `/
 
 - **前置**：应用连续 Job 失败或连续健康观测。
 - **动作**：OnFailed/健康记录/显式人工操作。
-- **结果**：每次 retryable/terminal Job 失败累计 `application_reconcile_states` 并设置指数 backoff；达到10置 reconcile_stopped；自动扫描停止，人工同步/部署/重启清零；连续5次健康观测才清失败。
+- **结果**：每次 retryable/terminal Job 失败累计 `application_reconcile_states` 并设置指数 backoff（最长 10 分钟）；配置/镜像/应用自身错误（含 `agent_capability_missing`）达到 10 次置 `reconcile_stopped` 并停止自动扫描，人工同步/部署/重启清零；**节点不可达、SSH/host key 异常、Agent 暂不可用或 `execution_evidence_unreachable` 等基础设施错误**（含 `retry_exhausted` 包装的最后根因）只保持最长 10 分钟指数退避而不置 `reconcile_stopped`，节点恢复后自动继续协调；连续 5 次健康观测才清失败。
 - **失败**：reconcile_stopped 不得改变应用 config updated_at；report drift 可绕过 next_run_at 只修明确节点，但不得等同 force 全量重部署。
 - **不变量**：此表只保存应用级熔断，不能代替 Job attempts/nextRunAt。`reconcile_stopped` 保持应用级，不是 Run 的 hold，也不得靠清空 `lease_token` 实现（`ENG-RUN-004`）。
-- **验证**：backoff/stopped/healthy streak tests。
+- **验证**：`TestOnOrchestratorJobFailedRecordsReconcileFailure`、`TestOnOrchestratorJobFailedDoesNotStopOnNodeUnreachable`、`TestOnOrchestratorJobFailedStopsOnAgentCapabilityMissing`、backoff/healthy streak tests。
 
 ### ORCH-TRACE-001 协调追踪
 

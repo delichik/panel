@@ -26,7 +26,7 @@ export function summarizeApplications(items: ApplicationSummaryDto[], total = it
     }
     enabled += 1;
     if ((app.deployingInstanceCount ?? 0) > 0) deploying += 1;
-    if (app.planningError || app.lastError || (app.abnormalInstanceCount ?? 0) > 0) attention += 1;
+    if (app.planningError || app.lastError || app.reconcileStopped || (app.abnormalInstanceCount ?? 0) > 0) attention += 1;
   }
   return { total, enabled, disabled, deploying, attention, available: true };
 }

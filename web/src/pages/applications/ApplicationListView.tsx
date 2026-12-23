@@ -278,6 +278,7 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
   }, [loading, refreshing, total, page, pageCount]);
 
   const rows = useMemo(() => items, [items]);
+  const stoppedCount = useMemo(() => items.filter((item) => item.reconcileStopped).length, [items]);
 
   return (
     <Page>
@@ -312,6 +313,12 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
               {total > 0 ? <span className="apps-muted-text">{t('appsUi.list.total', { total })}</span> : null}
             </div>
           </PageToolbar>
+
+          {stoppedCount > 0 ? (
+            <InfoBar tone="warning" title={t('appsUi.list.reconcileStoppedSummary', { count: stoppedCount })}>
+              {t('applicationsPage.reconcileStoppedHint')}
+            </InfoBar>
+          ) : null}
 
           {error && items.length > 0 ? (
             <InfoBar tone="warning" closable onClose={() => setError('')}>

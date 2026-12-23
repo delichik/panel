@@ -351,13 +351,14 @@ describe('overview model', () => {
       { enabled: true, deployingInstanceCount: 1, abnormalInstanceCount: 0 },
       { enabled: true, deployingInstanceCount: 0, abnormalInstanceCount: 2 },
       { enabled: true, deployingInstanceCount: 0, abnormalInstanceCount: 0, lastError: 'deploy failed' },
+      { enabled: true, deployingInstanceCount: 0, abnormalInstanceCount: 0, reconcileStopped: true },
     ] as ApplicationSummaryDto[];
-    expect(summarizeApplications(apps, 5)).toEqual({
-      total: 5,
-      enabled: 4,
+    expect(summarizeApplications(apps, 6)).toEqual({
+      total: 6,
+      enabled: 5,
       disabled: 1,
       deploying: 1,
-      attention: 2,
+      attention: 3,
       available: true,
     });
     expect(summarizeApplications([], 0)).toEqual({ total: 0, enabled: 0, disabled: 0, deploying: 0, attention: 0, available: true });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, Globe2, HardDrive, Radar, RefreshCw } from '@/icons';
 import type { LucideIcon } from '@/icons';
-import { Button, EmptyState, Skeleton } from '@/components/ui';
+import { Badge, Button, EmptyState, Skeleton } from '@/components/ui';
 import { Page, PageBody, PageHeader } from '@/components/layout/Page';
 import { useI18n } from '@/i18n';
 import { serversApi } from '@/api/servers';
@@ -120,6 +120,7 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
     }
     return initial;
   });
+  const [alerts, setAlerts] = useState<Partial<Record<FacilityCatalogKind, { stopped: boolean; error: string }>>>({});
   const requestRef = useRef(0);
   const mountedRef = useRef(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -132,10 +133,16 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
   }, []);
 
   const setKind = useCallback(
-    (kind: FacilityCatalogKind, status: LoadStatus, next: Record<string, string>) => {
+    (
+      kind: FacilityCatalogKind,
+      status: LoadStatus,
+      next: Record<string, string>,
+      alert?: { stopped: boolean; error: string },
+    ) => {
       if (!mountedRef.current) return;
       setStatuses((prev) => ({ ...prev, [kind]: status }));
       if (status === 'ready') setStats((prev) => ({ ...prev, [kind]: next }));
+      setAlerts((prev) => ({ ...prev, [kind]: alert }));
     },
     [],
   );
@@ -171,12 +178,17 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
     if (!isCurrent()) return;
 
     if (proxyResult.ok) {
-      setKind('reverse-proxy', 'ready', buildReverseProxyStats(proxyResult.config));
+      const cfg = proxyResult.config;
+      const stopped = Boolean(cfg?.reconcileStopped);
+      const error = typeof cfg?.lastError === 'string' ? cfg.lastError.trim() : '';
+      setKind('reverse-proxy', 'ready', buildReverseProxyStats(cfg), stopped || error ? { stopped, error } : undefined);
     } else {
       setKind('reverse-proxy', 'error', {});
     }
     if (storageResult.ok) {
-      setKind('storage-share', 'ready', buildStorageShareStats(storageResult.config));
+      const cfg = storageResult.config;
+      const error = typeof cfg?.lastError === 'string' ? cfg.lastError.trim() : '';
+      setKind('storage-share', 'ready', buildStorageShareStats(cfg), error ? { stopped: false, error } : undefined);
     } else {
       setKind('storage-share', 'error', {});
     }
@@ -266,6 +278,7 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
             const meta = kindMeta[kind];
             const status = statuses[kind];
             const cells = EMPTY_STATS[kind].map((cell) => ({ label: t(`facilitiesPage.catalog.stats.${cell.label}`), value: stats[kind][cell.label] ?? '—' }));
+            const alert = alerts[kind];
             return (
               <article key={kind} className="fac-card fac-cat-card" aria-labelledby={`fac-cat-${kind}-title`}>
                 <div className="fac-cat-card__head">
@@ -273,9 +286,16 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
                     <Icon size={22} />
                   </span>
                   <div className="fac-cat-card__titles">
-                    <h2 id={`fac-cat-${kind}-title`} className="fac-cat-card__title">
-                      {meta.title}
-                    </h2>
+                    <div className="fac-cat-card__title-row">
+                      <h2 id={`fac-cat-${kind}-title`} className="fac-cat-card__title">
+                        {meta.title}
+                      </h2>
+                      {alert?.stopped ? (
+                        <Badge tone="warning" size="sm">
+                          {t('appsUi.list.reconcileStopped')}
+                        </Badge>
+                      ) : null}
+                    </div>
                     <p className="fac-cat-card__desc">{meta.description}</p>
                   </div>
                 </div>
@@ -299,6 +319,11 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
                         </div>
                       ))}
                 </div>
+                {status === 'ready' && (alert?.error || alert?.stopped) ? (
+                  <p className="fac-cat-card__error" role="status">
+                    {alert.error || t('facilityDiagnostics.stopped')}
+                  </p>
+                ) : null}
                 {status === 'error' ? (
                   <p className="fac-cat-card__error" role="status">
                     {t('facilitiesPage.catalog.cardUnavailable')}
