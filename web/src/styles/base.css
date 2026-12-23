@@ -128,7 +128,9 @@ h4,
 h5,
 h6,
 p,
-figure {
+figure,
+dl,
+dd {
   margin: 0;
 }
 

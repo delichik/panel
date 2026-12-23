@@ -885,10 +885,10 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                       onChange={(event) => update({ domain: event.target.value })}
                     />
                   </FormField>
-                  <div className="fac-rp-kv">
+                  <dl className="fac-rp-kv">
                     <dt>{t('applicationsPage.facilityRecordVersion')}</dt>
                     <dd>{recordId ? `v${record?.version ?? draft.version ?? '—'}` : t('applicationsPage.facilityRecordNewVersion')}</dd>
-                  </div>
+                  </dl>
                 </div>
                 {renameHint ? <InfoBar tone="info">{renameHint}</InfoBar> : null}
               </div>
