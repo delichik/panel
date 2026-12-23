@@ -21,7 +21,6 @@ import {
   Menu,
   Select,
   Skeleton,
-  Spinner,
   Tabs,
   useToast,
   type MenuItem,
@@ -588,13 +587,6 @@ export function ServerDetailDialog({
                     {t('common.retry')}
                   </Button>
                 </InfoBar>
-              </div>
-            ) : null}
-
-            {loading ? (
-              <div className="srv-detail-loading" role="status">
-                <Spinner size="sm" />
-                {t('common.loading')}
               </div>
             ) : null}
 

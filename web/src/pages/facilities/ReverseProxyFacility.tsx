@@ -1438,7 +1438,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
         size="sm"
         variant="ghost"
         icon={<RefreshCw size={14} aria-hidden="true" />}
-        disabled={loading}
+        loading={loading}
         onClick={() => void load()}
       >
         {t('common.refresh')}

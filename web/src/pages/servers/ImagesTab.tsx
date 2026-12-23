@@ -232,7 +232,6 @@ export function ImagesTab({ server }: ImagesTabProps) {
             {snapshot ? ` · ${items.length}` : ''}
           </span>
           {snapshot?.stale ? <Badge tone="warning">{t('serversPage.staleData')}</Badge> : null}
-          {snapshot?.refreshing ? <Badge tone="info">{t('resourcesPage.refreshing')}</Badge> : null}
           {snapshot?.lastRefreshedAt ? (
             <span className="srv-tab__meta text-caption">{t('resourcesPage.lastRefresh')}: {formatDateTime(snapshot.lastRefreshedAt, t('common.never'))}</span>
           ) : null}
@@ -243,7 +242,7 @@ export function ImagesTab({ server }: ImagesTabProps) {
             variant="secondary"
             size="sm"
             icon={<RefreshCw size={14} />}
-            loading={busy === 'refresh' || loading}
+            loading={busy === 'refresh' || loading || Boolean(snapshot?.refreshing)}
             disabled={!allowed}
             onClick={() => { void refresh(); }}
           >

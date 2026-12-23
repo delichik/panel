@@ -92,7 +92,6 @@ export function VolumesTab({ server }: VolumesTabProps) {
             {snapshot ? ` · ${items.length}` : ''}
           </span>
           {snapshot?.stale ? <Badge tone="warning">{t('serversPage.staleData')}</Badge> : null}
-          {snapshot?.refreshing ? <Badge tone="info">{t('resourcesPage.refreshing')}</Badge> : null}
           {snapshot?.lastRefreshError ? <span className="srv-tab__meta srv-tab__meta--warning text-caption">{snapshot.lastRefreshError}</span> : null}
         </div>
         <div className="srv-tab__toolbar-actions">
@@ -100,7 +99,7 @@ export function VolumesTab({ server }: VolumesTabProps) {
             variant="secondary"
             size="sm"
             icon={<RefreshCw size={14} />}
-            loading={busy || loading}
+            loading={busy || loading || Boolean(snapshot?.refreshing)}
             disabled={!allowed}
             onClick={() => { void manualRefresh(); }}
           >
@@ -110,7 +109,8 @@ export function VolumesTab({ server }: VolumesTabProps) {
             variant="secondary"
             size="sm"
             icon={<Eraser size={14} />}
-            disabled={!allowed || unusedCount === 0 || pruning}
+            loading={pruning}
+            disabled={!allowed || unusedCount === 0}
             onClick={() => setPruneOpen(true)}
           >
             {t('resourcesPage.pruneUnusedVolumes')}

@@ -179,4 +179,14 @@
 - **卡片浮窗收口与直达交互**：`RegistriesPage` 创建/编辑从 `Drawer` 迁至 `Dialog variant="page"`（`720px`）并移除与结果横幅重叠的成功 Toast；`EventDetailDialog`/`LogDetailDialog` 启用 `variant="page"`；只读详情卡统一开启 `closeOnBackdrop=true`（表单/编辑/确认保持 `false`）；DNS、事件、日志、镜像仓库主名称/消息改为可点击直达详情/编辑；修复应用列表行菜单打开编辑后点关闭误跳详情卡的问题；修复入口代理顶栏「设置」跳往只读页签而非可编辑 `/config?tab=settings` 的问题。
 - **视觉瑕疵修复与文案精简**：修复概览页离线节点 `CPU —` 下 24 个空点及 `390px` 下 `Network down` 截断（`@container node-card` 断点调至 `360px`）；修复服务器 `PackagesTab`/`ContainersTab` `768px` 工具栏换行与版本号断词；移除 `AccountPage` 重复「可选备注」提示及应用编辑校验错误 `name:` 原始前缀；对齐 `debugPage.taskRuntime` 为「事件运行时」；按 `68ch` 限制说明/提示最大行宽，并同步精简 85 对过长 `en`/`zh-CN` 提示与诊断文案（键名与占位符完全不变，`i18n.test.ts` 与 `keyCoverage.test.ts` 校验）。
 
+### 2026-12-23 — 图表 Tooltip 顶层遮挡、主机密钥重信与等待态按钮修复
 
+涵盖前端 `MetricChart`/服务器/应用日志/入口代理与后端 `servers` 模块的定点修复与单测/文档更新，无数据库表结构、API 路由路径或 i18n 键变更。
+
+- **Tooltip 挂载层级与 X 轴刻度间距修复**（`UI-SRV-026/027`、`UI-FAC-018`）：`MetricChart`（`web/src/pages/servers/MetricChart.tsx`）原使用 `tooltip.appendToBody: true`，导致在原生 `<dialog>.showModal()` 顶层弹窗（服务器详情 `MetricsPanel` / `ProbeOverviewPanel`、设施页 `MetricsFacility` / `NetworkProbeFacility`）内悬停图表时，tooltip 被挂载到 `document.body` 并遮挡在 `<dialog>` 与 `::backdrop` 之后，用户只能看到画布内的虚线辅助线而看不到随鼠标变化的数值浮窗。现改为 `tooltip.appendTo: (dom) => dom.closest('dialog') ?? document.body`，并保留 `.metric-chart-tooltip { display: none; }` 防止首显前空占位撑高容器；同时为时间 `xAxis` 设置 `splitNumber: 4`，避免指标设施页三列紧凑卡片（约 `350px` 宽）下时间刻度零间距紧贴。
+- **验证**：`MetricChart.test.tsx` 新增弹窗内挂载与无弹窗回退 `document.body` 的单测；Mock 浏览器在 `1440×900` 浅/深色下实测确认服务器详情（含滚动至探测图与右列右边界翻转）、指标设施页与网络探测设施页的 tooltip 均挂载于 `<dialog>` 内并随虚线辅助线实时更新与隐藏，文档高度保持 `900px` 无溢出。
+- **主机密钥不匹配状态与重新信任入口修复**（`SSH-OPS-002`、`SSH-TOFU-002`、`UI-SRV-010`）：
+  - 后端 `internal/modules/servers/service.go` 新增 `isHostKeyMismatchError`，同时识别底层 `sshx.ErrHostKeyMismatch` 与 `classifySSHHandshakeError` 转出的 `panelerr` 错误码 `ssh_host_key_mismatch`，修复 `TestConnectivity` 失败时 `host_key_mismatch` 未按类型落库的问题（附 `TestTestConnectivityPersistsHostKeyMismatchFromPanelError` 单测）。
+  - 前端 `ServersPage.tsx` 在 `handleTest` 失败分支静默刷新当前打开的服务器详情与列表，确保 502 失败后立即展示最新 `hostKeyMismatch` / 可达性状态；`model.ts` 中 `serverSummaryKind` 改为优先返回 `hostKeyMismatch`（避免被同时置为 `false` 的 `reachable` 掩盖为「不可达」）。
+  - `ServerDetailDialog.tsx` 在 `server.hostKeyMismatch` 时于顶栏下方跨页签展示黄色告警与「信任新主机密钥」按钮；`ServerDetailDialog.tsx` 与 `AgentTab.tsx` 均补全 `{ name: server.name }` 文案插值并为危险确认框加上 `confirmDisabled={!trustChecked}`。
+- **等待态统一收敛至按钮内置加载动画**：移除按钮旁独立的「加载中 / 刷新运行中」文字/徽标并改为在触发按钮上直接显示 `loading` spinner——覆盖 `ServersPage`（移除 `.srv-refreshing`）、`ServerDetailDialog`（移除 `.srv-detail-loading`）、`ApplicationLogsDialog`（移除日志区 `加载中` 文本并为实例空态刷新补 `loading`）、`ReverseProxyFacility`（顶栏刷新改为 `loading={loading}`）及服务器资源页签 `ContainersTab`/`ImagesTab`/`VolumesTab`/`NetworksTab`/`PackagesTab`（移除重复 `刷新运行中。` 徽标并把 `refreshing`/`pruning` 接入对应按钮 `loading`）。

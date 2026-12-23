@@ -50,7 +50,6 @@ export function NetworksTab({ server }: NetworksTabProps) {
             {snapshot ? ` · ${items.length}` : ''}
           </span>
           {snapshot?.stale ? <Badge tone="warning">{t('serversPage.staleData')}</Badge> : null}
-          {snapshot?.refreshing ? <Badge tone="info">{t('resourcesPage.refreshing')}</Badge> : null}
           {snapshot?.lastRefreshError ? <span className="srv-tab__meta srv-tab__meta--warning text-caption">{snapshot.lastRefreshError}</span> : null}
         </div>
         <div className="srv-tab__toolbar-actions">
@@ -58,7 +57,7 @@ export function NetworksTab({ server }: NetworksTabProps) {
             variant="secondary"
             size="sm"
             icon={<RefreshCw size={14} />}
-            loading={busy || loading}
+            loading={busy || loading || Boolean(snapshot?.refreshing)}
             disabled={!allowed}
             onClick={() => { void manualRefresh(); }}
           >

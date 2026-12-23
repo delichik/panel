@@ -23,7 +23,6 @@ import {
   Pagination,
   SearchInput,
   Skeleton,
-  Spinner,
   Table,
   useErrorDialog,
   useToast,
@@ -596,17 +595,11 @@ export function ServersPage() {
               />
             </div>
             <div className="srv-toolbar__meta">
-              {listLoading || listRefreshing ? (
-                <span className="srv-refreshing" role="status">
-                  <Spinner size="sm" />
-                  {t('common.loading')}
-                </span>
-              ) : null}
               <Button
                 variant="secondary"
                 size="sm"
                 icon={<RefreshCw size={14} aria-hidden />}
-                disabled={listLoading}
+                loading={listLoading || listRefreshing}
                 onClick={() => {
                   void reloadList({ silent: items.length > 0 });
                 }}

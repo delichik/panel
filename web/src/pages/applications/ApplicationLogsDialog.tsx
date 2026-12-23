@@ -182,7 +182,7 @@ export function ApplicationLogsDialog({ open, applicationId, applicationName, on
             icon={<ScrollText size={20} />}
             title={t('appsUi.logs.noInstances')}
             description={t('appsUi.logs.noInstancesHint')}
-            action={<Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} onClick={() => void loadInstances()}>{t('v3.common.refresh')}</Button>}
+            action={<Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={loadingInstances} onClick={() => void loadInstances()}>{t('v3.common.refresh')}</Button>}
           />
         ) : null}
 
@@ -199,7 +199,6 @@ export function ApplicationLogsDialog({ open, applicationId, applicationName, on
           <div className="apps-logs__output">
             <div className="apps-logs__output-head">
               <span className="apps-logs__output-title">{t('appsUi.logs.output')}</span>
-              {logsLoading ? <span className="apps-muted-text" role="status">{t('v3.common.loading')}</span> : null}
             </div>
             {logsError ? (
               <InfoBar tone="danger" title={t('applicationsPage.logsFailed')}>

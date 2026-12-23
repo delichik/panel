@@ -198,7 +198,6 @@ export function PackagesTab({ server, canRestart = false, onRequestRestart }: Pa
           {data?.lastRefreshedAt ? (
             <span className="srv-tab__meta text-caption">{t('resourcesPage.lastRefresh')}: {formatDateTime(data.lastRefreshedAt, t('common.never'))}</span>
           ) : null}
-          {data?.refreshing ? <Badge tone="info">{t('resourcesPage.refreshing')}</Badge> : null}
         </div>
         <div className="srv-tab__toolbar-actions">
           <SearchInput
@@ -219,7 +218,7 @@ export function PackagesTab({ server, canRestart = false, onRequestRestart }: Pa
             variant="secondary"
             size="sm"
             icon={<RefreshCw size={14} />}
-            loading={busy === 'refresh'}
+            loading={busy === 'refresh' || Boolean(data?.refreshing)}
             disabled={!allowed || Boolean(busy)}
             onClick={() => { void refreshMetadata(); }}
           >
