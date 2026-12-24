@@ -46,9 +46,9 @@ func MetricsModels() []any {
 	return []any{&MetricsSnapshot{}}
 }
 
-// SecurityModels 返回 security 库的模型注册清单（SSH 成功会话与失败尝试）。
+// SecurityModels 返回 security 库的模型注册清单（SSH 会话/失败尝试与入口代理安全事件/封禁名单）。
 func SecurityModels() []any {
-	return []any{&SSHAccessSession{}, &SSHAccessAttempt{}}
+	return []any{&SSHAccessSession{}, &SSHAccessAttempt{}, &ProxySecurityEvent{}, &ProxyIPBan{}}
 }
 
 // ExtraIndexDDLFor 汇总给定模型清单通过 ExtraIndexDDL() 声明的复合/部分/

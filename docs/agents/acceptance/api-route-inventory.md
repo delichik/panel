@@ -75,6 +75,12 @@
 | 58 | `GET` | `/api/v1/facility-apps/reverse-proxy/config-records` | [应用与设施应用](applications-and-facilities.md) |
 | 59 | `GET` | `/api/v1/facility-apps/reverse-proxy/config-records/{recordId}` | [应用与设施应用](applications-and-facilities.md) |
 | 60 | `GET` | `/api/v1/facility-apps/reverse-proxy/diagnostics` | [应用与设施应用](applications-and-facilities.md) |
+| 60a | `GET` | `/api/v1/facility-apps/reverse-proxy/security/events` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-022` |
+| 60b | `POST` | `/api/v1/facility-apps/reverse-proxy/security/events/{id}/ignore` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-022` |
+| 60c | `DELETE` | `/api/v1/facility-apps/reverse-proxy/security/events` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-022` |
+| 60d | `GET` | `/api/v1/facility-apps/reverse-proxy/security/bans` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-022` |
+| 60e | `POST` | `/api/v1/facility-apps/reverse-proxy/security/bans` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-022` |
+| 60f | `DELETE` | `/api/v1/facility-apps/reverse-proxy/security/bans/{id}` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-022` |
 | 61 | `GET` | `/api/v1/facility-apps/reverse-proxy/edit-sessions/{id}/assets/{assetName}/content` | [应用与设施应用](applications-and-facilities.md) |
 | 62 | `GET` | `/api/v1/facility-apps/reverse-proxy/proxy-plane` | [应用与设施应用](applications-and-facilities.md) |
 | 63 | `GET` | `/api/v1/facility-apps/reverse-proxy/static-assets/{assetName}/content` | [应用与设施应用](applications-and-facilities.md) |

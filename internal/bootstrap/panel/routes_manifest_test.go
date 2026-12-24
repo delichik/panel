@@ -115,8 +115,13 @@ func TestAPIRouteManifest(t *testing.T) {
 	// 镜像仓库重构到应用下独立模块（226 -> 231）：
 	//   移除 PUT /api/v1/settings/runtime/image-registry
 	//   新增 GET/POST /api/v1/image-registries、GET/PUT/DELETE /api/v1/image-registries/{id}、POST /api/v1/image-registries/{id}/test
-	const wantCount = 237
-	const wantHash = "00983ac699d51a6513ab4bf0ed044a4846a86be8d27a6b814e4fb7f8dc3dcaf0"
+	// 入口代理安全事件与动态封禁管理（FAC-RP-022，237 -> 243）：
+	//   新增 GET/DELETE /api/v1/facility-apps/reverse-proxy/security/events
+	//   新增 POST /api/v1/facility-apps/reverse-proxy/security/events/{id}/ignore
+	//   新增 GET/POST /api/v1/facility-apps/reverse-proxy/security/bans
+	//   新增 DELETE /api/v1/facility-apps/reverse-proxy/security/bans/{id}
+	const wantCount = 243
+	const wantHash = "7d160e9b3bcf5c27b90cccc839e90e1c2d5302fbd8a616f44ae303949b7eacd2"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

@@ -131,6 +131,9 @@ type ReverseProxyRule struct {
 	// ClientMaxBodySize 是该域名的请求体上限覆盖（nginx size 语法，1k..1024m）；
 	// nil/空=继承设施全局 clientMaxBodySize。
 	ClientMaxBodySize *string `json:"clientMaxBodySize,omitempty"`
+	// Security 是该域名的安全策略覆盖（安全响应头、限流/并发、IP 黑白名单）；
+	// nil 表示全部继承设施全局设置。
+	Security *ReverseProxySecurityPolicy `json:"security,omitempty"`
 }
 
 type AnyAccessConfig struct {
@@ -198,6 +201,8 @@ type ReverseProxyRoute struct {
 	// 解析后的 HSTS 覆盖（nil=继承设施全局）与请求体上限覆盖（空=继承）。
 	HSTSEnabled       *bool  `json:"hstsEnabled,omitempty"`
 	ClientMaxBodySize string `json:"clientMaxBodySize,omitempty"`
+	// 解析后的安全策略覆盖（nil=继承设施全局）。
+	Security *ReverseProxySecurityPolicy `json:"security,omitempty"`
 }
 
 type ApplicationFile struct {

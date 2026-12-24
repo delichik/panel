@@ -7,6 +7,7 @@ import type {
   PanelFileDefinition,
   ReverseProxyPath,
   ReverseProxyRule,
+  ReverseProxySecurityPolicy,
   TemplateVariableDefinition,
 } from '@/types/applications';
 import {
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui';
 import { inferCodeEditorLanguage } from '@/components/ui/codeEditorLanguage';
 import { useI18n } from '@/i18n';
+import { ProxySecurityOverrideFields, cleanSecurityPolicy } from '@/pages/facilities/ProxySecurityOverrideFields';
 import {
   cloneProxyPath,
   defaultRouteOptions,
@@ -622,7 +624,7 @@ export function ProxyPathDialog({ open, onClose, path, existingPaths, onSave }: 
     const connectTimeout = validateNumber(connectTimeoutSeconds, 'connectTimeoutSeconds', next, true);
     const readTimeout = validateNumber(readTimeoutSeconds, 'readTimeoutSeconds', next, true);
     const sendTimeout = validateNumber(sendTimeoutSeconds, 'sendTimeoutSeconds', next, true);
-    if (bodySize !== undefined && bodySize > 1024 * 1024) next.clientMaxBodySizeMb = t('appsUi.validation.outOfRange');
+    if (bodySize !== undefined && bodySize > 10240) next.clientMaxBodySizeMb = t('appsUi.validation.outOfRange');
     if (connectTimeout !== undefined && connectTimeout > 3600) next.connectTimeoutSeconds = t('appsUi.validation.outOfRange');
     if (readTimeout !== undefined && readTimeout > 3600) next.readTimeoutSeconds = t('appsUi.validation.outOfRange');
     if (sendTimeout !== undefined && sendTimeout > 3600) next.sendTimeoutSeconds = t('appsUi.validation.outOfRange');
@@ -747,6 +749,7 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
   const [hstsMode, setHstsMode] = useState<'inherit' | 'on' | 'off'>('inherit');
   const [clientMaxBodySize, setClientMaxBodySize] = useState('');
   const [customDirectives, setCustomDirectives] = useState('');
+  const [security, setSecurity] = useState<ReverseProxySecurityPolicy | undefined>(undefined);
   const [anyEnabled, setAnyEnabled] = useState(false);
   const [strategy, setStrategy] = useState('round_robin');
   const [relayMode, setRelayMode] = useState<'all' | 'specified'>('all');
@@ -768,6 +771,7 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
         anyAccess: { ...(rule.anyAccess ?? { enabled: false }) },
         paths: (rule.paths ?? []).map((item) => cloneProxyPath(item)),
         customServerDirectives: [...(rule.customServerDirectives ?? [])],
+        security: rule.security ? (JSON.parse(JSON.stringify(rule.security)) as ReverseProxySecurityPolicy) : undefined,
       }
       : makeProxyRule();
     setDomain(working.domain ?? '');
@@ -779,6 +783,7 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
     setHstsMode(working.hstsEnabled === true ? 'on' : working.hstsEnabled === false ? 'off' : 'inherit');
     setClientMaxBodySize(working.clientMaxBodySize ?? '');
     setCustomDirectives((working.customServerDirectives ?? []).join('\n'));
+    setSecurity(working.security);
     const anyAccess = working.anyAccess ?? { enabled: false };
     setAnyEnabled(Boolean(anyAccess.enabled));
     setStrategy(anyAccess.strategy || 'round_robin');
@@ -880,6 +885,7 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
       hstsEnabled: hstsMode === 'inherit' ? undefined : hstsMode === 'on',
       clientMaxBodySize: clientMaxBodySize.trim(),
       customServerDirectives: normalizedDirectives,
+      security: cleanSecurityPolicy(security),
     };
     onSave(nextRule);
   }
@@ -946,6 +952,11 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
               <Input id={`${idBase}-bodysize`} value={clientMaxBodySize} invalid={Boolean(errors.clientMaxBodySize)} placeholder={t('appsUi.common.inherit')} onChange={(event) => setClientMaxBodySize(event.target.value)} />
             </FormField>
           </div>
+
+          <fieldset className="apps-fieldset">
+            <legend>{t('proxySecurity.override.title')}</legend>
+            <ProxySecurityOverrideFields value={security} onChange={setSecurity} />
+          </fieldset>
 
           <FormField label={t('appsUi.proxy.paths')} required error={errors.paths}>
             <div className="apps-paths-editor">

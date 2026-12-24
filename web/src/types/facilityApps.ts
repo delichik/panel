@@ -1,5 +1,18 @@
 import type { ActivityReceipt } from './activity';
-import type { AnyAccessConfig, ApplicationEditPreviewResult, ApplicationRuntime, Diagnostic, HttpRouteOptions, LifecycleOperation, PreviewToken, ResourceVersion } from './applications';
+import type {
+  AnyAccessConfig,
+  ApplicationEditPreviewResult,
+  ApplicationRuntime,
+  Diagnostic,
+  HttpRouteOptions,
+  IpAccessMode,
+  LifecycleOperation,
+  PreviewToken,
+  ResourceVersion,
+  ReverseProxySecurityPolicy,
+  ThreatCategory,
+  ThreatRuleMode,
+} from './applications';
 
 export type StaticSourceType = 'uploaded_file' | 'uploaded_bundle';
 export type StaticRuleType = 'static' | 'redirect' | 'proxy_pass';
@@ -34,6 +47,8 @@ export interface FacilityRouteDomain {
   clientMaxBodySize?: string;
   /** Advanced single-line nginx directives appended to this domain's `server {}` block. */
   customServerDirectives?: string[];
+  /** Per-domain security overrides (headers, rate limit, IP access). */
+  security?: ReverseProxySecurityPolicy;
 }
 
 export interface StaticAsset {
@@ -84,7 +99,7 @@ export interface RouteSummary {
   serverIds: string[];
   httpsStatus: string;
   /** Effective HTTPS after the per-domain switch and certificate availability are combined. */
-  effectiveHTTPS?: boolean;
+  effectiveHttps?: boolean;
   httpsEnabled?: boolean;
   http2Enabled?: boolean;
   http3Enabled?: boolean;
@@ -111,12 +126,108 @@ export interface ProxyHstsSettings {
   enabled: boolean;
   maxAgeSeconds: number;
   includeSubDomains: boolean;
+  preload?: boolean;
+}
+
+export interface ProxySecurityHeadersSettings {
+  enabled: boolean;
+  xContentTypeOptions: string;
+  xFrameOptions: string;
+  referrerPolicy: string;
+  permissionsPolicy: string;
+  contentSecurityPolicy: string;
+}
+
+export interface ProxyRateLimitSettings {
+  enabled: boolean;
+  requestsPerSecond: number;
+  burst: number;
+  maxConnections: number;
+}
+
+export interface ProxyRealIpSettings {
+  enabled: boolean;
+  header: string;
+  recursive: boolean;
+  trustedProxies: string[];
+}
+
+export interface ProxyIpAccessSettings {
+  mode: IpAccessMode;
+  entries: string[];
+}
+
+export interface ProxyThreatRuleConfig {
+  category: ThreatCategory;
+  mode: ThreatRuleMode;
+  threshold: number;
+  windowSeconds: number;
+  banDurationSeconds: number;
+}
+
+export interface ProxyThreatDetectionSettings {
+  enabled: boolean;
+  skipPrivateIps: boolean;
+  retentionDays: number;
+  rules: ProxyThreatRuleConfig[];
+}
+
+export interface ProxySecurityEvent {
+  id: string;
+  serverId: string;
+  serverName?: string;
+  clientIp: string;
+  category: ThreatCategory;
+  domain?: string;
+  samplePath?: string;
+  lastStatus: number;
+  hitCount: number;
+  thresholdReached: boolean;
+  ignored: boolean;
+  banned: boolean;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  updatedAt: string;
+}
+
+export interface ProxySecuritySummary {
+  activeBans: number;
+  autoBans: number;
+  manualBans: number;
+  suspiciousIps: number;
+  totalHits: number;
+  categoryCounts: Record<string, number>;
+}
+
+export interface ProxySecurityEventsResponse {
+  events: ProxySecurityEvent[];
+  summary: ProxySecuritySummary;
+}
+
+export interface ProxyIpBan {
+  id: string;
+  ipCidr: string;
+  source: 'auto' | 'manual' | string;
+  category?: string;
+  serverId?: string;
+  domain?: string;
+  note?: string;
+  expiresAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProxyIpBanInput {
+  ipCidr: string;
+  durationSeconds: number;
+  category?: string;
+  domain?: string;
+  note?: string;
 }
 
 /**
  * Global entrance-proxy parameters stored in `facility_app_configs.settings_json`.
- * `version` is optional: the backend accepts it as a CAS token on save and may
- * expose it in the aggregate config, but the documented GET shape omits it.
+ * `version` mirrors `facility_app_configs.version` for CAS saves.
  */
 export interface FacilitySettings {
   version?: number;
@@ -135,6 +246,11 @@ export interface FacilitySettings {
   clientMaxBodySize?: string;
   /** P1 safety parameter: minimum TLS protocol for generated servers (default `1.2`). */
   tlsMinVersion?: ProxyTlsMinVersion;
+  securityHeaders?: ProxySecurityHeadersSettings;
+  rateLimit?: ProxyRateLimitSettings;
+  realIp?: ProxyRealIpSettings;
+  ipAccess?: ProxyIpAccessSettings;
+  threatDetection?: ProxyThreatDetectionSettings;
 }
 
 export interface FacilitySettingsSaveInput {
@@ -150,6 +266,11 @@ export interface FacilitySettingsSaveInput {
   serverTokens: ProxyServerTokens;
   clientMaxBodySize: string;
   tlsMinVersion: ProxyTlsMinVersion;
+  securityHeaders?: ProxySecurityHeadersSettings;
+  rateLimit?: ProxyRateLimitSettings;
+  realIp?: ProxyRealIpSettings;
+  ipAccess?: ProxyIpAccessSettings;
+  threatDetection?: ProxyThreatDetectionSettings;
 }
 
 export type ProxyImageStatus = 'up_to_date' | 'update_available' | 'updating' | 'failed' | 'pinned' | 'unknown' | string;

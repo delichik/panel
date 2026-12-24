@@ -621,6 +621,33 @@
 - **不变量**：域名覆盖不改变全局设置；HSTS/body size 变化只触发配置 reload；自定义 server 指令仍按同名覆盖规则优先于生成项。
 - **验证**：设施/应用两侧继承/覆盖/非法/往返、渲染（含无证书不输出 HSTS、body size 覆盖 http 层）、summary、edit-session 测试。
 
+### FAC-RP-020 安全响应头预设、HSTS preload 与 add_header 继承修复
+
+- **前置**：管理员配置全局 `settings.securityHeaders` / `settings.hsts.preload` 或每域名 `security.securityHeaders`（`inherit`/`off`/`custom`）。
+- **动作**：保存设置或域名规则（设施域名/应用反代共表 `reverse_proxy_routes.security_json`），渲染每节点 Nginx 配置并 reload。
+- **结果**：`securityHeaders.enabled` 开启时在非 80→443 redirect 的 `server` 块输出 `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`/`Permissions-Policy`/`Content-Security-Policy`（`always`）；HSTS 开启且 `preload=true`（校验要求 `includeSubDomains=true` 且 `maxAgeSeconds>=31536000`）时附加 `; preload`；当某 `location` 配置自定义 `responseHeaders` 时，自动向该 `location`（及 `@panel_upstream_unavailable`）补发未被同名覆盖的 `server` 级 `add_header`（含 `Alt-Svc`、`Strict-Transport-Security` 与预设安全头），避免 Nginx 丢弃继承。
+- **失败**：非法枚举、超长或含 `\r\n\x00;"\$` 的 header 值返回 `facility_security_headers_invalid` / `application_reverse_proxy_security_headers_invalid`；HSTS `preload` 不满足条件返回 `facility_hsts_preload_invalid`。
+- **不变量**：旧库缺失 `security_json` 或新 JSON 字段时自动归一化为默认关闭/继承全局；仅触发配置 reload，不重建容器。
+- **验证**：`TestNormalizeSecuritySettingsRejections`、`TestRenderSecurityDirectivesAndHeaderInheritanceFix`、`TestReverseProxyRouteSecurityRoundTrip`。
+
+### FAC-RP-021 限流/并发限制、信任代理真实 IP 与 IP 黑白名单
+
+- **前置**：管理员配置全局 `settings.rateLimit` / `settings.realIp` / `settings.ipAccess` 或每域名 `security.rateLimit` / `security.ipAccess`（`inherit`/`off`/`custom` 或 `allowlist`/`denylist`）。
+- **动作**：保存设置或域名规则，渲染 `nginx.conf` 与 `conf.d/<domain>.conf` 并 reload。
+- **结果**：`realIp.enabled` 开启时在 `http` 块输出 `set_real_ip_from` / `real_ip_header` / `real_ip_recursive`（同时在 `log_format main` 追加 `host=$host` 便于按域名归因）；全局或自定义域名启用限流/并发限制时在 `http` 块生成稳定命名的 `limit_req_zone` / `limit_conn_zone` 及 `limit_req_status 429` / `limit_conn_status 429`，并在对应非 redirect `server` 块输出 `limit_req` / `limit_conn`；`ipAccess` 在非 redirect `server` 块输出 `allow`/`deny`。
+- **失败**：`realIp` 拒绝 `0.0.0.0/0` 与 `::/0` 通配 CIDR 及启用时空列表（`facility_real_ip_invalid`）；`allowlist` 拒绝空列表（`facility_ip_access_invalid`）；限流越界返回 `facility_rate_limit_invalid`。
+- **不变量**：动态封禁 `nginx/security-bans.conf` 在有活跃封禁时于非 redirect `server` 块开头 `include`，优先于 `allowlist`/`denylist` 生效；仅触发配置 reload。
+- **验证**：`TestNormalizeSecuritySettingsRejections`、`TestRenderSecurityDirectivesAndHeaderInheritanceFix`。
+
+### FAC-RP-022 Agent 实时分类威胁检测与动态封禁
+
+- **前置**：网关节点运行支持可选能力 `proxy-security` 的 Agent；Panel 已装配 `SecurityDB`（`proxy_security_events`、`proxy_ip_bans`）。
+- **动作**：Panel 通过 `AgentReportControl.proxy_security` 下发分类策略（默认全部 `observe` 观察模式）；Agent 常驻 follow `panel-facility-reverse-proxy` 容器日志，在内存滑动窗口中按 5 个分类（`path_scan` / `auth_bruteforce` / `rate_limit` / `forbidden_probe` / `error_flood`）聚合上报 `AgentReport.proxy_security`；管理员通过 `/api/v1/facility-apps/reverse-proxy/security/{events,bans}` 查询、忽略、清空、手动封禁或一键解封。
+- **结果**：每类威胁独立配置 `mode`（`off`/`observe`/`auto_ban`）、`threshold`、`windowSeconds`、`banDurationSeconds`；`sample_path` 剥离 `?query`/`#fragment` 脱敏且仅存聚合统计不落原始 access log；达到阈值且该分类为 `auto_ban` 时自动写入 `proxy_ip_bans` 并防抖触发 `RuntimeReload`（不重建容器）；环回、可选私网、信任代理、全局白名单及已忽略 IP 绝不会被自动封禁；手动永久封禁不会被后续自动封禁降级；过期封禁自动清理并触发重载。
+- **失败**：旧 Agent 缺失 `proxy-security` 能力时不影响兼容性判定，也不覆盖既有安全事件；`SecurityDB` 不可用时返回稳定错误码 `facility_security_unavailable`。
+- **不变量**：`proxy_security_events` 与 `proxy_ip_bans` 独立存放于 `security.db`；升级旧 alpha 库时自动建表且全部规则默认 `observe`。
+- **验证**：`TestParseAccessLogLineAndClassify`、`TestDetectorThresholdAndIgnoreLists`、`TestPerCategoryObserveVsAutoBanAndManualBanProtection`。
+
 ## 8. 存储共享设施
 
 ### FAC-STO-001 配置与乐观锁

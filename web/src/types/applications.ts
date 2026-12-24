@@ -52,6 +52,41 @@ export interface ReverseProxyRule {
   clientMaxBodySize?: string;
   /** Advanced single-line nginx directives appended to this domain's `server {}` block. */
   customServerDirectives?: string[];
+  /** Per-domain security overrides (security headers, rate limits, IP access control). */
+  security?: ReverseProxySecurityPolicy;
+}
+
+export type SecurityOverrideMode = '' | 'inherit' | 'off' | 'custom';
+export type IpAccessMode = 'off' | 'allowlist' | 'denylist';
+export type IpAccessOverrideMode = '' | 'inherit' | 'off' | 'allowlist' | 'denylist';
+export type ThreatCategory = 'path_scan' | 'auth_bruteforce' | 'rate_limit' | 'forbidden_probe' | 'error_flood';
+export type ThreatRuleMode = 'off' | 'observe' | 'auto_ban';
+
+export interface SecurityHeadersOverride {
+  mode?: SecurityOverrideMode;
+  xContentTypeOptions?: string;
+  xFrameOptions?: string;
+  referrerPolicy?: string;
+  permissionsPolicy?: string;
+  contentSecurityPolicy?: string;
+}
+
+export interface RateLimitOverride {
+  mode?: SecurityOverrideMode;
+  requestsPerSecond?: number;
+  burst?: number;
+  maxConnections?: number;
+}
+
+export interface IpAccessOverride {
+  mode?: IpAccessOverrideMode;
+  entries?: string[];
+}
+
+export interface ReverseProxySecurityPolicy {
+  securityHeaders?: SecurityHeadersOverride;
+  rateLimit?: RateLimitOverride;
+  ipAccess?: IpAccessOverride;
 }
 
 export interface ImageUpdateTarget {

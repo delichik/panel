@@ -354,7 +354,9 @@ func New(cfg config.Config) (*App, error) {
 	reportCollector.SetSystemLogs(eventWriter)
 	reportCollector.SetNetworkProbe(probeSvc)
 	sshAccessSvc := sshaccess.NewService(store.SecurityDB(), serverSvc, settingsSvc)
+	facilitySvc.SetSecurityDB(store.SecurityDB())
 	reportCollector.SetSSHAccess(sshAccessSvc)
+	reportCollector.SetProxySecurity(facilitySvc)
 	// 指标采集范围与间隔由设施按服务器下发；未注入时采集链路回退 enabled/60s。
 	reportCollector.SetMetricsFacility(metricsFacility)
 	a := &App{

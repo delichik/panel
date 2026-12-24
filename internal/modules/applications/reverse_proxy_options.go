@@ -259,6 +259,14 @@ func validHTTPHeaderName(value string) bool {
 }
 
 func WriteNginxHTTPRouteOptions(b *strings.Builder, options HTTPRouteOptions, indent string, proxy bool) {
+	WriteNginxHTTPRouteOptionsWithInherited(b, options, indent, proxy, nil)
+}
+
+// WriteNginxHTTPRouteOptionsWithInherited renders location-level HTTP options.
+// Because nginx drops every server-level `add_header` whenever a location
+// declares its own `add_header`, any non-overridden server headers (such as
+// HSTS, Alt-Svc, and preset security headers) are re-emitted here.
+func WriteNginxHTTPRouteOptionsWithInherited(b *strings.Builder, options HTTPRouteOptions, indent string, proxy bool, inheritedAddHeaders []HTTPHeader) {
 	if options.GzipMode == HTTPRouteModeOn {
 		b.WriteString(indent + "gzip on;\n")
 	} else if options.GzipMode == HTTPRouteModeOff {
@@ -285,6 +293,18 @@ func WriteNginxHTTPRouteOptions(b *strings.Builder, options HTTPRouteOptions, in
 		}
 		for _, header := range options.RequestHeaders {
 			b.WriteString(indent + "proxy_set_header " + header.Name + " \"" + escapeNginxQuoted(header.Value) + "\";\n")
+		}
+	}
+	if len(options.ResponseHeaders) > 0 && len(inheritedAddHeaders) > 0 {
+		overridden := make(map[string]struct{}, len(options.ResponseHeaders))
+		for _, header := range options.ResponseHeaders {
+			overridden[strings.ToLower(strings.TrimSpace(header.Name))] = struct{}{}
+		}
+		for _, header := range inheritedAddHeaders {
+			if _, exists := overridden[strings.ToLower(strings.TrimSpace(header.Name))]; exists {
+				continue
+			}
+			b.WriteString(indent + "add_header " + header.Name + " " + header.Value + " always;\n")
 		}
 	}
 	for _, header := range options.ResponseHeaders {

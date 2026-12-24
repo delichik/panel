@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateTime } from '@/utils/datetime';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Activity, Globe, Pencil, Play, Plus, RefreshCw, RotateCcw, Save, Server, Settings2, Trash2 } from '@/icons';
+import { Activity, Globe, Pencil, Play, Plus, RefreshCw, RotateCcw, Save, Server, Settings2, Shield, Trash2 } from '@/icons';
 import {
   Badge,
   Button,
@@ -23,6 +23,7 @@ import { useSessionStore } from '@/stores/session';
 import { reverseProxyFacilityApi } from '@/api/facilityApps';
 import { serversApi } from '@/api/servers';
 import type { ServerDto } from '@/types/servers';
+import type { IpAccessMode } from '@/types/applications';
 import type {
   ConfigRecord,
   FacilitySettings,
@@ -41,14 +42,16 @@ import {
 import { FacilityLayout } from './FacilityLayout';
 import { LoadError, LoadingBlock, MultiServerPicker, SectionCard, errorText, hasApiCode, isApiStatus, serverName } from './shared';
 import { RecordEditor } from './ReverseProxyRecordEditor';
+import { ReverseProxySecurityTab } from './ReverseProxySecurityTab';
 
-type RpTab = 'proxy' | 'configs' | 'dns' | 'settings';
-const RP_TABS: RpTab[] = ['proxy', 'configs', 'dns', 'settings'];
+type RpTab = 'proxy' | 'configs' | 'dns' | 'security' | 'settings';
+const RP_TABS: RpTab[] = ['proxy', 'configs', 'dns', 'security', 'settings'];
 
 const TAB_KEYS: Record<RpTab, string> = {
   proxy: 'applicationsPage.facilityTabProxy',
   configs: 'applicationsPage.facilityTabConfigs',
   dns: 'applicationsPage.facilityTabDns',
+  security: 'proxySecurity.tabLabel',
   settings: 'applicationsPage.facilityTabSettings',
 };
 
@@ -752,12 +755,36 @@ interface SettingsDraft {
   hstsEnabled: boolean;
   hstsMaxAge: string;
   hstsIncludeSubDomains: boolean;
+  hstsPreload: boolean;
   imageAutoUpdateEnabled: boolean;
   imageUpdateIntervalSeconds: string;
   serverTokens: 'on' | 'off';
   clientMaxBodySize: string;
   tlsMinVersion: '1.2' | '1.3';
   customHttpDirectives: string;
+  securityHeadersEnabled: boolean;
+  xContentTypeOptions: string;
+  xFrameOptions: string;
+  referrerPolicy: string;
+  permissionsPolicy: string;
+  contentSecurityPolicy: string;
+  rateLimitEnabled: boolean;
+  rateLimitRps: string;
+  rateLimitBurst: string;
+  rateLimitMaxConns: string;
+  realIpEnabled: boolean;
+  realIpHeader: string;
+  realIpRecursive: boolean;
+  trustedProxiesText: string;
+  ipAccessMode: IpAccessMode;
+  ipAccessEntriesText: string;
+}
+
+function parseLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 function settingsFromConfig(settings?: FacilitySettings): SettingsDraft {
@@ -766,12 +793,29 @@ function settingsFromConfig(settings?: FacilitySettings): SettingsDraft {
     hstsEnabled: settings?.hsts?.enabled === true,
     hstsMaxAge: String(settings?.hsts?.maxAgeSeconds ?? 31536000),
     hstsIncludeSubDomains: settings?.hsts?.includeSubDomains === true,
+    hstsPreload: settings?.hsts?.preload === true,
     imageAutoUpdateEnabled: settings?.imageAutoUpdateEnabled !== false,
     imageUpdateIntervalSeconds: String(settings?.imageUpdateIntervalSeconds ?? 0),
     serverTokens: settings?.serverTokens === 'on' ? 'on' : 'off',
     clientMaxBodySize: (settings?.clientMaxBodySize ?? '50m').trim() || '50m',
     tlsMinVersion: settings?.tlsMinVersion === '1.3' ? '1.3' : '1.2',
     customHttpDirectives: formatCustomDirectives(settings?.customHttpDirectives ?? []),
+    securityHeadersEnabled: settings?.securityHeaders?.enabled === true,
+    xContentTypeOptions: settings?.securityHeaders?.xContentTypeOptions ?? 'nosniff',
+    xFrameOptions: settings?.securityHeaders?.xFrameOptions ?? 'SAMEORIGIN',
+    referrerPolicy: settings?.securityHeaders?.referrerPolicy ?? 'strict-origin-when-cross-origin',
+    permissionsPolicy: settings?.securityHeaders?.permissionsPolicy ?? '',
+    contentSecurityPolicy: settings?.securityHeaders?.contentSecurityPolicy ?? '',
+    rateLimitEnabled: settings?.rateLimit?.enabled === true,
+    rateLimitRps: String(settings?.rateLimit?.requestsPerSecond ?? 0),
+    rateLimitBurst: String(settings?.rateLimit?.burst ?? 0),
+    rateLimitMaxConns: String(settings?.rateLimit?.maxConnections ?? 0),
+    realIpEnabled: settings?.realIp?.enabled === true,
+    realIpHeader: settings?.realIp?.header || 'X-Forwarded-For',
+    realIpRecursive: settings?.realIp?.recursive !== false,
+    trustedProxiesText: (settings?.realIp?.trustedProxies ?? []).join('\n'),
+    ipAccessMode: (settings?.ipAccess?.mode || 'off') as IpAccessMode,
+    ipAccessEntriesText: (settings?.ipAccess?.entries ?? []).join('\n'),
   };
 }
 
@@ -853,6 +897,7 @@ function SettingsTab({
         enabled: draft.hstsEnabled,
         maxAgeSeconds: Number(draft.hstsMaxAge.trim() || '0'),
         includeSubDomains: draft.hstsIncludeSubDomains,
+        preload: draft.hstsEnabled && draft.hstsIncludeSubDomains ? draft.hstsPreload : false,
       },
       imageAutoUpdateEnabled: draft.imageAutoUpdateEnabled,
       imageUpdateIntervalSeconds: Number(draft.imageUpdateIntervalSeconds.trim()),
@@ -860,6 +905,31 @@ function SettingsTab({
       serverTokens: draft.serverTokens,
       clientMaxBodySize: draft.clientMaxBodySize.trim(),
       tlsMinVersion: draft.tlsMinVersion,
+      securityHeaders: {
+        enabled: draft.securityHeadersEnabled,
+        xContentTypeOptions: draft.xContentTypeOptions,
+        xFrameOptions: draft.xFrameOptions,
+        referrerPolicy: draft.referrerPolicy,
+        permissionsPolicy: draft.permissionsPolicy.trim(),
+        contentSecurityPolicy: draft.contentSecurityPolicy.trim(),
+      },
+      rateLimit: {
+        enabled: draft.rateLimitEnabled,
+        requestsPerSecond: Number(draft.rateLimitRps.trim() || '0') || 0,
+        burst: Number(draft.rateLimitBurst.trim() || '0') || 0,
+        maxConnections: Number(draft.rateLimitMaxConns.trim() || '0') || 0,
+      },
+      realIp: {
+        enabled: draft.realIpEnabled,
+        header: draft.realIpHeader,
+        recursive: draft.realIpRecursive,
+        trustedProxies: parseLines(draft.trustedProxiesText),
+      },
+      ipAccess: {
+        mode: draft.ipAccessMode,
+        entries: parseLines(draft.ipAccessEntriesText),
+      },
+      threatDetection: config.settings?.threatDetection,
     };
     setSaving(true);
     try {
@@ -1196,13 +1266,218 @@ function SettingsTab({
                   </FormField>
                   <Switch
                     checked={draft.hstsIncludeSubDomains}
-                    onChange={(checked) => patch({ hstsIncludeSubDomains: checked })}
+                    onChange={(checked) => patch({ hstsIncludeSubDomains: checked, ...(checked ? {} : { hstsPreload: false }) })}
                     label={t('applicationsPage.facilitySettings.hstsIncludeSubDomains')}
                     disabled={!canManage || saving || !draft.hstsEnabled}
+                  />
+                  <Switch
+                    checked={draft.hstsPreload}
+                    onChange={(checked) => patch({ hstsPreload: checked })}
+                    label={t('proxySecurity.settings.hstsPreload')}
+                    description={t('proxySecurity.settings.hstsPreloadHint')}
+                    disabled={!canManage || saving || !draft.hstsEnabled || !draft.hstsIncludeSubDomains}
                   />
                 </div>
               </div>
             </FormField>
+          </div>
+
+          <div className="fac-rp-card">
+            <div className="fac-rp-card__head">
+              <strong>{t('proxySecurity.settings.headersTitle')}</strong>
+              <Switch
+                checked={draft.securityHeadersEnabled}
+                onChange={(checked) => patch({ securityHeadersEnabled: checked })}
+                label={t('proxySecurity.settings.headersEnabled')}
+                disabled={!canManage || saving}
+              />
+            </div>
+            <p className="fac-muted">{t('proxySecurity.settings.headersHint')}</p>
+            {draft.securityHeadersEnabled ? (
+              <div className="fac-form-grid fac-form-grid--two">
+                <FormField label={t('proxySecurity.settings.xcto')}>
+                  <Select
+                    value={draft.xContentTypeOptions}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ xContentTypeOptions: event.target.value })}
+                    options={[
+                      { value: '', label: t('proxySecurity.settings.optionOff') },
+                      { value: 'nosniff', label: 'nosniff' },
+                    ]}
+                  />
+                </FormField>
+                <FormField label={t('proxySecurity.settings.xfo')}>
+                  <Select
+                    value={draft.xFrameOptions}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ xFrameOptions: event.target.value })}
+                    options={[
+                      { value: '', label: t('proxySecurity.settings.optionOff') },
+                      { value: 'SAMEORIGIN', label: 'SAMEORIGIN' },
+                      { value: 'DENY', label: 'DENY' },
+                    ]}
+                  />
+                </FormField>
+                <FormField label={t('proxySecurity.settings.referrerPolicy')}>
+                  <Select
+                    value={draft.referrerPolicy}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ referrerPolicy: event.target.value })}
+                    options={[
+                      { value: '', label: t('proxySecurity.settings.optionOff') },
+                      { value: 'strict-origin-when-cross-origin', label: 'strict-origin-when-cross-origin' },
+                      { value: 'no-referrer', label: 'no-referrer' },
+                      { value: 'same-origin', label: 'same-origin' },
+                      { value: 'strict-origin', label: 'strict-origin' },
+                    ]}
+                  />
+                </FormField>
+                <FormField label={t('proxySecurity.settings.permissionsPolicy')}>
+                  <Input
+                    value={draft.permissionsPolicy}
+                    placeholder="geolocation=(), microphone=()"
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ permissionsPolicy: event.target.value })}
+                  />
+                </FormField>
+                <FormField label={t('proxySecurity.settings.csp')}>
+                  <Input
+                    value={draft.contentSecurityPolicy}
+                    placeholder="default-src 'self'"
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ contentSecurityPolicy: event.target.value })}
+                  />
+                </FormField>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="fac-rp-card">
+            <div className="fac-rp-card__head">
+              <strong>{t('proxySecurity.settings.rateLimitTitle')}</strong>
+              <Switch
+                checked={draft.rateLimitEnabled}
+                onChange={(checked) => patch({ rateLimitEnabled: checked })}
+                label={t('proxySecurity.settings.rateLimitEnabled')}
+                disabled={!canManage || saving}
+              />
+            </div>
+            <p className="fac-muted">{t('proxySecurity.settings.rateLimitHint')}</p>
+            {draft.rateLimitEnabled ? (
+              <div className="fac-form-grid fac-form-grid--two">
+                <FormField label={t('proxySecurity.settings.rps')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    value={draft.rateLimitRps}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ rateLimitRps: event.target.value })}
+                  />
+                </FormField>
+                <FormField label={t('proxySecurity.settings.burst')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    value={draft.rateLimitBurst}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ rateLimitBurst: event.target.value })}
+                  />
+                </FormField>
+                <FormField label={t('proxySecurity.settings.maxConns')}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={10000}
+                    value={draft.rateLimitMaxConns}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ rateLimitMaxConns: event.target.value })}
+                  />
+                </FormField>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="fac-rp-card">
+            <div className="fac-rp-card__head">
+              <strong>{t('proxySecurity.settings.realIpTitle')}</strong>
+              <Switch
+                checked={draft.realIpEnabled}
+                onChange={(checked) => patch({ realIpEnabled: checked })}
+                label={t('proxySecurity.settings.realIpEnabled')}
+                disabled={!canManage || saving}
+              />
+            </div>
+            <p className="fac-muted">{t('proxySecurity.settings.realIpHint')}</p>
+            {draft.realIpEnabled ? (
+              <div className="fac-stack">
+                <div className="fac-form-grid fac-form-grid--two">
+                  <FormField label={t('proxySecurity.settings.realIpHeader')}>
+                    <Select
+                      value={draft.realIpHeader}
+                      disabled={!canManage || saving}
+                      onChange={(event) => patch({ realIpHeader: event.target.value })}
+                      options={[
+                        { value: 'X-Forwarded-For', label: 'X-Forwarded-For' },
+                        { value: 'CF-Connecting-IP', label: 'CF-Connecting-IP' },
+                        { value: 'X-Real-IP', label: 'X-Real-IP' },
+                        { value: 'True-Client-IP', label: 'True-Client-IP' },
+                      ]}
+                    />
+                  </FormField>
+                  <Switch
+                    checked={draft.realIpRecursive}
+                    onChange={(checked) => patch({ realIpRecursive: checked })}
+                    label={t('proxySecurity.settings.realIpRecursive')}
+                    disabled={!canManage || saving}
+                  />
+                </div>
+                <FormField label={t('proxySecurity.settings.trustedProxies')} hint={t('proxySecurity.settings.trustedProxiesHint')}>
+                  <textarea
+                    className="fac-rp-textarea"
+                    rows={4}
+                    spellCheck={false}
+                    value={draft.trustedProxiesText}
+                    placeholder={t('proxySecurity.settings.trustedProxiesPlaceholder')}
+                    disabled={!canManage || saving}
+                    onChange={(event) => patch({ trustedProxiesText: event.target.value })}
+                  />
+                </FormField>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="fac-rp-card">
+            <div className="fac-rp-card__head">
+              <strong>{t('proxySecurity.settings.ipAccessTitle')}</strong>
+            </div>
+            <p className="fac-muted">{t('proxySecurity.settings.ipAccessHint')}</p>
+            <FormField label={t('proxySecurity.settings.ipAccessMode')}>
+              <Select
+                value={draft.ipAccessMode}
+                disabled={!canManage || saving}
+                onChange={(event) => patch({ ipAccessMode: event.target.value as IpAccessMode })}
+                options={[
+                  { value: 'off', label: t('proxySecurity.settings.ipAccessOff') },
+                  { value: 'allowlist', label: t('proxySecurity.settings.ipAccessAllowlist') },
+                  { value: 'denylist', label: t('proxySecurity.settings.ipAccessDenylist') },
+                ]}
+              />
+            </FormField>
+            {draft.ipAccessMode === 'allowlist' || draft.ipAccessMode === 'denylist' ? (
+              <FormField label={t('proxySecurity.settings.ipAccessEntries')}>
+                <textarea
+                  className="fac-rp-textarea"
+                  rows={4}
+                  spellCheck={false}
+                  value={draft.ipAccessEntriesText}
+                  placeholder={t('proxySecurity.settings.ipAccessPlaceholder')}
+                  disabled={!canManage || saving}
+                  onChange={(event) => patch({ ipAccessEntriesText: event.target.value })}
+                />
+              </FormField>
+            ) : null}
           </div>
 
           <FormField
@@ -1473,6 +1748,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
                 icon: <Activity size={15} aria-hidden="true" />,
                 badge: hasPendingDns ? '…' : undefined,
               },
+              { value: 'security', label: t(TAB_KEYS.security), icon: <Shield size={15} aria-hidden="true" /> },
               { value: 'settings', label: t(TAB_KEYS.settings), icon: <Settings2 size={15} aria-hidden="true" /> },
             ]}
           />
@@ -1490,6 +1766,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
             />
           ) : null}
           {tab === 'dns' ? <DnsTab config={config} canManage={canManage} onReload={reload} /> : null}
+          {tab === 'security' ? <ReverseProxySecurityTab config={config} canManage={canManage} onReload={reload} /> : null}
           {tab === 'settings' ? <SettingsTab config={config} servers={servers} canManage={canManage} onReload={reload} /> : null}
         </div>
       ) : null}

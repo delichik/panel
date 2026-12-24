@@ -2381,6 +2381,7 @@ func reverseProxyRuleToModel(appID string, rule ReverseProxyRule) models.Reverse
 		HTTPPortMode:           derefReverseProxyHTTPPortMode(rule.HTTPPortMode),
 		HSTSEnabled:            storedReverseProxyHSTS(rule.HSTSEnabled),
 		ClientMaxBodySize:      derefReverseProxyClientMaxBodySize(rule.ClientMaxBodySize),
+		SecurityJSON:           SecurityPolicyToMap(rule.Security),
 	}
 }
 
@@ -2407,6 +2408,7 @@ func reverseProxyRouteFromModel(m models.ReverseProxyRoute) ReverseProxyRule {
 		HTTPPortMode:           reverseProxyHTTPPortModePtr(strings.ToLower(strings.TrimSpace(m.HTTPPortMode))),
 		HSTSEnabled:            reverseProxyHSTSOverridePtr(m.HSTSEnabled),
 		ClientMaxBodySize:      reverseProxyClientMaxBodySizePtr(m.ClientMaxBodySize),
+		Security:               SecurityPolicyFromMap(m.SecurityJSON),
 	}
 }
 func (s *Service) insertApplicationWithRoutes(ctx context.Context, app Application) error {
@@ -4114,6 +4116,10 @@ func normalizeReverseProxyRules(rules []ReverseProxyRule) ([]ReverseProxyRule, e
 		if !sizeOK {
 			return nil, panelerr.Validation("application_reverse_proxy_client_max_body_size_invalid", "reverse proxy client max body size must be an nginx size between 1k and 1024m")
 		}
+		securityPolicy, err := NormalizeSecurityPolicy(rule.Security, "application_reverse_proxy")
+		if err != nil {
+			return nil, err
+		}
 		// Origin membership and the primary origin are resolved by the facility
 		// reverse-proxy policy from the global gateway nodes and the deployment
 		// targets; any client-provided values are ignored.
@@ -4156,6 +4162,7 @@ func normalizeReverseProxyRules(rules []ReverseProxyRule) ([]ReverseProxyRule, e
 			HTTPPortMode:           reverseProxyHTTPPortModePtr(httpPortMode),
 			HSTSEnabled:            cloneReverseProxyHSTS(rule.HSTSEnabled),
 			ClientMaxBodySize:      reverseProxyClientMaxBodySizePtr(clientMaxBodySize),
+			Security:               securityPolicy,
 		}))
 	}
 	return out, nil
@@ -4182,6 +4189,10 @@ func (s *Service) renderReverseProxyRules(ctx context.Context, rules []ReversePr
 		clientMaxBodySize, sizeOK := normalizedReverseProxyClientMaxBodySize(rule.ClientMaxBodySize)
 		if !sizeOK {
 			return nil, panelerr.Validation("application_reverse_proxy_client_max_body_size_invalid", "reverse proxy client max body size must be an nginx size between 1k and 1024m")
+		}
+		securityPolicy, err := NormalizeSecurityPolicy(rule.Security, "application_reverse_proxy")
+		if err != nil {
+			return nil, err
 		}
 		originServerIDs := uniqueSortedStrings(rule.OriginServerIDs)
 		anyAccess, err := NormalizeAnyAccessConfig(rule.AnyAccess, originServerIDs)
@@ -4229,6 +4240,7 @@ func (s *Service) renderReverseProxyRules(ctx context.Context, rules []ReversePr
 			HTTPPortMode:           reverseProxyHTTPPortModePtr(httpPortMode),
 			HSTSEnabled:            cloneReverseProxyHSTS(rule.HSTSEnabled),
 			ClientMaxBodySize:      reverseProxyClientMaxBodySizePtr(clientMaxBodySize),
+			Security:               securityPolicy,
 		}))
 	}
 	return out, nil

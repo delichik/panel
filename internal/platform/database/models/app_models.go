@@ -512,6 +512,10 @@ type ReverseProxyRoute struct {
 	HSTSEnabled string `orm:"not_null;default:'';column:hsts_enabled"`
 	// ClientMaxBodySize 是该域名请求体上限覆盖（nginx size 语法）；空=继承全局。
 	ClientMaxBodySize string `orm:"not_null;default:'';column:client_max_body_size"`
+	// SecurityJSON 是该域名的安全策略覆盖（安全响应头、限流/并发、IP 黑白名单）；
+	// 空对象表示全部继承设施全局设置。追加在末尾保证 legacy 表 AutoMigrate
+	// 追加列序与模型字段序一致。
+	SecurityJSON map[string]any `orm:"json;not_null;default:'{}';column:security_json"`
 }
 
 func (*ReverseProxyRoute) TableName() string { return "reverse_proxy_routes" }

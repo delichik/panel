@@ -145,6 +145,9 @@ type FacilityRouteDomain struct {
 	// CustomServerDirectives 是该域名 server 块的自定义 nginx 单行指令
 	// （FAC-RP-018）；同名指令覆盖面板生成项，其余追加。
 	CustomServerDirectives []string `json:"customServerDirectives,omitempty"`
+	// Security 是该域名的安全策略覆盖（安全响应头、限流/并发、IP 黑白名单）；
+	// nil 表示全部继承设施全局设置。
+	Security *applications.ReverseProxySecurityPolicy `json:"security,omitempty"`
 }
 
 // proxyTransport 是解析后的每域名传输开关，渲染/摘要/中继统一使用该结构，

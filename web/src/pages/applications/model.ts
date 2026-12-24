@@ -855,6 +855,7 @@ export function cloneFacilityDomain(domain: FacilityRouteDomain): FacilityRouteD
     ...switches,
     httpPortMode: domainHttpPortMode(domain),
     clientMaxBodySize: domainClientMaxBodySize(domain),
+    ...(domain.security ? { security: JSON.parse(JSON.stringify(domain.security)) } : {}),
     customServerDirectives: [...(domain.customServerDirectives ?? [])],
   };
   const hsts = hstsEnabledFromMode(domainHstsMode(domain));

@@ -70,6 +70,10 @@ const (
 	// 原生执行仅安全更新（PackageUpgradeRequest.SecurityOnly）。可选能力，
 	// 不进入 RequiredCapabilities。
 	CapabilityPackageUpgradeSecurity = "packages-upgrade-security"
+	// CapabilityProxySecurity 表示 Agent 支持实时监控入口代理容器日志并按
+	// 威胁分类聚合上报（AgentReport.proxy_security）。可选能力，不进入
+	// RequiredCapabilities。
+	CapabilityProxySecurity = "proxy-security"
 
 	PrepareRestartStateHoldOn = "holdon"
 	PrepareRestartStateReady  = "ready"

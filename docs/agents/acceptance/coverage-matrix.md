@@ -287,7 +287,7 @@
 | log | `events`、`runtime_events`、`key_asset_exports` |
 | coordination | 无业务表 |
 | metrics | `metrics_snapshots` |
-| security | `ssh_access_sessions`、`ssh_access_attempts` |
+| security | `ssh_access_sessions`、`ssh_access_attempts`、`proxy_security_events`、`proxy_ip_bans` |
 
 - `COV-DATA-001`：新增表必须列入正确数据库；同名跨库表必须分别说明用途、备份和迁移，不得按表名误连。
 - `COV-DATA-002`：删除表必须同时处理模型、迁移、索引、外键、服务查询、备份恢复和旧版本升级；仅从 `AllModels` 移除不构成安全删除。

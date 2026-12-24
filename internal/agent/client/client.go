@@ -66,6 +66,39 @@ type ReportConfig struct {
 	// SshSessionsSince 是 wtmp/btmp 回填起点（Unix 秒），来自安全库游标；
 	// 0 表示不下发，由 Agent 回退到 now-7d。
 	SshSessionsSince int64
+	// ProxySecurity 是 Panel 下发给入口代理网关节点的实时日志威胁检测配置。
+	ProxySecurity *ProxySecurityReportConfig
+}
+
+// ProxySecurityRuleReportConfig mirrors AgentProxySecurityRuleConfig.
+type ProxySecurityRuleReportConfig struct {
+	Category           string
+	Mode               string
+	Threshold          int
+	WindowSeconds      int
+	BanDurationSeconds int
+}
+
+// ProxySecurityReportConfig mirrors AgentProxySecurityConfig.
+type ProxySecurityReportConfig struct {
+	Enabled        bool
+	ContainerName  string
+	Rules          []ProxySecurityRuleReportConfig
+	IgnoredIPs     []string
+	SkipPrivateIPs bool
+}
+
+// ProxySecurityEvent mirrors AgentProxySecurityEvent.
+type ProxySecurityEvent struct {
+	ClientIP         string
+	Category         string
+	Domain           string
+	SamplePath       string
+	LastStatus       int
+	HitCount         int64
+	FirstSeenUnix    int64
+	LastSeenUnix     int64
+	ThresholdReached bool
 }
 
 // ProbeReportConfig 是 Panel 下发给单个探测节点的网络探测任务。Enabled 为
@@ -112,6 +145,9 @@ type AgentReport struct {
 	// Probes 只在 HasProbes 为真时可信；旧 Agent 不上报探测结果。
 	Probes    []ProbeResult
 	HasProbes bool
+	// ProxySecurityEvents 只在 HasProxySecurity 为真时可信；旧 Agent 不上报。
+	ProxySecurityEvents []ProxySecurityEvent
+	HasProxySecurity    bool
 	// SSH 访问记录：nil 表示本次上报没有对应字段（旧 Agent），不能当成空集
 	// 覆盖已有数据。
 	SSHSessions *agentcontract.SSHSnapshot
@@ -841,6 +877,24 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 		for _, target := range cfg.Probe.Targets {
 			probe.Targets = append(probe.Targets, &agentpb.AgentProbeTarget{ServerId: target.ServerID, Address: target.Address, Name: target.Name})
 		}
+		var proxySecurity *agentpb.AgentProxySecurityConfig
+		if cfg.ProxySecurity != nil {
+			proxySecurity = &agentpb.AgentProxySecurityConfig{
+				Enabled:        cfg.ProxySecurity.Enabled,
+				ContainerName:  cfg.ProxySecurity.ContainerName,
+				IgnoredIps:     append([]string(nil), cfg.ProxySecurity.IgnoredIPs...),
+				SkipPrivateIps: cfg.ProxySecurity.SkipPrivateIPs,
+			}
+			for _, rule := range cfg.ProxySecurity.Rules {
+				proxySecurity.Rules = append(proxySecurity.Rules, &agentpb.AgentProxySecurityRuleConfig{
+					Category:           rule.Category,
+					Mode:               rule.Mode,
+					Threshold:          int32(rule.Threshold),
+					WindowSeconds:      int32(rule.WindowSeconds),
+					BanDurationSeconds: int32(rule.BanDurationSeconds),
+				})
+			}
+		}
 		return stream.Send(&agentpb.AgentReportControl{
 			ServerId: cfg.ServerID,
 			Config: &agentpb.AgentReportConfig{
@@ -849,6 +903,7 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 			},
 			Probe:                probe,
 			SshSessionsSinceUnix: cfg.SshSessionsSince,
+			ProxySecurity:        proxySecurity,
 		})
 	}
 	go func() {
@@ -927,6 +982,26 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 					Sent:              int(item.Sent),
 					Received:          int(item.Received),
 					Error:             item.Error,
+				})
+			}
+		}
+		if msg.ProxySecurity != nil {
+			report.HasProxySecurity = true
+			report.ProxySecurityEvents = make([]ProxySecurityEvent, 0, len(msg.ProxySecurity.Events))
+			for _, item := range msg.ProxySecurity.Events {
+				if item == nil {
+					continue
+				}
+				report.ProxySecurityEvents = append(report.ProxySecurityEvents, ProxySecurityEvent{
+					ClientIP:         item.ClientIp,
+					Category:         item.Category,
+					Domain:           item.Domain,
+					SamplePath:       item.SamplePath,
+					LastStatus:       int(item.LastStatus),
+					HitCount:         item.HitCount,
+					FirstSeenUnix:    item.FirstSeenUnix,
+					LastSeenUnix:     item.LastSeenUnix,
+					ThresholdReached: item.ThresholdReached,
 				})
 			}
 		}

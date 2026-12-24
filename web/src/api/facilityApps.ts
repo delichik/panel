@@ -4,6 +4,7 @@ import { fetchDownload, type DownloadResult } from './download';
 import { deleteJson, idempotencyKey as key, multipartJson } from './assetRequests';
 import type {
   ConfigRecord,
+  CreateProxyIpBanInput,
   FacilityEditCommitResult,
   FacilityEditPreviewResult,
   FacilityEditSession,
@@ -13,6 +14,8 @@ import type {
   ProxyImageRollbackInput,
   ProxyImageState,
   ProxyImageUpdateInput,
+  ProxyIpBan,
+  ProxySecurityEventsResponse,
   ReverseProxyConfig,
   ProxyDiagnostics,
   ProxyPlaneSaveInput,
@@ -56,10 +59,35 @@ export const reverseProxyFacilityApi = {
 	getDiagnostics(serverId: string, options?: ApiRequestOptions) {
 		return apiClient.get<ProxyDiagnostics>(`/facility-apps/reverse-proxy/diagnostics?serverId=${id(serverId)}`, options);
 	},
+  listSecurityEvents(params?: { category?: string; serverId?: string; includeIgnored?: boolean; limit?: number }, options?: ApiRequestOptions) {
+    const query = new URLSearchParams();
+    if (params?.category) query.set('category', params.category);
+    if (params?.serverId) query.set('serverId', params.serverId);
+    if (params?.includeIgnored) query.set('includeIgnored', 'true');
+    if (params?.limit) query.set('limit', String(params.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return apiClient.get<ProxySecurityEventsResponse>(`/facility-apps/reverse-proxy/security/events${suffix}`, options);
+  },
+  setSecurityEventIgnored(eventId: string, ignored: boolean) {
+    return apiClient.post<{ ok: boolean }>(`/facility-apps/reverse-proxy/security/events/${id(eventId)}/ignore`, { ignored });
+  },
+  clearSecurityEvents(category?: string) {
+    const suffix = category ? `?category=${id(category)}` : '';
+    return apiClient.delete<{ ok: boolean }>(`/facility-apps/reverse-proxy/security/events${suffix}`);
+  },
+  listSecurityBans(options?: ApiRequestOptions) {
+    return apiClient.get<{ items: ProxyIpBan[] }>('/facility-apps/reverse-proxy/security/bans', options);
+  },
+  createSecurityBan(input: CreateProxyIpBanInput) {
+    return apiClient.post<ProxyIpBan>('/facility-apps/reverse-proxy/security/bans', input);
+  },
+  deleteSecurityBan(banId: string) {
+    return apiClient.delete<{ ok: boolean }>(`/facility-apps/reverse-proxy/security/bans/${id(banId)}`);
+  },
   getConfig(options?: ApiRequestOptions) {
     return apiClient.get<ReverseProxyConfig>('/facility-apps/reverse-proxy', options);
   },
-  /** Global entrance parameters (80 policy, HSTS, custom http directives, image auto-update). */
+  /** Global entrance parameters (80 policy, HSTS, security headers, rate limit, real IP, IP access, threat rules). */
   saveSettings(input: FacilitySettingsSaveInput) {
     return apiClient.put<ReverseProxyConfig>('/facility-apps/reverse-proxy/settings', input);
   },

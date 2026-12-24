@@ -141,7 +141,7 @@ func TestOpenCreatesSeparateSecuritySchema(t *testing.T) {
 	}
 	defer store.Close()
 
-	tables := []string{"ssh_access_sessions", "ssh_access_attempts"}
+	tables := []string{"ssh_access_sessions", "ssh_access_attempts", "proxy_security_events", "proxy_ip_bans"}
 	for _, table := range tables {
 		if _, err := store.SecurityDB().Exec(`SELECT COUNT(*) FROM ` + table); err != nil {
 			t.Fatalf("security schema missing %s table: %v", table, err)

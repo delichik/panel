@@ -104,6 +104,7 @@ type CertificateProvider interface {
 
 type Service struct {
 	db              *sql.DB
+	securityDB      *sql.DB
 	dataRoot        string
 	agent           AgentRuntimeClient
 	servers         ServerProvider
@@ -120,6 +121,8 @@ type Service struct {
 	editSessionDir  string
 	editCommitMu    sync.Mutex
 	storageMu       sync.Mutex
+	banReloadMu     sync.Mutex
+	lastBanReload   time.Time
 	ssh             sshx.RemoteExecutor
 	// updateIntervalSleeper 注入滚动更新相邻网关之间的等待实现；默认是
 	// context-aware timer，测试可替换为即时记录实现。
@@ -815,7 +818,8 @@ func managedFilesContainPrefix(files []appruntime.ManagedFile, prefix string) bo
 
 func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg ReverseProxyConfig, apps []applications.ApplicationReverseProxyConfig, certificates []proxycert.Certificate) (string, []appruntime.Mount, []appruntime.ManagedFile, error) {
 	settings := cfg.Settings.resolved()
-	mainConfig := renderMainNginxConfig(settings)
+	activeBans := s.ActiveBanEntries(ctx)
+	hasBans := len(activeBans) > 0
 	mounts := []appruntime.Mount{}
 	files := []appruntime.ManagedFile{}
 	certFiles := map[string]struct{}{}
@@ -832,7 +836,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 			return "", nil, nil, err
 		}
 		host := hostForDomain(hosts, domain.Domain)
-		host.configure(domain.Transport(), domain.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domain.HTTPPortMode), settings.HTTPPortMode), domain.HSTSEnabled, domain.ClientMaxBodySize)
+		host.configure(domain.Transport(), domain.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domain.HTTPPortMode), settings.HTTPPortMode), domain.HSTSEnabled, domain.ClientMaxBodySize, domain.Security)
 		host.Relay = relay
 	}
 	mountIndex := 0
@@ -845,7 +849,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 			continue
 		}
 		host := hostForDomain(hosts, domain)
-		host.configure(domainConfig.Transport(), domainConfig.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domainConfig.HTTPPortMode), settings.HTTPPortMode), domainConfig.HSTSEnabled, domainConfig.ClientMaxBodySize)
+		host.configure(domainConfig.Transport(), domainConfig.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domainConfig.HTTPPortMode), settings.HTTPPortMode), domainConfig.HSTSEnabled, domainConfig.ClientMaxBodySize, domainConfig.Security)
 		for _, pathConfig := range domainConfig.Paths {
 			pathValue := sanitizeNginxPath(firstNonEmpty(pathConfig.Path, "/"))
 			route := proxyFacilityRoute{
@@ -880,7 +884,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 				continue
 			}
 			host := hostForDomain(hosts, domain)
-			host.configure(applicationRouteTransport(route), route.CustomServerDirectives, resolvedHTTPPortMode(route.HTTPPortMode, settings.HTTPPortMode), route.HSTSEnabled, clientMaxBodySizeOverridePtr(route.ClientMaxBodySize))
+			host.configure(applicationRouteTransport(route), route.CustomServerDirectives, resolvedHTTPPortMode(route.HTTPPortMode, settings.HTTPPortMode), route.HSTSEnabled, clientMaxBodySizeOverridePtr(route.ClientMaxBodySize), route.Security)
 			if containsString(route.OriginServerIDs, serverID) {
 				host.Proxy = append(host.Proxy, route)
 				continue
@@ -899,6 +903,11 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 		domains = append(domains, domain)
 	}
 	sort.Strings(domains)
+	customRateZones := collectCustomRateLimitZones(domains, hosts)
+	mainConfig := renderMainNginxConfigWithZones(settings, customRateZones)
+	if hasBans {
+		appendManagedFile(&files, appruntime.ManagedFile{Path: proxySecurityBansPath, Content: []byte(renderSecurityBansConfig(activeBans)), Mode: "0644"})
+	}
 	for _, domain := range domains {
 		host := hosts[domain]
 		cert := bestCertificate(domain, certificates)
@@ -914,14 +923,50 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 		if host.Relay != nil {
 			writeRelayUpstream(&domainConfig, host.Relay, effective)
 		}
-		writeProxyServer(&domainConfig, domain, host, nil, cert, effective, settings)
+		writeProxyServer(&domainConfig, domain, host, nil, cert, effective, settings, hasBans)
 		if effective {
-			writeProxyServer(&domainConfig, domain, host, cert, cert, effective, settings)
+			writeProxyServer(&domainConfig, domain, host, cert, cert, effective, settings, hasBans)
 		}
 		appendManagedFile(&files, appruntime.ManagedFile{Path: nginxDomainConfigPath(domain), Content: []byte(domainConfig.String()), Mode: "0644"})
 	}
 	appendManagedFile(&files, appruntime.ManagedFile{Path: proxyErrorPagePath, Content: proxyUpstreamUnavailablePageContent(), Mode: "0644"})
 	return mainConfig, mounts, files, nil
+}
+
+type customRateLimitZone struct {
+	ReqZone  string
+	ConnZone string
+	RPS      int
+	MaxConns int
+}
+
+func collectCustomRateLimitZones(domains []string, hosts map[string]*proxyHost) []customRateLimitZone {
+	out := make([]customRateLimitZone, 0)
+	for _, domain := range domains {
+		host := hosts[domain]
+		if host == nil || host.Security == nil || host.Security.RateLimit == nil {
+			continue
+		}
+		override := host.Security.RateLimit
+		if strings.ToLower(strings.TrimSpace(override.Mode)) != applications.SecurityModeCustom {
+			continue
+		}
+		if override.RequestsPerSecond <= 0 && override.MaxConnections <= 0 {
+			continue
+		}
+		zone := customRateLimitZone{
+			RPS:      override.RequestsPerSecond,
+			MaxConns: override.MaxConnections,
+		}
+		if override.RequestsPerSecond > 0 {
+			zone.ReqZone = applications.RateLimitZoneName("panel_req", domain)
+		}
+		if override.MaxConnections > 0 {
+			zone.ConnZone = applications.RateLimitZoneName("panel_conn", domain)
+		}
+		out = append(out, zone)
+	}
+	return out
 }
 
 // applicationRouteTransport 把应用反代规则上已解析的三开关转成渲染用的传输
@@ -934,6 +979,10 @@ func applicationRouteTransport(route applications.ReverseProxyRoute) proxyTransp
 // customHttpDirectives 做"同名覆盖、其余追加"；http2/http3/quic_retry/
 // ssl_early_data 不再全局写死，全部下沉到每域名 443 server。
 func renderMainNginxConfig(settings FacilityProxySettings) string {
+	return renderMainNginxConfigWithZones(settings, nil)
+}
+
+func renderMainNginxConfigWithZones(settings FacilityProxySettings, customZones []customRateLimitZone) string {
 	settings = settings.resolved()
 	directives := []nginxDirective{
 		{Name: "server_tokens", Args: settings.ServerTokens},
@@ -975,10 +1024,51 @@ http {
     log_format main '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" '
                     '"$http_user_agent" "$http_x_forwarded_for" '
-                    'req_id=$request_id';
+                    'req_id=$request_id host=$host';
 
 `)
 	writeNginxDirectives(&b, "    ", directives)
+	if settings.RealIP.Enabled && len(settings.RealIP.TrustedProxies) > 0 {
+		b.WriteString("\n")
+		for _, proxy := range settings.RealIP.TrustedProxies {
+			b.WriteString("    set_real_ip_from " + proxy + ";\n")
+		}
+		b.WriteString("    real_ip_header " + settings.RealIP.Header + ";\n")
+		b.WriteString("    real_ip_recursive " + onOff(settings.RealIP.Recursive) + ";\n")
+	}
+	hasReqZone := settings.RateLimit.Enabled && settings.RateLimit.RequestsPerSecond > 0
+	hasConnZone := settings.RateLimit.Enabled && settings.RateLimit.MaxConnections > 0
+	for _, z := range customZones {
+		if z.ReqZone != "" {
+			hasReqZone = true
+		}
+		if z.ConnZone != "" {
+			hasConnZone = true
+		}
+	}
+	if hasReqZone || hasConnZone {
+		b.WriteString("\n")
+		if settings.RateLimit.Enabled && settings.RateLimit.RequestsPerSecond > 0 {
+			b.WriteString("    limit_req_zone $binary_remote_addr zone=" + applications.RateLimitZoneName("panel_req", "") + ":" + applications.DefaultRateLimitZoneMB + " rate=" + strconv.Itoa(settings.RateLimit.RequestsPerSecond) + "r/s;\n")
+		}
+		if settings.RateLimit.Enabled && settings.RateLimit.MaxConnections > 0 {
+			b.WriteString("    limit_conn_zone $binary_remote_addr zone=" + applications.RateLimitZoneName("panel_conn", "") + ":" + applications.DefaultRateLimitZoneMB + ";\n")
+		}
+		for _, z := range customZones {
+			if z.ReqZone != "" {
+				b.WriteString("    limit_req_zone $binary_remote_addr zone=" + z.ReqZone + ":" + applications.DefaultRateLimitZoneMB + " rate=" + strconv.Itoa(z.RPS) + "r/s;\n")
+			}
+			if z.ConnZone != "" {
+				b.WriteString("    limit_conn_zone $binary_remote_addr zone=" + z.ConnZone + ":" + applications.DefaultRateLimitZoneMB + ";\n")
+			}
+		}
+		if hasReqZone {
+			b.WriteString("    limit_req_status 429;\n")
+		}
+		if hasConnZone {
+			b.WriteString("    limit_conn_status 429;\n")
+		}
+	}
 	b.WriteString(`
     map $http_upgrade $connection_upgrade {
         default upgrade;
@@ -1023,14 +1113,14 @@ type proxyHost struct {
 	// HTTPPortMode 是该域名继承解析后的 80 端口策略（serve|redirect），渲染时
 	// 仍会按 effectiveHTTPS 决定 redirect 是否真正生效。
 	HTTPPortMode string
-	// HSTSEnabled/ClientMaxBodySize 是该域名的原始覆盖值（nil/空=继承设施
-	// 全局），渲染时再结合当前全局设置解析。
+	// HSTSEnabled/ClientMaxBodySize/Security 是该域名的原始覆盖值（nil=继承设施全局）。
 	HSTSEnabled       *bool
 	ClientMaxBodySize *string
+	Security          *applications.ReverseProxySecurityPolicy
 	configured        bool
 }
 
-func (h *proxyHost) configure(transport proxyTransport, directives []string, httpPortMode string, hstsEnabled *bool, clientMaxBodySize *string) {
+func (h *proxyHost) configure(transport proxyTransport, directives []string, httpPortMode string, hstsEnabled *bool, clientMaxBodySize *string, security *applications.ReverseProxySecurityPolicy) {
 	if h == nil || h.configured {
 		return
 	}
@@ -1039,6 +1129,7 @@ func (h *proxyHost) configure(transport proxyTransport, directives []string, htt
 	h.HTTPPortMode = resolvedHTTPPortMode(httpPortMode, HTTPPortModeServe)
 	h.HSTSEnabled = hstsEnabled
 	h.ClientMaxBodySize = clientMaxBodySize
+	h.Security = applications.CloneSecurityPolicy(security)
 	h.CustomDirectives = canonicalCustomDirectiveLines(directives)
 }
 
@@ -1117,18 +1208,35 @@ func appendManagedFile(files *[]appruntime.ManagedFile, file appruntime.ManagedF
 	*files = append(*files, file)
 }
 
-func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, serverCert, relayCert *proxycert.Certificate, effectiveHTTPS bool, settings FacilityProxySettings) {
+func quoteNginxDouble(value string) string {
+	value = strings.ReplaceAll(value, `\`, `\\`)
+	value = strings.ReplaceAll(value, `"`, `\"`)
+	return `"` + value + `"`
+}
+
+func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, serverCert, relayCert *proxycert.Certificate, effectiveHTTPS bool, settings FacilityProxySettings, hasBans bool) {
 	https := serverCert != nil
 	transport := host.Transport
 	if !host.configured {
 		transport = defaultProxyTransport()
 	}
-	// 每域名有效 HSTS：域名覆盖优先，否则设施全局；maxAge/includeSubDomains
-	// 仍取全局设置。只有真正生成 443 server 时才输出响应头。
 	hstsEnabled := settings.HSTS.Enabled
 	if host.HSTSEnabled != nil {
 		hstsEnabled = *host.HSTSEnabled
 	}
+	var secHeadersOverride *applications.SecurityHeadersOverride
+	var rateLimitOverride *applications.RateLimitOverride
+	var ipAccessOverride *applications.IPAccessOverride
+	if host.Security != nil {
+		secHeadersOverride = host.Security.SecurityHeaders
+		rateLimitOverride = host.Security.RateLimit
+		ipAccessOverride = host.Security.IPAccess
+	}
+	effectiveSecHeaders := applications.ResolveEffectiveSecurityHeaders(secHeadersOverride, settings.SecurityHeaders)
+	effectiveRateLimit, useDomainRateZone := applications.ResolveEffectiveRateLimit(rateLimitOverride, settings.RateLimit)
+	effectiveIPAccess := applications.ResolveEffectiveIPAccess(ipAccessOverride, settings.IPAccess)
+
+	serverAddHeaders := make([]applications.HTTPHeader, 0, 7)
 	directives := []nginxDirective{}
 	if https {
 		directives = append(directives, nginxDirective{Name: "listen", Args: "443 ssl"})
@@ -1139,24 +1247,28 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 			nginxDirective{Name: "server_name", Args: domain},
 			nginxDirective{Name: "ssl_certificate", Args: certPath(serverCert.ID, "certificate")},
 			nginxDirective{Name: "ssl_certificate_key", Args: certPath(serverCert.ID, "private-key")},
-			// 按域名显式输出 HTTP/2 开关（不再有全局 http2 on）。
 			nginxDirective{Name: "http2", Args: onOff(transport.HTTP2)},
 		)
 		if transport.HTTP3 {
+			altSvcVal := `'h3=":443"; ma=86400'`
 			directives = append(directives,
 				nginxDirective{Name: "http3", Args: "on"},
 				nginxDirective{Name: "quic_retry", Args: "on"},
-				nginxDirective{Name: "add_header", Args: `Alt-Svc 'h3=":443"; ma=86400' always`},
+				nginxDirective{Name: "add_header", Args: `Alt-Svc ` + altSvcVal + ` always`},
 			)
+			serverAddHeaders = append(serverAddHeaders, applications.HTTPHeader{Name: "Alt-Svc", Value: altSvcVal})
 		}
-		// ssl_early_data 不再输出：nginx 1.28 无法用于 QUIC 0-RTT，TLS1.3
-		// 早发数据只有重放风险。
 		if hstsEnabled {
 			hsts := "max-age=" + strconv.Itoa(settings.HSTS.MaxAgeSeconds)
 			if settings.HSTS.IncludeSubDomains {
 				hsts += "; includeSubDomains"
 			}
-			directives = append(directives, nginxDirective{Name: "add_header", Args: `Strict-Transport-Security "` + hsts + `" always`})
+			if settings.HSTS.Preload && settings.HSTS.IncludeSubDomains && settings.HSTS.MaxAgeSeconds >= defaultHSTSMaxAgeSeconds {
+				hsts += "; preload"
+			}
+			hstsToken := `"` + hsts + `"`
+			directives = append(directives, nginxDirective{Name: "add_header", Args: `Strict-Transport-Security ` + hstsToken + ` always`})
+			serverAddHeaders = append(serverAddHeaders, applications.HTTPHeader{Name: "Strict-Transport-Security", Value: hstsToken})
 		}
 	} else {
 		directives = append(directives,
@@ -1164,17 +1276,19 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 			nginxDirective{Name: "server_name", Args: domain},
 		)
 	}
-	// 每域名请求体上限在 server 块输出，覆盖 http 层全局值；自定义 server
-	// 指令仍按同名覆盖规则优先。
 	directives = append(directives, nginxDirective{Name: "client_max_body_size", Args: resolvedClientMaxBodySize(host.ClientMaxBodySize, settings.ClientMaxBodySize)})
-	// 80 端口策略按域名解析（域名覆盖优先，否则设施全局），并且 redirect 仅
-	// 在该域名真的生成 443 server 时生效；否则保持直接服务内容。
+
 	httpPortMode := HTTPPortModeServe
 	if host.configured {
 		httpPortMode = host.HTTPPortMode
 	}
 	redirectToHTTPS := !https && effectiveHTTPS && httpPortMode == HTTPPortModeRedirect
 	if !redirectToHTTPS {
+		for _, header := range effectiveSecHeaders.HeaderPairs() {
+			token := quoteNginxDouble(header.Value)
+			directives = append(directives, nginxDirective{Name: "add_header", Args: header.Name + " " + token + " always"})
+			serverAddHeaders = append(serverAddHeaders, applications.HTTPHeader{Name: header.Name, Value: token})
+		}
 		directives = append(directives, nginxDirective{Name: "error_page", Args: "502 503 504 @panel_upstream_unavailable"})
 	}
 	directives = mergeNginxDirectives(directives, host.CustomDirectives)
@@ -1182,16 +1296,43 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 	b.WriteString("\n    server {\n")
 	writeNginxDirectives(b, "        ", directives)
 	if redirectToHTTPS {
-		// 80 端口不再输出 http2 on（明文仅 HTTP/1.1，h2c 取消属预期变化）。
 		b.WriteString("        location / {\n")
 		b.WriteString("            return 301 https://$host$request_uri;\n")
 		b.WriteString("        }\n")
 		b.WriteString("    }\n")
 		return
 	}
+	if hasBans {
+		b.WriteString("        include " + proxySecurityBansContainerPath + ";\n")
+	}
+	if effectiveIPAccess.Mode == applications.IPAccessModeAllowlist && len(effectiveIPAccess.Entries) > 0 {
+		for _, entry := range effectiveIPAccess.Entries {
+			b.WriteString("        allow " + entry + ";\n")
+		}
+		b.WriteString("        deny all;\n")
+	} else if effectiveIPAccess.Mode == applications.IPAccessModeDenylist && len(effectiveIPAccess.Entries) > 0 {
+		for _, entry := range effectiveIPAccess.Entries {
+			b.WriteString("        deny " + entry + ";\n")
+		}
+		b.WriteString("        allow all;\n")
+	}
+	if effectiveRateLimit.Enabled {
+		zoneDomain := ""
+		if useDomainRateZone {
+			zoneDomain = domain
+		}
+		if effectiveRateLimit.RequestsPerSecond > 0 {
+			zone := applications.RateLimitZoneName("panel_req", zoneDomain)
+			b.WriteString("        limit_req " + applications.FormatLimitReqDirective(zone, effectiveRateLimit.Burst) + ";\n")
+		}
+		if effectiveRateLimit.MaxConnections > 0 {
+			zone := applications.RateLimitZoneName("panel_conn", zoneDomain)
+			b.WriteString("        limit_conn " + zone + " " + strconv.Itoa(effectiveRateLimit.MaxConnections) + ";\n")
+		}
+	}
 	if host.Relay != nil {
-		writeRelayLocation(b, domain, host.Relay, effectiveHTTPS, relayCert)
-		writeProxyErrorLocation(b)
+		writeRelayLocation(b, domain, host.Relay, effectiveHTTPS, relayCert, serverAddHeaders)
+		writeProxyErrorLocation(b, serverAddHeaders)
 		b.WriteString("    }\n")
 		return
 	}
@@ -1200,16 +1341,16 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 		return len(facilityRoutes[i].Path) > len(facilityRoutes[j].Path)
 	})
 	for _, route := range facilityRoutes {
-		writeFacilityLocation(b, route, https)
+		writeFacilityLocation(b, route, https, serverAddHeaders)
 	}
 	proxyRoutes := append([]applications.ReverseProxyRoute(nil), host.Proxy...)
 	sort.SliceStable(proxyRoutes, func(i, j int) bool {
 		return len(firstNonEmptyPath(proxyRoutes[i].Paths)) > len(firstNonEmptyPath(proxyRoutes[j].Paths))
 	})
 	for _, route := range proxyRoutes {
-		writeProxyLocations(b, route, https)
+		writeProxyLocations(b, route, https, serverAddHeaders)
 	}
-	writeProxyErrorLocation(b)
+	writeProxyErrorLocation(b, serverAddHeaders)
 	b.WriteString("    }\n")
 }
 
@@ -1220,12 +1361,19 @@ func onOff(value bool) string {
 	return "off"
 }
 
-func writeProxyErrorLocation(b *strings.Builder) {
+func writeProxyErrorLocation(b *strings.Builder, inheritedAddHeaders []applications.HTTPHeader) {
 	b.WriteString("    location @panel_upstream_unavailable {\n")
 	b.WriteString("        root " + proxyErrorPageContainerRoot + ";\n")
 	b.WriteString("        default_type text/html;\n")
 	b.WriteString("        charset utf-8;\n")
 	b.WriteString("        ssi on;\n")
+	for _, header := range inheritedAddHeaders {
+		lower := strings.ToLower(strings.TrimSpace(header.Name))
+		if lower == "cache-control" || lower == "x-request-id" {
+			continue
+		}
+		b.WriteString("        add_header " + header.Name + " " + header.Value + " always;\n")
+	}
 	b.WriteString("        add_header Cache-Control \"no-store\" always;\n")
 	b.WriteString("        add_header X-Request-Id $request_id always;\n")
 	b.WriteString("        try_files /upstream-unavailable.html =404;\n")
@@ -1241,26 +1389,26 @@ func firstNonEmptyPath(paths []applications.ReverseProxyPath) string {
 	return "/"
 }
 
-func writeFacilityLocation(b *strings.Builder, route proxyFacilityRoute, https bool) {
+func writeFacilityLocation(b *strings.Builder, route proxyFacilityRoute, https bool, inheritedAddHeaders []applications.HTTPHeader) {
 	switch route.RuleType {
 	case StaticRuleRedirect:
-		writeRedirectLocation(b, route.Path, route.RedirectURL, route.RedirectCode, route.Options)
+		writeRedirectLocation(b, route.Path, route.RedirectURL, route.RedirectCode, route.Options, inheritedAddHeaders)
 	case StaticRuleProxyPass:
-		writeFacilityProxyLocation(b, route.Path, route.ProxyURL, route.ProxySourceMode, https, route.Options)
+		writeFacilityProxyLocation(b, route.Path, route.ProxyURL, route.ProxySourceMode, https, route.Options, inheritedAddHeaders)
 	default:
 		if route.Asset != nil {
-			writeStaticLocation(b, route.Path, route.MountTarget, *route.Asset, route.Options)
+			writeStaticLocation(b, route.Path, route.MountTarget, *route.Asset, route.Options, inheritedAddHeaders)
 		}
 	}
 }
 
-func writeStaticLocation(b *strings.Builder, pathValue, mountTarget string, asset staticMountAsset, options applications.HTTPRouteOptions) {
+func writeStaticLocation(b *strings.Builder, pathValue, mountTarget string, asset staticMountAsset, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader) {
 	pathValue = sanitizeNginxPath(pathValue)
 	options, _ = applications.NormalizeHTTPRouteOptions(options, false, true, applications.HTTPRouteModeOff)
 	if asset.Kind == StaticSourceUploadedFile {
 		b.WriteString("        location = " + pathValue + " {\n")
 		b.WriteString("            alias " + strings.TrimRight(mountTarget, "/") + "/" + sanitizeNginxPathSegment(asset.Filename) + ";\n")
-		applications.WriteNginxHTTPRouteOptions(b, options, "            ", false)
+		applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", false, inheritedAddHeaders)
 		b.WriteString("        }\n")
 		return
 	}
@@ -1274,21 +1422,21 @@ func writeStaticLocation(b *strings.Builder, pathValue, mountTarget string, asse
 	b.WriteString("        location " + pathValue + " {\n")
 	b.WriteString("            alias " + target + ";\n")
 	b.WriteString("            index index.html;\n")
-	applications.WriteNginxHTTPRouteOptions(b, options, "            ", false)
+	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", false, inheritedAddHeaders)
 	b.WriteString("        }\n")
 }
 
-func writeRedirectLocation(b *strings.Builder, pathValue, target string, code int, options applications.HTTPRouteOptions) {
+func writeRedirectLocation(b *strings.Builder, pathValue, target string, code int, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader) {
 	pathValue = sanitizeNginxPath(pathValue)
 	code = normalizedRedirectCode(code)
 	options, _ = applications.NormalizeHTTPRouteOptions(options, false, false, applications.HTTPRouteModeOff)
 	b.WriteString("        location " + pathValue + " {\n")
-	applications.WriteNginxHTTPRouteOptions(b, options, "            ", false)
+	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", false, inheritedAddHeaders)
 	b.WriteString("            return " + strconv.Itoa(code) + " " + target + ";\n")
 	b.WriteString("        }\n")
 }
 
-func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMode string, https bool, options applications.HTTPRouteOptions) {
+func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMode string, https bool, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader) {
 	pathValue = sanitizeNginxPath(pathValue)
 	options, _ = applications.NormalizeHTTPRouteOptions(options, true, true, applications.HTTPRouteWebSocketAuto)
 	b.WriteString("        location " + pathValue + " {\n")
@@ -1308,12 +1456,12 @@ func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMod
 			b.WriteString("            proxy_set_header X-Forwarded-Proto $scheme;\n")
 		}
 	}
-	applications.WriteNginxHTTPRouteOptions(b, options, "            ", true)
+	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", true, inheritedAddHeaders)
 	applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
 	b.WriteString("        }\n")
 }
 
-func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRoute, https bool) {
+func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRoute, https bool, inheritedAddHeaders []applications.HTTPHeader) {
 	for _, routePath := range route.Paths {
 		pathValue := sanitizeNginxPath(firstNonEmpty(routePath.Path, "/"))
 		options, _ := applications.NormalizeHTTPRouteOptions(routePath.Options, true, true, applications.HTTPRouteModeOff)
@@ -1327,7 +1475,7 @@ func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRout
 		} else {
 			b.WriteString("            proxy_set_header X-Forwarded-Proto $scheme;\n")
 		}
-		applications.WriteNginxHTTPRouteOptions(b, options, "            ", true)
+		applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", true, inheritedAddHeaders)
 		applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
 		b.WriteString("        }\n")
 	}
@@ -1362,7 +1510,7 @@ func writeRelayUpstream(b *strings.Builder, relay *proxyRelay, tls bool) {
 	b.WriteString("    }\n")
 }
 
-func writeRelayLocation(b *strings.Builder, domain string, relay *proxyRelay, tls bool, cert *proxycert.Certificate) {
+func writeRelayLocation(b *strings.Builder, domain string, relay *proxyRelay, tls bool, cert *proxycert.Certificate, inheritedAddHeaders []applications.HTTPHeader) {
 	scheme := "http"
 	if tls {
 		scheme = "https"
@@ -1375,7 +1523,7 @@ func writeRelayLocation(b *strings.Builder, domain string, relay *proxyRelay, tl
 	b.WriteString("            proxy_set_header X-Forwarded-Proto $scheme;\n")
 	b.WriteString("            proxy_redirect off;\n")
 	options, _ := applications.NormalizeHTTPRouteOptions(applications.HTTPRouteOptions{}, true, true, applications.HTTPRouteWebSocketAuto)
-	applications.WriteNginxHTTPRouteOptions(b, options, "            ", true)
+	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", true, inheritedAddHeaders)
 	applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
 	if tls && cert != nil {
 		b.WriteString("            proxy_ssl_server_name on;\n")
@@ -1409,6 +1557,7 @@ func (s *Service) loadConfig(ctx context.Context) (ReverseProxyConfig, error) {
 	cfg.Version = row.Version
 	cfg.LastError = row.LastError
 	cfg.Settings = parseFacilityProxySettings(row.SettingsJSON)
+	cfg.Settings.Version = row.Version
 	_ = json.Unmarshal([]byte(row.DeploymentServerIDsJSON), &cfg.DeploymentServers)
 	domains, err := s.loadFacilityRouteDomains(ctx)
 	if err != nil {
@@ -1496,6 +1645,7 @@ func (s *Service) loadFacilityRouteDomains(ctx context.Context) ([]FacilityRoute
 			HSTSEnabled:            hstsEnabledOverridePtr(row.HSTSEnabled),
 			ClientMaxBodySize:      clientMaxBodySizeOverridePtr(row.ClientMaxBodySize),
 			CustomServerDirectives: append([]string{}, row.CustomServerDirectives...),
+			Security:               applications.SecurityPolicyFromMap(row.SecurityJSON),
 		})
 	}
 	return out, nil
@@ -1535,6 +1685,7 @@ func replaceFacilityRouteDomains(ctx context.Context, exec orm.Executor, domains
 		route.HSTSEnabled = storedHSTSEnabled(domain.HSTSEnabled)
 		route.ClientMaxBodySize = storedClientMaxBodySize(domain.ClientMaxBodySize)
 		route.CustomServerDirectives = append([]string{}, domain.CustomServerDirectives...)
+		route.SecurityJSON = applications.SecurityPolicyToMap(domain.Security)
 		items = append(items, &route)
 	}
 	return orm.New(exec).From("reverse_proxy_routes").InsertBatch(ctx, items)
@@ -1697,6 +1848,10 @@ func normalizeInput(in ReverseProxySaveInput) (ReverseProxyConfig, error) {
 		if err != nil {
 			return ReverseProxyConfig{}, err
 		}
+		securityPolicy, err := applications.NormalizeSecurityPolicy(item.Security, "facility")
+		if err != nil {
+			return ReverseProxyConfig{}, err
+		}
 		paths := make([]FacilityRoutePath, 0, len(item.Paths))
 		seenPaths := map[string]struct{}{}
 		for _, pathInput := range item.Paths {
@@ -1723,6 +1878,7 @@ func normalizeInput(in ReverseProxySaveInput) (ReverseProxyConfig, error) {
 			HSTSEnabled:            cloneHSTSEnabledOverride(item.HSTSEnabled),
 			ClientMaxBodySize:      clientMaxBodySize,
 			CustomServerDirectives: directives,
+			Security:               securityPolicy,
 		})
 	}
 	sort.Slice(domains, func(i, j int) bool { return domains[i].Domain < domains[j].Domain })

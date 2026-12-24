@@ -43,6 +43,7 @@ import {
 } from '@/pages/applications/model';
 import { TextAssetDialog } from '@/pages/applications/applicationEditorDialogs';
 import { FacilityLayout } from './FacilityLayout';
+import { ProxySecurityOverrideFields, cleanSecurityPolicy } from './ProxySecurityOverrideFields';
 import { LoadError, LoadingBlock, MultiServerPicker, SectionCard, errorText, hasApiCode, isApiStatus } from './shared';
 import {
   buildProxyAdvanced,
@@ -106,6 +107,7 @@ function cloneDomain(input?: FacilityRouteDomain | null): FacilityRouteDomain {
     httpPortMode: domainHttpPortMode(input),
     hstsEnabled: input?.hstsEnabled,
     clientMaxBodySize: domainClientMaxBodySize(input),
+    security: input?.security ? (JSON.parse(JSON.stringify(input.security)) as FacilityRouteDomain['security']) : undefined,
   };
   return merged;
 }
@@ -294,7 +296,7 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
     [config.routeSummaries, normalizedDomain],
   );
   const httpsSwitchOn = draft.httpsEnabled !== false;
-  const effectiveHttps = httpsSwitchOn && routeSummary?.effectiveHTTPS !== false;
+  const effectiveHttps = httpsSwitchOn && routeSummary?.effectiveHttps !== false;
   const certName = routeSummary?.certificateName;
   const hstsMode = domainHstsMode(draft);
 
@@ -318,6 +320,7 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
       },
       paths: draft.paths.map(cleanPath),
       customServerDirectives: parseCustomDirectivesText(directivesText),
+      security: cleanSecurityPolicy(draft.security),
     });
   }, [draft, normalizedDomain, gatewayIds, directivesText]);
 
@@ -1067,6 +1070,17 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                                   onChange={(event) => updatePath(index, { proxyUrl: event.target.value })}
                                 />
                               </FormField>
+                              <FormField label={t('proxySecurity.proxySourceMode')}>
+                                <Select
+                                  value={path.proxySourceMode === 'hide_source' ? 'hide_source' : 'preserve_source'}
+                                  disabled={Boolean(saving)}
+                                  onChange={(event) => updatePath(index, { proxySourceMode: event.target.value })}
+                                  options={[
+                                    { value: 'preserve_source', label: t('proxySecurity.proxySourcePreserve') },
+                                    { value: 'hide_source', label: t('proxySecurity.proxySourceHide') },
+                                  ]}
+                                />
+                              </FormField>
                               <ProxyRuleAdvanced
                                 index={index}
                                 form={advancedDrafts[index] ?? readProxyAdvanced(path.options)}
@@ -1370,6 +1384,14 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                   <InfoBar tone="warning">{t('applicationsPage.transport.hstsNeedsHttps')}</InfoBar>
                 ) : null}
               </div>
+            </SectionCard>
+
+            <SectionCard title={t('proxySecurity.override.title')} description={t('proxySecurity.override.hint')}>
+              <ProxySecurityOverrideFields
+                value={draft.security}
+                disabled={Boolean(saving)}
+                onChange={(security) => update({ security })}
+              />
             </SectionCard>
 
             <SectionCard title={t('applicationsPage.customDirectives.serverTitle')} description={t('applicationsPage.customDirectives.serverDescription')}>

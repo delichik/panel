@@ -76,3 +76,62 @@ func (*SSHAccessAttempt) ExtraIndexDDL() map[string][]string {
 		},
 	}
 }
+
+// ProxySecurityEvent 对应 proxy_security_events（入口代理按节点/IP/分类聚合的威胁事件）。
+type ProxySecurityEvent struct {
+	ID               string    `orm:"primary_key"`
+	ServerID         string    `orm:"not_null"`
+	ClientIP         string    `orm:"not_null"`
+	Category         string    `orm:"not_null"`
+	Domain           string    `orm:"not_null;default:''"`
+	SamplePath       string    `orm:"not_null;default:''"`
+	LastStatus       int       `orm:"not_null;default:0"`
+	HitCount         int64     `orm:"not_null;default:0"`
+	ThresholdReached bool      `orm:"not_null;default:0"`
+	Ignored          bool      `orm:"not_null;default:0"`
+	FirstSeenAt      time.Time `orm:"not_null"`
+	LastSeenAt       time.Time `orm:"not_null"`
+	UpdatedAt        time.Time `orm:"not_null"`
+}
+
+func (*ProxySecurityEvent) TableName() string { return "proxy_security_events" }
+
+// ExtraIndexDDL 返回入口代理威胁事件表的复合/唯一索引。
+func (*ProxySecurityEvent) ExtraIndexDDL() map[string][]string {
+	return map[string][]string{
+		"proxy_security_events": {
+			"CREATE UNIQUE INDEX IF NOT EXISTS idx_proxy_security_events_key ON proxy_security_events(server_id, client_ip, category)",
+			"CREATE INDEX IF NOT EXISTS idx_proxy_security_events_last_seen ON proxy_security_events(last_seen_at)",
+			"CREATE INDEX IF NOT EXISTS idx_proxy_security_events_category_seen ON proxy_security_events(category, last_seen_at)",
+			"CREATE INDEX IF NOT EXISTS idx_proxy_security_events_ip ON proxy_security_events(client_ip)",
+		},
+	}
+}
+
+// ProxyIPBan 对应 proxy_ip_bans（入口代理动态自动封禁与手动永久封禁名单）。
+// ExpiresAt 为 NULL 表示永久封禁。
+type ProxyIPBan struct {
+	ID        string     `orm:"primary_key"`
+	IPCidr    string     `orm:"not_null;column:ip_cidr"`
+	Source    string     `orm:"not_null;default:'manual'"`
+	Category  string     `orm:"not_null;default:''"`
+	ServerID  string     `orm:"not_null;default:''"`
+	Domain    string     `orm:"not_null;default:''"`
+	Note      string     `orm:"not_null;default:''"`
+	ExpiresAt *time.Time `orm:"column:expires_at"`
+	CreatedAt time.Time  `orm:"not_null"`
+	UpdatedAt time.Time  `orm:"not_null"`
+}
+
+func (*ProxyIPBan) TableName() string { return "proxy_ip_bans" }
+
+// ExtraIndexDDL 返回入口代理封禁名单表的唯一与过期索引。
+func (*ProxyIPBan) ExtraIndexDDL() map[string][]string {
+	return map[string][]string{
+		"proxy_ip_bans": {
+			"CREATE UNIQUE INDEX IF NOT EXISTS idx_proxy_ip_bans_ip_cidr ON proxy_ip_bans(ip_cidr)",
+			"CREATE INDEX IF NOT EXISTS idx_proxy_ip_bans_expires ON proxy_ip_bans(expires_at)",
+		},
+	}
+}
+

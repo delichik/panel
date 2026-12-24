@@ -37,7 +37,7 @@ var coordTables = []string{}
 
 var metricsTables = []string{"metrics_snapshots"}
 
-var securityTables = []string{"ssh_access_sessions", "ssh_access_attempts"}
+var securityTables = []string{"ssh_access_sessions", "ssh_access_attempts", "proxy_security_events", "proxy_ip_bans"}
 
 func openMigratedStore(t *testing.T) *database.Store {
 	t.Helper()

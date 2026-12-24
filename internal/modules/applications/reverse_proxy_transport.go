@@ -200,6 +200,7 @@ func resolveReverseProxyRule(rule ReverseProxyRule) ReverseProxyRule {
 	if size, ok := normalizedReverseProxyClientMaxBodySize(rule.ClientMaxBodySize); ok {
 		rule.ClientMaxBodySize = reverseProxyClientMaxBodySizePtr(size)
 	}
+	rule.Security = CloneSecurityPolicy(rule.Security)
 	return rule
 }
 
@@ -233,5 +234,6 @@ func reverseProxyRouteFromRule(rule ReverseProxyRule, targetContainer string) Re
 		HTTPPortMode:           mode,
 		HSTSEnabled:            cloneReverseProxyHSTS(rule.HSTSEnabled),
 		ClientMaxBodySize:      size,
+		Security:               CloneSecurityPolicy(rule.Security),
 	}
 }

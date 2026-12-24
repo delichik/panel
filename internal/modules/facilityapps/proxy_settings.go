@@ -50,11 +50,14 @@ type HSTSConfig struct {
 	Enabled           bool `json:"enabled"`
 	MaxAgeSeconds     int  `json:"maxAgeSeconds"`
 	IncludeSubDomains bool `json:"includeSubDomains"`
+	Preload           bool `json:"preload"`
 }
 
 // FacilityProxySettings 是入口代理的全局运行参数，持久化在
 // facility_app_configs.settings_json；GET 反代配置时随配置一起返回。
 type FacilityProxySettings struct {
+	// Version mirrors facility_app_configs.version for frontend CAS saves.
+	Version      int    `json:"version,omitempty"`
 	HTTPPortMode string `json:"httpPortMode"`
 	// ImageAutoUpdateEnabled 是入口代理镜像的对象级"允许自动更新"开关
 	// （默认 true）。关闭只阻止自动更新，手动检查/更新仍可用。
@@ -70,6 +73,12 @@ type FacilityProxySettings struct {
 	ServerTokens      string `json:"serverTokens"`
 	ClientMaxBodySize string `json:"clientMaxBodySize"`
 	TLSMinVersion     string `json:"tlsMinVersion"`
+	// Enhanced security settings (default disabled / observe-only for safe upgrades).
+	SecurityHeaders applications.SecurityHeadersConfig `json:"securityHeaders"`
+	RateLimit       applications.RateLimitConfig       `json:"rateLimit"`
+	RealIP          applications.RealIPConfig          `json:"realIp"`
+	IPAccess        applications.IPAccessConfig        `json:"ipAccess"`
+	ThreatDetection applications.ThreatDetectionConfig `json:"threatDetection"`
 }
 
 // proxySettingsDocument 是 settings_json 的持久化形状。指针字段用于区分
@@ -79,35 +88,44 @@ type proxySettingsDocument struct {
 	ImageAutoUpdateEnabled *bool  `json:"imageAutoUpdateEnabled,omitempty"`
 	// ImageUpdateIntervalSeconds 用指针区分"未写入过"与显式 0：旧库缺失该
 	// 字段时必须回退默认 0，而不是被解析成其他值。
-	ImageUpdateIntervalSeconds *int          `json:"imageUpdateIntervalSeconds,omitempty"`
-	CustomHTTPDirectives       []string      `json:"customHttpDirectives,omitempty"`
-	HSTS                       *hstsDocument `json:"hsts,omitempty"`
-	ServerTokens               string        `json:"serverTokens,omitempty"`
-	ClientMaxBodySize          string        `json:"clientMaxBodySize,omitempty"`
-	TLSMinVersion              string        `json:"tlsMinVersion,omitempty"`
+	ImageUpdateIntervalSeconds *int                                `json:"imageUpdateIntervalSeconds,omitempty"`
+	CustomHTTPDirectives       []string                            `json:"customHttpDirectives,omitempty"`
+	HSTS                       *hstsDocument                       `json:"hsts,omitempty"`
+	ServerTokens               string                              `json:"serverTokens,omitempty"`
+	ClientMaxBodySize          string                              `json:"clientMaxBodySize,omitempty"`
+	TLSMinVersion              string                              `json:"tlsMinVersion,omitempty"`
+	SecurityHeaders            *applications.SecurityHeadersConfig `json:"securityHeaders,omitempty"`
+	RateLimit                  *applications.RateLimitConfig       `json:"rateLimit,omitempty"`
+	RealIP                     *applications.RealIPConfig          `json:"realIp,omitempty"`
+	IPAccess                   *applications.IPAccessConfig        `json:"ipAccess,omitempty"`
+	ThreatDetection            *applications.ThreatDetectionConfig `json:"threatDetection,omitempty"`
 }
 
 type hstsDocument struct {
 	Enabled           bool `json:"enabled"`
 	MaxAgeSeconds     int  `json:"maxAgeSeconds"`
 	IncludeSubDomains bool `json:"includeSubDomains"`
+	Preload           bool `json:"preload"`
 }
 
 // ProxySettingsSaveInput 是 PUT /facility-apps/reverse-proxy/settings 的负载。
-// imageAutoUpdateEnabled 用指针表达"未提交则保留现值"；HTTP 策略与 P1 安全
-// 参数的空白字符串同样表示"保留现值"（兼容只提交 P0 字段的旧客户端）。
+// 指针字段表达"未提交则保留现值"，兼容只提交旧字段的客户端。
 type ProxySettingsSaveInput struct {
-	Version                int    `json:"version,omitempty"`
-	HTTPPortMode           string `json:"httpPortMode"`
-	ImageAutoUpdateEnabled *bool  `json:"imageAutoUpdateEnabled,omitempty"`
-	// ImageUpdateIntervalSeconds 为 nil 表示未提交（保留现值）；显式 0 表示
-	// 关闭相邻网关之间的等待。
-	ImageUpdateIntervalSeconds *int        `json:"imageUpdateIntervalSeconds,omitempty"`
-	CustomHTTPDirectives       []string    `json:"customHttpDirectives"`
-	HSTS                       *HSTSConfig `json:"hsts,omitempty"`
-	ServerTokens               string      `json:"serverTokens,omitempty"`
-	ClientMaxBodySize          string      `json:"clientMaxBodySize,omitempty"`
-	TLSMinVersion              string      `json:"tlsMinVersion,omitempty"`
+	Version                    int                                 `json:"version,omitempty"`
+	HTTPPortMode               string                              `json:"httpPortMode"`
+	ImageAutoUpdateEnabled     *bool                               `json:"imageAutoUpdateEnabled,omitempty"`
+	ImageUpdateIntervalSeconds *int                                `json:"imageUpdateIntervalSeconds,omitempty"`
+	CustomHTTPDirectives       []string                            `json:"customHttpDirectives"`
+	CustomHTTPDirectivesSet    bool                                `json:"-"`
+	HSTS                       *HSTSConfig                         `json:"hsts,omitempty"`
+	ServerTokens               string                              `json:"serverTokens,omitempty"`
+	ClientMaxBodySize          string                              `json:"clientMaxBodySize,omitempty"`
+	TLSMinVersion              string                              `json:"tlsMinVersion,omitempty"`
+	SecurityHeaders            *applications.SecurityHeadersConfig `json:"securityHeaders,omitempty"`
+	RateLimit                  *applications.RateLimitConfig       `json:"rateLimit,omitempty"`
+	RealIP                     *applications.RealIPConfig          `json:"realIp,omitempty"`
+	IPAccess                   *applications.IPAccessConfig        `json:"ipAccess,omitempty"`
+	ThreatDetection            *applications.ThreatDetectionConfig `json:"threatDetection,omitempty"`
 }
 
 func defaultFacilityProxySettings() FacilityProxySettings {
@@ -120,10 +138,16 @@ func defaultFacilityProxySettings() FacilityProxySettings {
 			Enabled:           false,
 			MaxAgeSeconds:     defaultHSTSMaxAgeSeconds,
 			IncludeSubDomains: false,
+			Preload:           false,
 		},
 		ServerTokens:      defaultServerTokens,
 		ClientMaxBodySize: defaultClientMaxBodySize,
 		TLSMinVersion:     defaultTLSMinVersion,
+		SecurityHeaders:   applications.DefaultSecurityHeadersConfig(),
+		RateLimit:         applications.DefaultRateLimitConfig(),
+		RealIP:            applications.DefaultRealIPConfig(),
+		IPAccess:          applications.DefaultIPAccessConfig(),
+		ThreatDetection:   applications.DefaultThreatDetectionConfig(),
 	}
 }
 
@@ -147,8 +171,6 @@ func (s FacilityProxySettings) resolved() FacilityProxySettings {
 	if strings.TrimSpace(out.HTTPPortMode) == "" {
 		out.HTTPPortMode = defaults.HTTPPortMode
 	}
-	// 零值结构无法表达"未写入"，由 loadConfig 在反序列化时已归一化 true；
-	// 这里仅在 HSTS 未配置时补默认值。
 	if out.HSTS.MaxAgeSeconds <= 0 {
 		out.HSTS.MaxAgeSeconds = defaults.HSTS.MaxAgeSeconds
 	}
@@ -165,6 +187,28 @@ func (s FacilityProxySettings) resolved() FacilityProxySettings {
 		out.TLSMinVersion = defaults.TLSMinVersion
 	}
 	out.ImageUpdateIntervalSeconds = clampImageUpdateInterval(out.ImageUpdateIntervalSeconds)
+	if out.RealIP.Header == "" {
+		out.RealIP.Header = defaults.RealIP.Header
+	}
+	if out.RealIP.TrustedProxies == nil {
+		out.RealIP.TrustedProxies = []string{}
+	}
+	if strings.TrimSpace(out.IPAccess.Mode) == "" {
+		out.IPAccess.Mode = applications.IPAccessModeOff
+	}
+	if out.IPAccess.Entries == nil {
+		out.IPAccess.Entries = []string{}
+	}
+	if len(out.ThreatDetection.Rules) == 0 {
+		// Preserve explicit Enabled/SkipPrivateIPs if caller supplied them, only fill rules/defaults.
+		if !out.ThreatDetection.Enabled && out.ThreatDetection.RetentionDays == 0 && !out.ThreatDetection.SkipPrivateIPs {
+			out.ThreatDetection = defaults.ThreatDetection
+		} else {
+			out.ThreatDetection = applications.SanitizeThreatDetectionConfig(&out.ThreatDetection)
+		}
+	} else {
+		out.ThreatDetection = applications.SanitizeThreatDetectionConfig(&out.ThreatDetection)
+	}
 	return out
 }
 
@@ -182,6 +226,11 @@ func normalizeFacilityProxySettings(in FacilityProxySettings) (FacilityProxySett
 	}
 	if out.HSTS.MaxAgeSeconds > maxHSTSMaxAgeSeconds {
 		out.HSTS.MaxAgeSeconds = maxHSTSMaxAgeSeconds
+	}
+	if out.HSTS.Enabled && out.HSTS.Preload {
+		if !out.HSTS.IncludeSubDomains || out.HSTS.MaxAgeSeconds < defaultHSTSMaxAgeSeconds {
+			return FacilityProxySettings{}, panelerr.Validation("facility_hsts_preload_invalid", "HSTS preload requires includeSubDomains and maxAgeSeconds >= 31536000")
+		}
 	}
 	if in.ImageUpdateIntervalSeconds < 0 || in.ImageUpdateIntervalSeconds > maxImageUpdateIntervalSeconds {
 		return FacilityProxySettings{}, panelerr.WithDetails(
@@ -214,6 +263,37 @@ func normalizeFacilityProxySettings(in FacilityProxySettings) (FacilityProxySett
 		return FacilityProxySettings{}, err
 	}
 	out.CustomHTTPDirectives = lines
+
+	secHeaders, err := applications.NormalizeSecurityHeadersConfig(out.SecurityHeaders, "facility")
+	if err != nil {
+		return FacilityProxySettings{}, err
+	}
+	out.SecurityHeaders = secHeaders
+
+	rateLimit, err := applications.NormalizeRateLimitConfig(out.RateLimit, "facility")
+	if err != nil {
+		return FacilityProxySettings{}, err
+	}
+	out.RateLimit = rateLimit
+
+	realIP, err := applications.NormalizeRealIPConfig(out.RealIP, "facility")
+	if err != nil {
+		return FacilityProxySettings{}, err
+	}
+	out.RealIP = realIP
+
+	ipAccess, err := applications.NormalizeIPAccessConfig(out.IPAccess, "facility")
+	if err != nil {
+		return FacilityProxySettings{}, err
+	}
+	out.IPAccess = ipAccess
+
+	threatCfg, err := applications.NormalizeThreatDetectionConfig(out.ThreatDetection, "facility")
+	if err != nil {
+		return FacilityProxySettings{}, err
+	}
+	out.ThreatDetection = threatCfg
+
 	return out, nil
 }
 
@@ -287,6 +367,7 @@ func parseFacilityProxySettings(raw string) FacilityProxySettings {
 			Enabled:           doc.HSTS.Enabled,
 			MaxAgeSeconds:     doc.HSTS.MaxAgeSeconds,
 			IncludeSubDomains: doc.HSTS.IncludeSubDomains,
+			Preload:           doc.HSTS.Preload,
 		}
 		if out.HSTS.MaxAgeSeconds <= 0 {
 			out.HSTS.MaxAgeSeconds = defaultHSTSMaxAgeSeconds
@@ -294,7 +375,6 @@ func parseFacilityProxySettings(raw string) FacilityProxySettings {
 			out.HSTS.MaxAgeSeconds = maxHSTSMaxAgeSeconds
 		}
 	}
-	// 旧库/手工写入的非法 P1 参数回退到默认值，避免渲染出非法 nginx 配置。
 	if value := strings.ToLower(strings.TrimSpace(doc.ServerTokens)); value == ServerTokensOn || value == ServerTokensOff {
 		out.ServerTokens = value
 	}
@@ -304,6 +384,29 @@ func parseFacilityProxySettings(raw string) FacilityProxySettings {
 	if value := strings.TrimSpace(doc.TLSMinVersion); value == TLSMinVersion12 || value == TLSMinVersion13 {
 		out.TLSMinVersion = value
 	}
+	if doc.SecurityHeaders != nil {
+		if norm, err := applications.NormalizeSecurityHeadersConfig(*doc.SecurityHeaders, "facility"); err == nil {
+			out.SecurityHeaders = norm
+		}
+	}
+	if doc.RateLimit != nil {
+		if norm, err := applications.NormalizeRateLimitConfig(*doc.RateLimit, "facility"); err == nil {
+			out.RateLimit = norm
+		}
+	}
+	if doc.RealIP != nil {
+		if norm, err := applications.NormalizeRealIPConfig(*doc.RealIP, "facility"); err == nil {
+			out.RealIP = norm
+		}
+	}
+	if doc.IPAccess != nil {
+		if norm, err := applications.NormalizeIPAccessConfig(*doc.IPAccess, "facility"); err == nil {
+			out.IPAccess = norm
+		}
+	}
+	if doc.ThreatDetection != nil {
+		out.ThreatDetection = applications.SanitizeThreatDetectionConfig(doc.ThreatDetection)
+	}
 	return out.resolved()
 }
 
@@ -311,6 +414,11 @@ func facilityProxySettingsJSON(settings FacilityProxySettings) (string, error) {
 	settings = settings.resolved()
 	enabled := settings.ImageAutoUpdateEnabled
 	interval := settings.ImageUpdateIntervalSeconds
+	secHeaders := settings.SecurityHeaders
+	rateLimit := settings.RateLimit
+	realIP := settings.RealIP
+	ipAccess := settings.IPAccess
+	threatDetection := settings.ThreatDetection
 	doc := proxySettingsDocument{
 		HTTPPortMode:               settings.HTTPPortMode,
 		ImageAutoUpdateEnabled:     &enabled,
@@ -320,10 +428,16 @@ func facilityProxySettingsJSON(settings FacilityProxySettings) (string, error) {
 			Enabled:           settings.HSTS.Enabled,
 			MaxAgeSeconds:     settings.HSTS.MaxAgeSeconds,
 			IncludeSubDomains: settings.HSTS.IncludeSubDomains,
+			Preload:           settings.HSTS.Preload,
 		},
 		ServerTokens:      settings.ServerTokens,
 		ClientMaxBodySize: settings.ClientMaxBodySize,
 		TLSMinVersion:     settings.TLSMinVersion,
+		SecurityHeaders:   &secHeaders,
+		RateLimit:         &rateLimit,
+		RealIP:            &realIP,
+		IPAccess:          &ipAccess,
+		ThreatDetection:   &threatDetection,
 	}
 	if len(doc.CustomHTTPDirectives) == 0 {
 		doc.CustomHTTPDirectives = []string{}
@@ -363,11 +477,12 @@ func (s *Service) SaveProxySettings(ctx context.Context, in ProxySettingsSaveInp
 	if in.ImageUpdateIntervalSeconds != nil {
 		settings.ImageUpdateIntervalSeconds = *in.ImageUpdateIntervalSeconds
 	}
-	settings.CustomHTTPDirectives = append([]string{}, in.CustomHTTPDirectives...)
+	if in.CustomHTTPDirectives != nil || in.CustomHTTPDirectivesSet {
+		settings.CustomHTTPDirectives = append([]string{}, in.CustomHTTPDirectives...)
+	}
 	if in.HSTS != nil {
 		settings.HSTS = *in.HSTS
 	}
-	// P1 安全参数空白表示"保留现值"，兼容只提交 P0 字段的旧客户端。
 	if value := strings.TrimSpace(in.ServerTokens); value != "" {
 		settings.ServerTokens = value
 	}
@@ -376,6 +491,21 @@ func (s *Service) SaveProxySettings(ctx context.Context, in ProxySettingsSaveInp
 	}
 	if value := strings.TrimSpace(in.TLSMinVersion); value != "" {
 		settings.TLSMinVersion = value
+	}
+	if in.SecurityHeaders != nil {
+		settings.SecurityHeaders = *in.SecurityHeaders
+	}
+	if in.RateLimit != nil {
+		settings.RateLimit = *in.RateLimit
+	}
+	if in.RealIP != nil {
+		settings.RealIP = *in.RealIP
+	}
+	if in.IPAccess != nil {
+		settings.IPAccess = *in.IPAccess
+	}
+	if in.ThreatDetection != nil {
+		settings.ThreatDetection = *in.ThreatDetection
 	}
 	normalized, err := normalizeFacilityProxySettings(settings)
 	if err != nil {

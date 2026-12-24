@@ -47,6 +47,11 @@ type sshAccessReporter interface {
 	ApplyFailures(ctx context.Context, serverID string, failures agentcontract.SSHFailures) error
 }
 
+type proxySecurityReporter interface {
+	ReportProxySecurityConfig(ctx context.Context, serverID string) (*agentclient.ProxySecurityReportConfig, error)
+	SaveReportedProxySecurityEvents(ctx context.Context, serverID string, events []agentclient.ProxySecurityEvent) error
+}
+
 type agentReportCollector struct {
 	writers maintenance.Gate
 	servers interface {
@@ -71,6 +76,8 @@ type agentReportCollector struct {
 	probes networkProbeReporter
 	// sshAccess 落库 SSH 会话/失败尝试；nil 表示未启用（测试或降级）。
 	sshAccess sshAccessReporter
+	// proxySecurity 下发入口代理日志检测策略并接收分类聚合事件。
+	proxySecurity proxySecurityReporter
 	// metricsFacility 决定每台服务器是否采集指标以及采集间隔；未注入时按
 	// enabled=true、默认 60s 处理（仅测试/降级）。
 	metricsFacility metricsFacilityReporter
@@ -132,6 +139,14 @@ func (c *agentReportCollector) SetSSHAccess(reporter sshAccessReporter) {
 		return
 	}
 	c.sshAccess = reporter
+}
+
+// SetProxySecurity 注入入口代理安全检测与上报接收服务。
+func (c *agentReportCollector) SetProxySecurity(reporter proxySecurityReporter) {
+	if c == nil {
+		return
+	}
+	c.proxySecurity = reporter
 }
 
 func (c *agentReportCollector) Start(ctx context.Context) {
@@ -414,7 +429,20 @@ func (c *agentReportCollector) reportStreamConfigWithSSHSince(ctx context.Contex
 		ContainersIntervalSeconds: c.settings.Runtime().ContainerReportIntervalSeconds,
 		Probe:                     c.reportProbeConfig(ctx, srv.ID),
 		SshSessionsSince:          sshSince,
+		ProxySecurity:             c.reportProxySecurityConfig(ctx, srv.ID),
 	}
+}
+
+func (c *agentReportCollector) reportProxySecurityConfig(ctx context.Context, serverID string) *agentclient.ProxySecurityReportConfig {
+	if c.proxySecurity == nil {
+		return nil
+	}
+	cfg, err := c.proxySecurity.ReportProxySecurityConfig(ctx, serverID)
+	if err != nil {
+		logging.From(ctx).Warn("agent proxy security config build failed", zap.String("server_id", serverID), zap.Error(err))
+		return nil
+	}
+	return cfg
 }
 
 // sshBackfillSince 读取安全库游标；失败时返回 0，让 Agent 回退到 now-7d，
@@ -699,6 +727,11 @@ func (c *agentReportCollector) handleReport(ctx context.Context, serverID string
 	// 结果不会被空报告清空。
 	if report.HasProbes {
 		c.saveProbeResults(ctx, serverID, report.SampleAt, report.Probes)
+	}
+	if report.HasProxySecurity && c.proxySecurity != nil {
+		if err := c.proxySecurity.SaveReportedProxySecurityEvents(ctx, serverID, report.ProxySecurityEvents); err != nil {
+			logging.From(ctx).Warn("agent proxy security event save failed", zap.String("server_id", serverID), zap.Error(err))
+		}
 	}
 	if c.sshAccess != nil {
 		if report.SSHSessions != nil {

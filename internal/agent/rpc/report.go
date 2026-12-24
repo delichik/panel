@@ -17,6 +17,7 @@ import (
 	agentdocker "panel/internal/agent/docker"
 	agentpb "panel/internal/agent/pb"
 	agentprobe "panel/internal/agent/probe"
+	agentproxysecurity "panel/internal/agent/proxysecurity"
 	agentsshsessions "panel/internal/agent/sshsessions"
 	"panel/internal/platform/linux"
 	"panel/internal/platform/logging"
@@ -62,6 +63,10 @@ type reportConfig struct {
 	// sshSince 是 Panel 下发的 wtmp/btmp 回填起点（Unix 秒）；0 表示旧 Panel
 	// 未下发，由采样协程回退到 now-7d。
 	sshSince int64
+	// proxySecurity 是 Panel 下发的入口代理威胁检测配置；proxySecuritySet
+	// 区分“未携带”与“显式关闭”。
+	proxySecurity    agentproxysecurity.Config
+	proxySecuritySet bool
 }
 
 // probeConfig 是当前生效的网络探测任务快照。
@@ -111,6 +116,9 @@ type reportHub struct {
 	sshWake     chan struct{}
 	sshLiveWake chan struct{}
 	sshOptions  agentsshsessions.Options
+	// proxySecurity/proxySecurityWake 保存入口代理实时日志威胁检测配置。
+	proxySecurity     agentproxysecurity.Config
+	proxySecurityWake chan struct{}
 	// spoolMu/spool 是弱网补报缓冲：stream.Send 失败时收集的指标样本，重连后
 	// 按样本时间升序补发并标记 replayed。
 	spoolMu sync.Mutex
@@ -364,9 +372,10 @@ func newReportHub(collector reportCollector, runtime *agentdocker.LocalRuntime) 
 		metrics:   &metricCache{},
 		watchers:  map[int]*reportWatcher{},
 		wake:        make(chan struct{}, 1),
-		probeWake:   make(chan struct{}, 1),
-		sshWake:     make(chan struct{}, 1),
-		sshLiveWake: make(chan struct{}, 1),
+		probeWake:         make(chan struct{}, 1),
+		sshWake:           make(chan struct{}, 1),
+		sshLiveWake:       make(chan struct{}, 1),
+		proxySecurityWake: make(chan struct{}, 1),
 	}
 }
 
@@ -538,6 +547,10 @@ func (h *reportHub) add(cfg reportConfig) *reportWatcher {
 		h.sshSince = cfg.sshSince
 		h.notifySSHLocked()
 	}
+	h.proxySecurity = cfg.proxySecurity
+	if cfg.proxySecuritySet {
+		h.notifyProxySecurityLocked()
+	}
 	// 新 watcher 接入时立即唤醒在线会话采样器，避免重连后等待 30 秒心跳。
 	h.notifySSHLiveLocked()
 	if !h.running {
@@ -570,6 +583,12 @@ func (h *reportHub) update(id int, cfg reportConfig) {
 		watcher.cfg.probeSet = true
 		h.probe = cfg.probe
 		h.notifyProbeLocked()
+	}
+	if cfg.proxySecuritySet {
+		watcher.cfg.proxySecurity = cfg.proxySecurity
+		watcher.cfg.proxySecuritySet = true
+		h.proxySecurity = cfg.proxySecurity
+		h.notifyProxySecurityLocked()
 	}
 	if cfg.sshSince > 0 && cfg.sshSince != h.sshSince {
 		h.sshSince = cfg.sshSince
@@ -623,6 +642,7 @@ func (h *reportHub) run() {
 	go h.runSSHSessionSampler(eventCtx)
 	go h.runSSHBackfill(eventCtx)
 	go h.runSSHFailureSampler(eventCtx)
+	go h.runProxySecurityWatcher(eventCtx)
 	for {
 		watchers := h.snapshot()
 		if len(watchers) == 0 {
@@ -1207,6 +1227,10 @@ func normalizeReportConfig(msg *agentpb.AgentReportControl) reportConfig {
 				Name:     target.Name,
 			})
 		}
+	}
+	if msg.ProxySecurity != nil {
+		out.proxySecuritySet = true
+		out.proxySecurity = normalizeProxySecurityControl(msg.ProxySecurity)
 	}
 	return out
 }

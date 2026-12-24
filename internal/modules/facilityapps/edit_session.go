@@ -1014,6 +1014,11 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 	if err != nil {
 		return err
 	}
+	securityMap := applications.SecurityPolicyToMap(normalized.Security)
+	securityRaw, err := json.Marshal(securityMap)
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1038,8 +1043,8 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 			}
 			return nil, panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": 0, "currentVersion": existingVersion})
 		}
-		return tx.ExecContext(ctx, `INSERT INTO reverse_proxy_routes(domain,app_id,version,origin_server_ids,any_access_json,target_port,paths_json,https_enabled,http2_enabled,http3_enabled,custom_server_directives,http_port_mode,hsts_enabled,client_max_body_size,created_at,updated_at) VALUES(?,?,1,?,?,0,?,?,?,?,?,?,?,?,?,?)`,
-			targetRecordID, proxyApplicationID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, now)
+		return tx.ExecContext(ctx, `INSERT INTO reverse_proxy_routes(domain,app_id,version,origin_server_ids,any_access_json,target_port,paths_json,https_enabled,http2_enabled,http3_enabled,custom_server_directives,http_port_mode,hsts_enabled,client_max_body_size,security_json,created_at,updated_at) VALUES(?,?,1,?,?,0,?,?,?,?,?,?,?,?,?,?,?)`,
+			targetRecordID, proxyApplicationID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, now)
 	}
 	if sameRecord {
 		var currentAppID string
@@ -1058,8 +1063,8 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 		} else if currentVersion != manifest.BaseVersion {
 			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": currentVersion})
 		} else {
-			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
-				string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,security_json=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
+				string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
 		}
 	} else {
 		var sourceAppID string
@@ -1090,8 +1095,8 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 				return panelerr.Conflict("facility_domain_owner_conflict", "Reverse proxy domain is already used by another route")
 			}
 			renamed = true
-			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET domain=?,version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
-				targetRecordID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET domain=?,version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,security_json=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
+				targetRecordID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
 		}
 	}
 	if err != nil {

@@ -383,6 +383,7 @@ func (s *Service) listApplicationRouteRecords(ctx context.Context) ([]ConfigReco
 					HSTSEnabled:            cloneHSTSEnabledOverride(route.HSTSEnabled),
 					ClientMaxBodySize:      clientMaxBodySizeOverridePtr(route.ClientMaxBodySize),
 					CustomServerDirectives: directives,
+					Security:               applications.CloneSecurityPolicy(route.Security),
 				},
 				ApplicationID:   app.ApplicationID,
 				ApplicationName: app.ApplicationName,
@@ -425,6 +426,7 @@ func (s *Service) routeRowToDomain(ctx context.Context, row models.ReverseProxyR
 		HSTSEnabled:            hstsEnabledOverridePtr(row.HSTSEnabled),
 		ClientMaxBodySize:      clientMaxBodySizeOverridePtr(row.ClientMaxBodySize),
 		CustomServerDirectives: append([]string{}, row.CustomServerDirectives...),
+		Security:               applications.SecurityPolicyFromMap(row.SecurityJSON),
 	}
 	for i := range domain.Paths {
 		s.normalizeStoredRouteAsset(ctx, &domain.Paths[i])

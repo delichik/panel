@@ -77,6 +77,8 @@ message AgentReportControl {
   // ssh_sessions_since_unix 是 wtmp/btmp 回填起点（Unix 秒）。Panel 按安全库
   // 游标下发；旧 Agent 忽略该字段，新 Agent 缺省回退到 now-7d。
   int64 ssh_sessions_since_unix = 4;
+  // 入口代理威胁检测与分类策略配置：由 Panel 按网关节点下发。旧 Agent 忽略该字段。
+  AgentProxySecurityConfig proxy_security = 5;
 }
 
 message AgentReport {
@@ -97,6 +99,43 @@ message AgentReport {
   AgentSshSnapshot ssh_sessions = 10;
   AgentSshHistory ssh_session_history = 11;
   AgentSshFailures ssh_failed_attempts = 12;
+  // 入口代理分类威胁聚合上报。旧 Agent 不填该字段，Panel 必须按未知处理。
+  AgentProxySecurityReport proxy_security = 13;
+}
+
+message AgentProxySecurityRuleConfig {
+  // category: rate_limit | path_scan | auth_bruteforce | error_flood | forbidden_probe
+  string category = 1;
+  // mode: off | observe | auto_ban
+  string mode = 2;
+  int32 threshold = 3;
+  int32 window_seconds = 4;
+  int32 ban_duration_seconds = 5;
+}
+
+message AgentProxySecurityConfig {
+  bool enabled = 1;
+  string container_name = 2;
+  repeated AgentProxySecurityRuleConfig rules = 3;
+  // IP / CIDR entries skipped from detection (allowlist, trusted proxies, ignored IPs).
+  repeated string ignored_ips = 4;
+  bool skip_private_ips = 5;
+}
+
+message AgentProxySecurityEvent {
+  string client_ip = 1;
+  string category = 2;
+  string domain = 3;
+  string sample_path = 4;
+  int32 last_status = 5;
+  int64 hit_count = 6;
+  int64 first_seen_unix = 7;
+  int64 last_seen_unix = 8;
+  bool threshold_reached = 9;
+}
+
+message AgentProxySecurityReport {
+  repeated AgentProxySecurityEvent events = 1;
 }
 
 message AgentSshSession {
