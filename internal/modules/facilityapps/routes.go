@@ -19,6 +19,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, auth httpx.Middleware) {
 	mux.Handle("GET /api/v1/facility-apps/reverse-proxy/config-records/{recordId}", auth(http.HandlerFunc(h.ConfigRecord)))
 	mux.Handle("DELETE /api/v1/facility-apps/reverse-proxy/config-records/{recordId}", auth(http.HandlerFunc(h.DeleteConfigRecord)))
 	mux.Handle("POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/apply", auth(http.HandlerFunc(h.ApplyConfigRecord)))
+	mux.Handle("POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/invalidate", auth(http.HandlerFunc(h.InvalidateGatewayAuth)))
+	mux.Handle("GET /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/status", auth(http.HandlerFunc(h.GatewayAuthStatus)))
 	mux.Handle("GET /api/v1/facility-apps/reverse-proxy/diagnostics", auth(http.HandlerFunc(h.ReverseProxyDiagnostics)))
 	mux.Handle("GET /api/v1/facility-apps/reverse-proxy/security/events", auth(http.HandlerFunc(h.ListSecurityEvents)))
 	mux.Handle("POST /api/v1/facility-apps/reverse-proxy/security/events/{id}/ignore", auth(http.HandlerFunc(h.SetSecurityEventIgnored)))

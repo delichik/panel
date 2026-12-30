@@ -129,6 +129,8 @@ type Service struct {
 	updateIntervalSleeper updateIntervalSleeper
 	// beforeFacilityEditRevisionBump is a deterministic test synchronization point.
 	beforeFacilityEditRevisionBump func()
+	// gatewayAuthStatus 由 gatewayauth.Service 注入，用于状态端点的节点 ACK 汇总。
+	gatewayAuthStatus GatewayAuthStatusProvider
 }
 
 type Option func(*Service)
@@ -322,6 +324,20 @@ func (s *Service) SaveReverseProxy(ctx context.Context, in ReverseProxySaveInput
 	if err := s.validateRouteConflicts(ctx, next); err != nil {
 		return ReverseProxyConfig{}, err
 	}
+	if err := s.validateGatewayAuthDomains(ctx, next.Domains, next.DeploymentServers); err != nil {
+		return ReverseProxyConfig{}, err
+	}
+	// 网关集合变化同样影响既有应用反代路由的实际 serve 节点：启用认证的
+	// 应用路由不允许落到缺少 gateway-auth 能力的旧 Agent 节点。
+	if s.apps != nil {
+		apps, err := s.apps.ApplicationReverseProxyConfigs(ctx)
+		if err != nil {
+			return ReverseProxyConfig{}, err
+		}
+		if err := s.validateGatewayAuthApplicationConfigs(ctx, apps, next.DeploymentServers); err != nil {
+			return ReverseProxyConfig{}, err
+		}
+	}
 	if err := s.saveConfig(ctx, next); err != nil {
 		return ReverseProxyConfig{}, err
 	}
@@ -502,6 +518,9 @@ func (s *Service) ValidateApplicationReverseProxy(ctx context.Context, applicati
 			return err
 		}
 	}
+	if err := s.validateGatewayAuthApplicationRules(ctx, rules, cfg.DeploymentServers); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -612,8 +631,8 @@ func (s *Service) PlanRuntimeUpdate(ctx context.Context, app applications.Applic
 		Mode:   appruntime.UpdateModeReload,
 		Reason: "nginx configuration supports reload",
 		Strategy: &appruntime.ReloadStrategy{
-			ValidateCommand: []string{"nginx", "-t", "-c", proxyContainerRoot + "/nginx.conf"},
-			ReloadCommand:   []string{"nginx", "-s", "reload", "-c", proxyContainerRoot + "/nginx.conf"},
+			ValidateCommand: []string{proxyNginxBinary, "-t", "-c", proxyContainerRoot + "/nginx.conf"},
+			ReloadCommand:   []string{proxyNginxBinary, "-s", "reload", "-c", proxyContainerRoot + "/nginx.conf"},
 		},
 	}
 }
@@ -768,6 +787,9 @@ func (s *Service) proxySpec(ctx context.Context, serverID string, cfg ReversePro
 		mounts = append(mounts, appruntime.Mount{Type: "managed_file", Source: "certs", Target: proxyTLSMountRoot, ReadOnly: true})
 	}
 	mounts = append(mounts, proxyHostCABundleMount())
+	// Agent 在宿主 /run/panel-gateway-auth 下暴露认证 Unix Socket；网关容器
+	// bind mount 同一路径目录，凭据校验/登录/回调均通过该 socket 完成。
+	mounts = append(mounts, proxyHostGatewayAuthMount())
 	mounts = append(mounts, appruntime.Mount{Type: "managed_file", Source: proxyConfigRoot, Target: proxyContainerRoot, ReadOnly: true})
 	return appruntime.Spec{
 		ID:            proxyApplicationID,
@@ -777,7 +799,7 @@ func (s *Service) proxySpec(ctx context.Context, serverID string, cfg ReversePro
 		Name:          "reverse-proxy",
 		Image:         image.reference,
 		ImageDigest:   image.digest,
-		Command:       []string{"nginx", "-c", proxyContainerRoot + "/nginx.conf", "-g", "daemon off;"},
+		Command:       []string{proxyNginxBinary, "-c", proxyContainerRoot + "/nginx.conf", "-g", "daemon off;"},
 		Ports:         ports,
 		Mounts:        mounts,
 		Files:         append([]appruntime.ManagedFile{{Path: proxyConfigPath, Content: []byte(nginx), Mode: "0644"}}, files...),
@@ -836,7 +858,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 			return "", nil, nil, err
 		}
 		host := hostForDomain(hosts, domain.Domain)
-		host.configure(domain.Transport(), domain.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domain.HTTPPortMode), settings.HTTPPortMode), domain.HSTSEnabled, domain.ClientMaxBodySize, domain.Security)
+		host.configure(domain.Transport(), domain.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domain.HTTPPortMode), settings.HTTPPortMode), domain.HSTSEnabled, domain.ClientMaxBodySize, domain.Security, domain.AuthEnabled, normalizedAuthVer(domain.AuthVer), domain.AuthStrictOffline)
 		host.Relay = relay
 	}
 	mountIndex := 0
@@ -849,7 +871,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 			continue
 		}
 		host := hostForDomain(hosts, domain)
-		host.configure(domainConfig.Transport(), domainConfig.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domainConfig.HTTPPortMode), settings.HTTPPortMode), domainConfig.HSTSEnabled, domainConfig.ClientMaxBodySize, domainConfig.Security)
+		host.configure(domainConfig.Transport(), domainConfig.CustomServerDirectives, resolvedHTTPPortMode(storedHTTPPortMode(domainConfig.HTTPPortMode), settings.HTTPPortMode), domainConfig.HSTSEnabled, domainConfig.ClientMaxBodySize, domainConfig.Security, domainConfig.AuthEnabled, normalizedAuthVer(domainConfig.AuthVer), domainConfig.AuthStrictOffline)
 		for _, pathConfig := range domainConfig.Paths {
 			pathValue := sanitizeNginxPath(firstNonEmpty(pathConfig.Path, "/"))
 			route := proxyFacilityRoute{
@@ -884,7 +906,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 				continue
 			}
 			host := hostForDomain(hosts, domain)
-			host.configure(applicationRouteTransport(route), route.CustomServerDirectives, resolvedHTTPPortMode(route.HTTPPortMode, settings.HTTPPortMode), route.HSTSEnabled, clientMaxBodySizeOverridePtr(route.ClientMaxBodySize), route.Security)
+			host.configure(applicationRouteTransport(route), route.CustomServerDirectives, resolvedHTTPPortMode(route.HTTPPortMode, settings.HTTPPortMode), route.HSTSEnabled, clientMaxBodySizeOverridePtr(route.ClientMaxBodySize), route.Security, route.AuthEnabled, normalizedAuthVer(route.AuthVer), route.AuthStrictOffline)
 			if containsString(route.OriginServerIDs, serverID) {
 				host.Proxy = append(host.Proxy, route)
 				continue
@@ -996,7 +1018,7 @@ func renderMainNginxConfigWithZones(settings FacilityProxySettings, customZones 
 		{Name: "client_header_buffer_size", Args: "32k"},
 		{Name: "large_client_header_buffers", Args: "4 32k"},
 		{Name: "resolver", Args: "127.0.0.11 valid=10s ipv6=off"},
-		{Name: "include", Args: "/etc/nginx/mime.types"},
+		{Name: "include", Args: "/usr/local/openresty/nginx/conf/mime.types"},
 		{Name: "default_type", Args: "application/octet-stream"},
 		{Name: "ssl_session_cache", Args: "shared:SSL:50m"},
 		{Name: "ssl_session_timeout", Args: "1h"},
@@ -1009,12 +1031,10 @@ func renderMainNginxConfigWithZones(settings FacilityProxySettings, customZones 
 	directives = mergeNginxDirectives(directives, custom)
 
 	var b strings.Builder
-	b.WriteString(`user nginx;
+	b.WriteString(`user nobody;
 worker_processes auto;
 error_log /dev/stderr;
 pid /run/nginx.pid;
-
-include /usr/share/nginx/modules/*.conf;
 
 events {
     worker_connections 1024;
@@ -1024,7 +1044,7 @@ http {
     log_format main '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" '
                     '"$http_user_agent" "$http_x_forwarded_for" '
-                    'req_id=$request_id host=$host';
+                    'req_id=$request_id host=$host pgw=$upstream_http_x_pgw_auth_result';
 
 `)
 	writeNginxDirectives(&b, "    ", directives)
@@ -1117,10 +1137,15 @@ type proxyHost struct {
 	HSTSEnabled       *bool
 	ClientMaxBodySize *string
 	Security          *applications.ReverseProxySecurityPolicy
+	// AuthEnabled/AuthVer/AuthStrictOffline 是该域名的平台访问认证策略；
+	// AuthVer 由 gatewayauth 快照下发给 Agent，Nginx 只依据开关生成认证配置。
+	AuthEnabled       bool
+	AuthVer           int
+	AuthStrictOffline bool
 	configured        bool
 }
 
-func (h *proxyHost) configure(transport proxyTransport, directives []string, httpPortMode string, hstsEnabled *bool, clientMaxBodySize *string, security *applications.ReverseProxySecurityPolicy) {
+func (h *proxyHost) configure(transport proxyTransport, directives []string, httpPortMode string, hstsEnabled *bool, clientMaxBodySize *string, security *applications.ReverseProxySecurityPolicy, authEnabled bool, authVer int, authStrictOffline bool) {
 	if h == nil || h.configured {
 		return
 	}
@@ -1130,6 +1155,9 @@ func (h *proxyHost) configure(transport proxyTransport, directives []string, htt
 	h.HSTSEnabled = hstsEnabled
 	h.ClientMaxBodySize = clientMaxBodySize
 	h.Security = applications.CloneSecurityPolicy(security)
+	h.AuthEnabled = authEnabled
+	h.AuthVer = authVer
+	h.AuthStrictOffline = authStrictOffline
 	h.CustomDirectives = canonicalCustomDirectiveLines(directives)
 }
 
@@ -1292,6 +1320,12 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 		directives = append(directives, nginxDirective{Name: "error_page", Args: "502 503 504 @panel_upstream_unavailable"})
 	}
 	directives = mergeNginxDirectives(directives, host.CustomDirectives)
+	authProtected := host.AuthEnabled
+	if authProtected && !redirectToHTTPS {
+		// 自定义 server directives 合并后仍必须保留 401 登录跳转与上游
+		// 401/403 透传语义；认证/回调 location 由面板在下方强制生成。
+		directives = forceGatewayAuthServerDirectives(directives)
+	}
 
 	b.WriteString("\n    server {\n")
 	writeNginxDirectives(b, "        ", directives)
@@ -1301,6 +1335,11 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 		b.WriteString("        }\n")
 		b.WriteString("    }\n")
 		return
+	}
+	if authProtected {
+		// 保留回调路径/认证内部 location 先于业务 location 生成，业务
+		// location 不得吞掉精确回调路径或覆盖面板生成项。
+		writeGatewayAuthProxyLocation(b, serverAddHeaders)
 	}
 	if hasBans {
 		b.WriteString("        include " + proxySecurityBansContainerPath + ";\n")
@@ -1331,7 +1370,7 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 		}
 	}
 	if host.Relay != nil {
-		writeRelayLocation(b, domain, host.Relay, effectiveHTTPS, relayCert, serverAddHeaders)
+		writeRelayLocation(b, domain, host.Relay, effectiveHTTPS, relayCert, serverAddHeaders, authProtected)
 		writeProxyErrorLocation(b, serverAddHeaders)
 		b.WriteString("    }\n")
 		return
@@ -1341,14 +1380,14 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 		return len(facilityRoutes[i].Path) > len(facilityRoutes[j].Path)
 	})
 	for _, route := range facilityRoutes {
-		writeFacilityLocation(b, route, https, serverAddHeaders)
+		writeFacilityLocation(b, route, https, serverAddHeaders, authProtected)
 	}
 	proxyRoutes := append([]applications.ReverseProxyRoute(nil), host.Proxy...)
 	sort.SliceStable(proxyRoutes, func(i, j int) bool {
 		return len(firstNonEmptyPath(proxyRoutes[i].Paths)) > len(firstNonEmptyPath(proxyRoutes[j].Paths))
 	})
 	for _, route := range proxyRoutes {
-		writeProxyLocations(b, route, https, serverAddHeaders)
+		writeProxyLocations(b, route, https, serverAddHeaders, authProtected)
 	}
 	writeProxyErrorLocation(b, serverAddHeaders)
 	b.WriteString("    }\n")
@@ -1389,24 +1428,27 @@ func firstNonEmptyPath(paths []applications.ReverseProxyPath) string {
 	return "/"
 }
 
-func writeFacilityLocation(b *strings.Builder, route proxyFacilityRoute, https bool, inheritedAddHeaders []applications.HTTPHeader) {
+func writeFacilityLocation(b *strings.Builder, route proxyFacilityRoute, https bool, inheritedAddHeaders []applications.HTTPHeader, protected bool) {
 	switch route.RuleType {
 	case StaticRuleRedirect:
-		writeRedirectLocation(b, route.Path, route.RedirectURL, route.RedirectCode, route.Options, inheritedAddHeaders)
+		writeRedirectLocation(b, route.Path, route.RedirectURL, route.RedirectCode, route.Options, inheritedAddHeaders, protected)
 	case StaticRuleProxyPass:
-		writeFacilityProxyLocation(b, route.Path, route.ProxyURL, route.ProxySourceMode, https, route.Options, inheritedAddHeaders)
+		writeFacilityProxyLocation(b, route.Path, route.ProxyURL, route.ProxySourceMode, https, route.Options, inheritedAddHeaders, protected)
 	default:
 		if route.Asset != nil {
-			writeStaticLocation(b, route.Path, route.MountTarget, *route.Asset, route.Options, inheritedAddHeaders)
+			writeStaticLocation(b, route.Path, route.MountTarget, *route.Asset, route.Options, inheritedAddHeaders, protected)
 		}
 	}
 }
 
-func writeStaticLocation(b *strings.Builder, pathValue, mountTarget string, asset staticMountAsset, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader) {
+func writeStaticLocation(b *strings.Builder, pathValue, mountTarget string, asset staticMountAsset, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader, protected bool) {
 	pathValue = sanitizeNginxPath(pathValue)
 	options, _ = applications.NormalizeHTTPRouteOptions(options, false, true, applications.HTTPRouteModeOff)
 	if asset.Kind == StaticSourceUploadedFile {
 		b.WriteString("        location = " + pathValue + " {\n")
+		if protected {
+			writeGatewayAuthLocationPreamble(b, "            ")
+		}
 		b.WriteString("            alias " + strings.TrimRight(mountTarget, "/") + "/" + sanitizeNginxPathSegment(asset.Filename) + ";\n")
 		applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", false, inheritedAddHeaders)
 		b.WriteString("        }\n")
@@ -1415,31 +1457,43 @@ func writeStaticLocation(b *strings.Builder, pathValue, mountTarget string, asse
 	target := strings.TrimRight(mountTarget, "/") + "/"
 	if pathValue != "/" && !strings.HasSuffix(pathValue, "/") {
 		b.WriteString("        location = " + pathValue + " {\n")
+		if protected {
+			writeGatewayAuthLocationPreamble(b, "            ")
+		}
 		b.WriteString("            return 301 " + pathValue + "/;\n")
 		b.WriteString("        }\n")
 		pathValue += "/"
 	}
 	b.WriteString("        location " + pathValue + " {\n")
+	if protected {
+		writeGatewayAuthLocationPreamble(b, "            ")
+	}
 	b.WriteString("            alias " + target + ";\n")
 	b.WriteString("            index index.html;\n")
 	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", false, inheritedAddHeaders)
 	b.WriteString("        }\n")
 }
 
-func writeRedirectLocation(b *strings.Builder, pathValue, target string, code int, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader) {
+func writeRedirectLocation(b *strings.Builder, pathValue, target string, code int, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader, protected bool) {
 	pathValue = sanitizeNginxPath(pathValue)
 	code = normalizedRedirectCode(code)
 	options, _ = applications.NormalizeHTTPRouteOptions(options, false, false, applications.HTTPRouteModeOff)
 	b.WriteString("        location " + pathValue + " {\n")
+	if protected {
+		writeGatewayAuthLocationPreamble(b, "            ")
+	}
 	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", false, inheritedAddHeaders)
 	b.WriteString("            return " + strconv.Itoa(code) + " " + target + ";\n")
 	b.WriteString("        }\n")
 }
 
-func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMode string, https bool, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader) {
+func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMode string, https bool, options applications.HTTPRouteOptions, inheritedAddHeaders []applications.HTTPHeader, protected bool) {
 	pathValue = sanitizeNginxPath(pathValue)
 	options, _ = applications.NormalizeHTTPRouteOptions(options, true, true, applications.HTTPRouteWebSocketAuto)
 	b.WriteString("        location " + pathValue + " {\n")
+	if protected {
+		writeGatewayAuthLocationPreamble(b, "            ")
+	}
 	b.WriteString("            proxy_pass " + target + ";\n")
 	if normalizedProxySourceMode(sourceMode) == ProxySourceHide {
 		b.WriteString("            proxy_set_header Host $proxy_host;\n")
@@ -1458,14 +1512,20 @@ func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMod
 	}
 	applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", true, inheritedAddHeaders)
 	applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
+	if protected {
+		writeGatewayAuthCookieIsolation(b, "            ")
+	}
 	b.WriteString("        }\n")
 }
 
-func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRoute, https bool, inheritedAddHeaders []applications.HTTPHeader) {
+func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRoute, https bool, inheritedAddHeaders []applications.HTTPHeader, protected bool) {
 	for _, routePath := range route.Paths {
 		pathValue := sanitizeNginxPath(firstNonEmpty(routePath.Path, "/"))
 		options, _ := applications.NormalizeHTTPRouteOptions(routePath.Options, true, true, applications.HTTPRouteModeOff)
 		b.WriteString("        location " + pathValue + " {\n")
+		if protected {
+			writeGatewayAuthLocationPreamble(b, "            ")
+		}
 		writeApplicationProxyPass(b, route)
 		b.WriteString("            proxy_set_header Host $host;\n")
 		b.WriteString("            proxy_set_header X-Real-IP $remote_addr;\n")
@@ -1477,6 +1537,9 @@ func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRout
 		}
 		applications.WriteNginxHTTPRouteOptionsWithInherited(b, options, "            ", true, inheritedAddHeaders)
 		applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
+		if protected {
+			writeGatewayAuthCookieIsolation(b, "            ")
+		}
 		b.WriteString("        }\n")
 	}
 }
@@ -1510,12 +1573,18 @@ func writeRelayUpstream(b *strings.Builder, relay *proxyRelay, tls bool) {
 	b.WriteString("    }\n")
 }
 
-func writeRelayLocation(b *strings.Builder, domain string, relay *proxyRelay, tls bool, cert *proxycert.Certificate, inheritedAddHeaders []applications.HTTPHeader) {
+func writeRelayLocation(b *strings.Builder, domain string, relay *proxyRelay, tls bool, cert *proxycert.Certificate, inheritedAddHeaders []applications.HTTPHeader, protected bool) {
 	scheme := "http"
 	if tls {
 		scheme = "https"
 	}
 	b.WriteString("        location / {\n")
+	if protected {
+		// relay 的上游是同样开启认证的 origin 网关，不是业务容器：保留
+		// __Host-PGW-* Cookie 供 origin 本地验签，且不在 relay 响应上过滤
+		// Set-Cookie；origin 自己的业务 location 才会剔除凭证并过滤上游。
+		writeGatewayAuthVerifyOnly(b, "            ")
+	}
 	b.WriteString("            proxy_pass " + scheme + "://" + relay.Name + ";\n")
 	b.WriteString("            proxy_set_header Host $host;\n")
 	b.WriteString("            proxy_set_header X-Real-IP $remote_addr;\n")
@@ -1635,6 +1704,9 @@ func (s *Service) loadFacilityRouteDomains(ctx context.Context) ([]FacilityRoute
 		out = append(out, FacilityRouteDomain{
 			Domain:                 row.Domain,
 			Version:                row.Version,
+			AuthEnabled:            row.AuthEnabled,
+			AuthVer:                normalizedAuthVer(row.AuthVer),
+			AuthStrictOffline:      row.AuthStrictOffline,
 			OriginServerIDs:        append([]string(nil), row.OriginServerIDs...),
 			AnyAccess:              anyAccess,
 			Paths:                  paths,
@@ -1652,6 +1724,16 @@ func (s *Service) loadFacilityRouteDomains(ctx context.Context) ([]FacilityRoute
 }
 
 func replaceFacilityRouteDomains(ctx context.Context, exec orm.Executor, domains []FacilityRouteDomain) error {
+	// 整站保存/提交是 delete+insert：先取旧行 auth_ver，保存后必须保留旧值，
+	// 只有显式失效端点才递增 auth_ver。
+	var existing []models.ReverseProxyRoute
+	if err := orm.New(exec).From("reverse_proxy_routes").Select("domain", "auth_ver").Where("app_id=?", proxyApplicationID).All(ctx, &existing); err != nil {
+		return err
+	}
+	authVers := make(map[string]int, len(existing))
+	for _, row := range existing {
+		authVers[strings.ToLower(strings.TrimSpace(row.Domain))] = normalizedAuthVer(row.AuthVer)
+	}
 	if err := orm.New(exec).From("reverse_proxy_routes").Where("app_id=?", proxyApplicationID).Delete(ctx); err != nil {
 		return err
 	}
@@ -1677,6 +1759,14 @@ func replaceFacilityRouteDomains(ctx context.Context, exec orm.Executor, domains
 			CreatedAt:       now,
 			UpdatedAt:       now,
 		}
+		// auth_ver 由服务端维护：新域名从 1 开始，已有域名保留旧值。
+		authVer := 1
+		if previous, ok := authVers[route.Domain]; ok {
+			authVer = previous
+		}
+		route.AuthEnabled = domain.AuthEnabled
+		route.AuthVer = authVer
+		route.AuthStrictOffline = domain.AuthStrictOffline
 		transport := domain.Transport()
 		route.HTTPSEnabled = transport.HTTPS
 		route.HTTP2Enabled = transport.HTTP2
@@ -1859,6 +1949,9 @@ func normalizeInput(in ReverseProxySaveInput) (ReverseProxyConfig, error) {
 			if err != nil {
 				return ReverseProxyConfig{}, err
 			}
+			if isReservedGatewayAuthPath(path.Path) {
+				return ReverseProxyConfig{}, panelerr.Validation("facility_route_path_reserved", "Route path "+gatewayAuthCallbackPath+" is reserved for platform authentication")
+			}
 			if _, exists := seenPaths[path.Path]; exists {
 				return ReverseProxyConfig{}, panelerr.Validation("facility_static_site_path_duplicate", "Reverse proxy route path is duplicated for this domain")
 			}
@@ -1868,6 +1961,9 @@ func normalizeInput(in ReverseProxySaveInput) (ReverseProxyConfig, error) {
 		httpsEnabled, http2Enabled, http3Enabled := proxyTransportPointers(transport)
 		domains = append(domains, FacilityRouteDomain{
 			Domain:                 domain,
+			AuthEnabled:            item.AuthEnabled,
+			AuthVer:                normalizedAuthVer(item.AuthVer),
+			AuthStrictOffline:      item.AuthStrictOffline,
 			OriginServerIDs:        origins,
 			AnyAccess:              anyAccess,
 			Paths:                  paths,

@@ -26,7 +26,7 @@ const (
 
 // proxyImageVersionCommand 是采集运行中入口代理实际版本的命令。结果由 Agent
 // 解析为 nginx/x.y.z 并写入 facility_proxy_image_states.image_version。
-var proxyImageVersionCommand = []string{"nginx", "-v"}
+var proxyImageVersionCommand = []string{proxyNginxBinary, "-v"}
 
 // updateIntervalSleeper 抽象入口代理滚动更新在相邻网关之间的等待。默认实现
 // 是 ctx-aware timer；测试注入即时实现，既能断言间隔又不必真实等待。

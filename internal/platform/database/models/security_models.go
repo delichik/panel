@@ -135,3 +135,58 @@ func (*ProxyIPBan) ExtraIndexDDL() map[string][]string {
 	}
 }
 
+// 以下是网关统一认证模型。它们随 AppModels() 注册并持久化在 app.db（随热备
+// 保存），不在 SecurityDB 中创建；定义保留于此文件仅为减少跨文件移动风险。
+//
+// GatewayAuthSigningKey 对应 gateway_auth_signing_keys（网关认证 JWT 的 RS256
+// 签名密钥）。私钥只以 secretstore 密文保存（assetType=gateway_auth_signing_key，
+// field=private_key）；私钥明文永不落库。状态 active/retired，retired 密钥在
+// expires_at 之前仍会发布公钥，供已签发的短期 Cookie 验证。
+type GatewayAuthSigningKey struct {
+	KID                  string     `orm:"primary_key;not_null;column:kid"`
+	Algorithm            string     `orm:"not_null;default:'RS256'"`
+	PublicKeyPEM         string     `orm:"not_null;column:public_key_pem"`
+	PrivateKeyCiphertext string     `orm:"not_null;column:private_key_ciphertext"`
+	Status               string     `orm:"not_null;default:'active'"`
+	ExpiresAt            *time.Time `orm:"column:expires_at"`
+	CreatedAt            time.Time  `orm:"not_null"`
+	UpdatedAt            time.Time  `orm:"not_null"`
+}
+
+func (*GatewayAuthSigningKey) TableName() string { return "gateway_auth_signing_keys" }
+
+// ExtraIndexDDL 返回签名密钥表的索引：按状态选取活跃密钥，按过期时间裁剪公钥。
+func (*GatewayAuthSigningKey) ExtraIndexDDL() map[string][]string {
+	return map[string][]string{
+		"gateway_auth_signing_keys": {
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_signing_keys_status ON gateway_auth_signing_keys(status, created_at)",
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_signing_keys_expires ON gateway_auth_signing_keys(expires_at)",
+		},
+	}
+}
+
+// GatewayAuthToken 对应 gateway_auth_tokens（已签发网关认证 JWT 的 jti 索引与
+// 吊销状态）。revoked_at 非空表示已吊销；快照只携带未过期的吊销 jti。
+type GatewayAuthToken struct {
+	JTI       string     `orm:"primary_key;not_null;column:jti"`
+	UserID    string     `orm:"not_null;column:user_id"`
+	UG        int64      `orm:"not_null;default:0;column:ug"`
+	Origin    string     `orm:"not_null;default:''"`
+	ExpiresAt time.Time  `orm:"not_null;column:expires_at"`
+	RevokedAt *time.Time `orm:"column:revoked_at"`
+	CreatedAt time.Time  `orm:"not_null;column:created_at"`
+	UpdatedAt time.Time  `orm:"not_null;column:updated_at"`
+}
+
+func (*GatewayAuthToken) TableName() string { return "gateway_auth_tokens" }
+
+// ExtraIndexDDL 返回 jti 索引表的索引：按用户吊销、按过期时间裁剪和快速扫描。
+func (*GatewayAuthToken) ExtraIndexDDL() map[string][]string {
+	return map[string][]string{
+		"gateway_auth_tokens": {
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_tokens_user ON gateway_auth_tokens(user_id, revoked_at)",
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_tokens_expires ON gateway_auth_tokens(expires_at)",
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_tokens_revoked ON gateway_auth_tokens(revoked_at, expires_at)",
+		},
+	}
+}

@@ -76,6 +76,36 @@ func TestOpenRejectsMismatchedEnvKey(t *testing.T) {
 	}
 }
 
+func TestOpenRejectsMissingKeyWhenGatewayAuthSigningKeysAreEncrypted(t *testing.T) {
+	t.Setenv(MasterKeyEnvVar, "")
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataRoot = filepath.Join(dir, "data")
+	cfg.AppDatabase = filepath.Join(dir, "app.db")
+	cfg.MetricsDatabase = filepath.Join(dir, "metrics.db")
+	cfg.CoordinationDatabase = filepath.Join(dir, "coordination.db")
+	cfg.LogDatabase = filepath.Join(dir, "log.db")
+	store, err := storage.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err := Open(cfg, store.AppDB()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppDB().Exec(`
+		INSERT INTO gateway_auth_signing_keys(kid, algorithm, public_key_pem, private_key_ciphertext, status, created_at, updated_at)
+		VALUES('kid-test', 'RS256', 'public', 'ciphertext', 'active', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(MasterKeyPath(cfg.DataRoot)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(cfg, store.AppDB()); err == nil {
+		t.Fatal("expected missing master key to fail when gateway-auth signing keys are encrypted")
+	}
+}
+
 func TestOpenRejectsMissingKeyWhenDNSCredentialsAreEncrypted(t *testing.T) {
 	t.Setenv(MasterKeyEnvVar, "")
 	dir := t.TempDir()

@@ -429,7 +429,7 @@ func (r *serviceRuntimeReconciler) ResolveExecution(ctx context.Context, req con
 		}
 		out = applyFacilityProxyImageVersionGuard(out, agentcontract.RuntimeReconcileRequest{
 			Spec:                spec,
-			ImageVersionCommand: []string{"nginx", "-v"},
+			ImageVersionCommand: []string{facilityProxyNginxBinary, "-v"},
 		}, *result.Result)
 	}
 	return out, true, nil
@@ -509,8 +509,8 @@ func applyFacilityProxyImageVersionGuard(out controlplane.ReconcileResponse, inp
 }
 
 var (
-	proxyImageTagMinorPattern = regexp.MustCompile(`:(\d+\.\d+)(?:\.\d+)?-`)
-	proxyImageVersionPattern    = regexp.MustCompile(`nginx/(\d+\.\d+)`)
+	proxyImageTagMinorPattern = regexp.MustCompile(`:(\d+\.\d+)(?:\.\d+)*(?:-|$|@)`)
+	proxyImageVersionPattern  = regexp.MustCompile(`(?:nginx|openresty)/(\d+\.\d+)`)
 )
 
 func proxyImageMinorFromReference(reference string) string {
@@ -528,7 +528,6 @@ func proxyImageMinorFromVersionOutput(output string) string {
 	}
 	return ""
 }
-
 
 func (r *serviceRuntimeReconciler) recordExecutionGap(ctx context.Context, req controlplane.ReconcileRequestRPC, operationID string, resources []activitylog.Resource, epoch string, from, to int64) error {
 	logCtx := logging.Ensure(ctx, logging.Context{

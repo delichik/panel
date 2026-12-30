@@ -74,6 +74,10 @@ const (
 	// 威胁分类聚合上报（AgentReport.proxy_security）。可选能力，不进入
 	// RequiredCapabilities。
 	CapabilityProxySecurity = "proxy-security"
+	// CapabilityGatewayAuth 表示 Agent 支持网关统一认证：接收策略快照、本地
+	// Unix Socket 验签与登录事务、经 report stream 向 Panel 请求事务/换码。
+	// 可选能力，旧 Agent 缺失时 Panel 不得向其下发启用了平台认证的路由。
+	CapabilityGatewayAuth = "gateway-auth"
 
 	PrepareRestartStateHoldOn = "holdon"
 	PrepareRestartStateReady  = "ready"
@@ -614,4 +618,22 @@ type SSHFailures struct {
 	Items     []SSHFailure `json:"items"`
 	Since     time.Time    `json:"since"`
 	Truncated bool         `json:"truncated"`
+}
+
+// RuntimeHTTPTunnelOpen identifies a managed container port that Panel wants to
+// reach through an Agent-local tunnel for a temporary HTTP mapping.
+type RuntimeHTTPTunnelOpen struct {
+	ApplicationID string `json:"applicationId"`
+	InstanceID    string `json:"instanceId"`
+	ContainerName string `json:"containerName"`
+	Port          int    `json:"port"`
+}
+
+// RuntimeHTTPTunnel is a bidirectional byte stream between Panel and a
+// container port. Recv returns io.EOF after the Agent side closes.
+type RuntimeHTTPTunnel interface {
+	Send([]byte) error
+	Recv() ([]byte, error)
+	CloseSend() error
+	Close() error
 }

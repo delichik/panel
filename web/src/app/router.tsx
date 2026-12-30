@@ -14,6 +14,7 @@ import AppShell from '@/components/layout/AppShell';
 import RoutePageFallback from '@/components/layout/RoutePageFallback';
 import { defaultLandingPath } from '@/components/layout/navModel';
 import { pageKeyForPath } from '@/components/layout/routeMeta';
+import { isGatewayAuthorizeRedirect } from '@/pages/auth/loginRedirect';
 import { useSessionStore } from '@/stores/session';
 import { lazyPage } from './lazyPage';
 import { pageLoaders } from './pageLoaders';
@@ -96,7 +97,13 @@ function PublicGate() {
   }
   if (setupRequired) return <Navigate to="/setup" replace />;
   if (location.pathname === '/login' && session.authenticated && !session.mustChangePassword) {
-    return <Navigate to={defaultLandingPath(session.can)} replace />;
+    const redirect = new URLSearchParams(location.search).get('redirect') ?? '';
+    // Gateway authorization requires a fresh, path-scoped SSO cookie. A user
+    // who already has an in-memory session from before the cookie existed must
+    // be allowed to sign in again instead of being bounced to the landing page.
+    if (!isGatewayAuthorizeRedirect(redirect)) {
+      return <Navigate to={defaultLandingPath(session.can)} replace />;
+    }
   }
   return <Outlet />;
 }

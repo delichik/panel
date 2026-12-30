@@ -20,6 +20,7 @@ import (
 	"panel/internal/modules/containers"
 	modevents "panel/internal/modules/events"
 	"panel/internal/modules/facilityapps"
+	"panel/internal/modules/gatewayauth"
 	"panel/internal/modules/identity"
 	"panel/internal/modules/keyassets"
 	"panel/internal/modules/networkprobe"
@@ -169,7 +170,33 @@ func New(cfg config.Config) (*App, error) {
 			_ = cacheSvc.Close()
 		}
 	}()
-	authSvc, err := auth.NewService(store.AppDB(), cfg, settingsSvc, auth.WithCache(cacheSvc), auth.WithSecretStore(secretStore))
+	var gatewayAuthSvc *gatewayauth.Service
+	authSvc, err := auth.NewService(store.AppDB(), cfg, settingsSvc,
+		auth.WithCache(cacheSvc),
+		auth.WithSecretStore(secretStore),
+		auth.WithSessionLifecycleHook(func(ctx context.Context, userID string, all bool) error {
+			if gatewayAuthSvc == nil {
+				return nil
+			}
+			if all {
+				return gatewayAuthSvc.RevokeAllTokens(ctx)
+			}
+			return gatewayAuthSvc.RevokeUserTokens(ctx, userID)
+		}),
+	)
+	if err != nil {
+		_ = store.Close()
+		return nil, err
+	}
+	gatewayAuthSvc, err = gatewayauth.NewService(store.AppDB(), secretStore, authSvc,
+		gatewayauth.WithPanelAuthorizeBase(func() string {
+			domain := strings.TrimSpace(settingsSvc.Runtime().Panel.Domain)
+			if domain == "" {
+				return ""
+			}
+			return "https://" + domain
+		}),
+	)
 	if err != nil {
 		_ = store.Close()
 		return nil, err
@@ -278,6 +305,12 @@ func New(cfg config.Config) (*App, error) {
 		facilityapps.WithSSHExecutor(executor),
 		facilityapps.WithImageResolver(imageResolver),
 	)
+	// 网关统一认证与入口配置互相消费只读策略：Facility 提供域名归属与节点
+	// 能力/连通状态，gatewayauth 提供签发/吊销/ACK 状态。二者在后端构造完成
+	// 后双向注入，避免模块构造期循环依赖。
+	gatewayAuthSvc.SetMembership(facilitySvc)
+	gatewayAuthSvc.SetNodeSource(facilitySvc)
+	facilitySvc.SetGatewayAuthStatusProvider(gatewayAuthSvc)
 	serverSvc.SetDNSSyncTrigger(facilitySvc.SyncServersDNSEntries)
 	// 节点删除后入口代理与存储共享必须按修剪后的配置重新渲染。
 	serverSvc.SetServerReferenceReconciler(facilitySvc)
@@ -357,6 +390,7 @@ func New(cfg config.Config) (*App, error) {
 	facilitySvc.SetSecurityDB(store.SecurityDB())
 	reportCollector.SetSSHAccess(sshAccessSvc)
 	reportCollector.SetProxySecurity(facilitySvc)
+	reportCollector.SetGatewayAuth(gatewayAuthSvc)
 	// 指标采集范围与间隔由设施按服务器下发；未注入时采集链路回退 enabled/60s。
 	reportCollector.SetMetricsFacility(metricsFacility)
 	a := &App{
@@ -377,6 +411,9 @@ func New(cfg config.Config) (*App, error) {
 		settings:       settingsSvc,
 		keyAssets:      keyAssetSvc,
 	}
+	// 受路径限制的平台 SSO Cookie 仅由该授权入口消费；务必注册在 SPA 兜底
+	// 路由与通用鉴权中间件之外，由 Handler 自身校验 Cookie。
+	a.mux.HandleFunc("GET /api/v1/gateway-auth/authorize", gatewayAuthSvc.Handler().Authorize)
 	diagnosticsSvc.SetClearRuntimeDataHook(a.clearRuntimeData)
 	checkCtx, checkCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	checkDone := make(chan struct{})

@@ -6,6 +6,7 @@ import { Button, FormField, InfoBar, Input, SegmentedControl, useErrorDialog } f
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import AuthLayout, { AuthBrand } from './AuthLayout';
+import { redirectAfterLogin } from './loginRedirect';
 import './auth.css';
 
 type LoginMode = 'password' | 'credential';
@@ -169,7 +170,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await session.signInWithCredential(token);
-      await navigate(safeRedirect(query.get('redirect')));
+      await redirectAfterLogin(safeRedirect(query.get('redirect')), (to) => navigate(to));
     } catch (err) {
       notifyError(messageOf(err, t('auth.signInFailed')), err);
       if (mountedRef.current) setCredentialToken('');
@@ -200,7 +201,7 @@ export default function LoginPage() {
         setFieldErrors({});
         return;
       }
-      await navigate(safeRedirect(query.get('redirect')));
+      await redirectAfterLogin(safeRedirect(query.get('redirect')), (to) => navigate(to));
     } catch (err) {
       notifyError(messageOf(err, t('auth.signInFailed')), err);
       if (mountedRef.current) setPassword('');
@@ -238,7 +239,8 @@ export default function LoginPage() {
         currentPassword,
         newPassword,
       });
-      await navigate('/login?changed=1');
+      const redirect = query.get('redirect');
+      await navigate(redirect ? `/login?changed=1&redirect=${encodeURIComponent(redirect)}` : '/login?changed=1');
     } catch (err) {
       notifyError(messageOf(err, t('auth.changePasswordFailed')), err);
     } finally {

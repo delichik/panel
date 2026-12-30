@@ -54,6 +54,12 @@ export interface ReverseProxyRule {
   customServerDirectives?: string[];
   /** Per-domain security overrides (security headers, rate limits, IP access control). */
   security?: ReverseProxySecurityPolicy;
+  /** Require Seamark platform access authentication on this route's domain. */
+  authEnabled?: boolean;
+  /** Server-managed authentication policy version; echoed back on save, bumped only by forced invalidation. */
+  authVer?: number;
+  /** Offline policy: false = up to 5 minutes offline grace, true = deny as soon as the platform is unreachable. */
+  authStrictOffline?: boolean;
 }
 
 export type SecurityOverrideMode = '' | 'inherit' | 'off' | 'custom';

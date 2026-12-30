@@ -300,6 +300,7 @@ export function saveInputFromDraft(draft: ApplicationDraftUi): ApplicationSaveIn
     // sends the user-arranged priority order for primary_backup.
     reverseProxy: cloneProxyRules(draft.reverseProxy).map((rule) => ({
       ...withDomainTransportOverrides(rule),
+      ...gatewayAuthSaveFields(rule),
       originServerIds: [] as string[],
       anyAccess: { ...rule.anyAccess, primaryOriginServerId: '', originNoServe: Boolean(rule.anyAccess?.enabled && rule.anyAccess?.originNoServe) },
       customServerDirectives: normalizedCustomDirectives(rule.customServerDirectives, 'server') ?? [...(rule.customServerDirectives ?? [])],
@@ -320,6 +321,7 @@ export function validateApplicationDraft(draft: ApplicationDraftUi): FieldErrors
   if (draft.ports.some((row) => row.openFirewall && !row.staticPort.trim())) errors.ports = 'applicationsPage.validationFirewallStaticPort';
   if (draft.mounts.some((row) => !row.target.trim())) errors.mounts = 'applicationsPage.validationMounts';
   if (draft.reverseProxy.some((rule) => !rule.domain.trim() || !rule.targetPort || !rule.paths.length || rule.paths.some((path) => !path.path.trim()))) errors.reverseProxy = 'applicationsPage.validationReverseProxyRule';
+  if (draft.reverseProxy.some((rule) => rule.authEnabled === true && rule.httpsEnabled === false)) errors.gatewayAuth = 'gatewayAuth.httpsRequired';
   if (draft.reverseProxy.some((rule) => !isValidDomainHttpPortMode(rule.httpPortMode))) errors.httpPortMode = 'applicationsPage.validationHttpPortMode';
   if (draft.reverseProxy.some((rule) => !isValidDomainClientMaxBodySize(rule.clientMaxBodySize))) errors.clientMaxBodySize = 'applicationsPage.transport.clientMaxBodySizeInvalid';
   const directiveError = firstCustomDirectiveError(draft.reverseProxy.flatMap((rule) => rule.customServerDirectives ?? []), 'server');
@@ -373,6 +375,7 @@ export function validateFacilityDraft(draft: FacilityDraftUi): FieldErrors {
   if (draft.domains.some((domain) => !domain.paths.length)) errors.paths = 'applicationsPage.validationPaths';
   if (draft.domains.some((domain) => !isValidDomainHttpPortMode(domain.httpPortMode))) errors.httpPortMode = 'applicationsPage.validationHttpPortMode';
   if (draft.domains.some((domain) => !isValidDomainClientMaxBodySize(domain.clientMaxBodySize))) errors.clientMaxBodySize = 'applicationsPage.transport.clientMaxBodySizeInvalid';
+  if (draft.domains.some((domain) => domain.authEnabled === true && domain.httpsEnabled === false)) errors.gatewayAuth = 'gatewayAuth.httpsRequired';
   const directiveError = firstCustomDirectiveError(draft.domains.flatMap((domain) => domain.customServerDirectives ?? []), 'server');
   if (directiveError) errors.customDirectives = directiveError;
   return errors;
@@ -600,6 +603,32 @@ function withDomainTransportOverrides<T extends DomainTransportOverridesInput>(d
 }
 
 /* ------------------------------------------------------------------------- */
+/* Platform access authentication (gateway-auth) fields shared by facility    */
+/* domains and application reverse-proxy rules.                              */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Server-managed auth policy version. Older payloads may omit it (or send 0);
+ * new drafts start at 1 and existing records echo their loaded version back.
+ */
+export function normalizeGatewayAuthVer(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 1;
+}
+
+/** Normalized gateway-auth fields always carried by save payloads. */
+export function gatewayAuthSaveFields(input: {
+  authEnabled?: boolean;
+  authVer?: number;
+  authStrictOffline?: boolean;
+}): { authEnabled: boolean; authVer: number; authStrictOffline: boolean } {
+  return {
+    authEnabled: input.authEnabled === true,
+    authVer: normalizeGatewayAuthVer(input.authVer),
+    authStrictOffline: input.authStrictOffline === true,
+  };
+}
+
+/* ------------------------------------------------------------------------- */
 /* Entrance-proxy image rolling-update node interval (settings partition).    */
 /* ------------------------------------------------------------------------- */
 
@@ -746,6 +775,7 @@ export function makeProxyRule(): ReverseProxyRule {
     httpPortMode: '',
     clientMaxBodySize: '',
     customServerDirectives: [],
+    ...gatewayAuthSaveFields({}),
   };
 }
 
@@ -777,6 +807,7 @@ export function makeFacilityDomain(): FacilityRouteDomain {
     httpPortMode: '',
     clientMaxBodySize: '',
     customServerDirectives: [],
+    ...gatewayAuthSaveFields({}),
   };
 }
 
@@ -799,6 +830,7 @@ export function cloneProxyRules(rules: ReverseProxyRule[]) {
       httpPortMode: domainHttpPortMode(rule),
       clientMaxBodySize: domainClientMaxBodySize(rule),
       customServerDirectives: [...(rule.customServerDirectives ?? [])],
+      ...gatewayAuthSaveFields(rule),
     };
     const hsts = hstsEnabledFromMode(domainHstsMode(rule));
     if (hsts !== undefined) cloned.hstsEnabled = hsts;
@@ -855,6 +887,7 @@ export function cloneFacilityDomain(domain: FacilityRouteDomain): FacilityRouteD
     ...switches,
     httpPortMode: domainHttpPortMode(domain),
     clientMaxBodySize: domainClientMaxBodySize(domain),
+    ...gatewayAuthSaveFields(domain),
     ...(domain.security ? { security: JSON.parse(JSON.stringify(domain.security)) } : {}),
     customServerDirectives: [...(domain.customServerDirectives ?? [])],
   };
@@ -915,6 +948,9 @@ export function validateFacilityRecordDraft(draft: FacilityRouteDomain, gateways
   if (!isValidDomainClientMaxBodySize(draft.clientMaxBodySize)) {
     errors.clientMaxBodySize = 'applicationsPage.transport.clientMaxBodySizeInvalid';
   }
+  if (draft.authEnabled === true && draft.httpsEnabled === false) {
+    errors.gatewayAuth = 'gatewayAuth.httpsRequired';
+  }
   const directiveError = firstCustomDirectiveError(draft.customServerDirectives ?? [], 'server');
   if (directiveError) errors.customDirectives = directiveError;
   return errors;
@@ -957,6 +993,7 @@ function domainTransportSignature(domain: FacilityRouteDomain) {
     httpPortMode: domainHttpPortMode(domain),
     hstsMode: domainHstsMode(domain),
     clientMaxBodySize: domainClientMaxBodySize(domain),
+    ...gatewayAuthSaveFields(domain),
     directives: normalizedCustomDirectives(domain.customServerDirectives, 'server') ?? [...(domain.customServerDirectives ?? [])],
   };
 }

@@ -508,9 +508,9 @@
 
 - **前置**：域名可能匹配域名证书、自签用户域证书或无证书。
 - **动作**：构建每节点 Nginx runtime spec（拼装所有相关配置记录）。
-- **结果**：入口网关镜像由 Panel 受管：固定标签线 `nginx:1.28-alpine`（补丁版本按 `FAC-RP-014` 自动更新，minor/major 仅随 Panel 发布显式改线），用户不可配置镜像；主配置目录只读挂载 `/etc/panel-nginx`，证书独立 `/etc/panel-certs`。每域名按自身 HTTPS 开关与证书匹配决定是否生成 443：域名证书优先，其次匹配自签，`httpsEnabled=false` 或无证书时仅生成 80；证书 managed files 只为实际启用 HTTPS 的域名下发。HTTP/2、HTTP/3 为每域名开关（默认 H2 开、H3 关），HTTP/3 生成 `listen 443 quic`/`http3 on`/`quic_retry on`/`Alt-Svc`，依赖容器发布 UDP 443 与 UFW 放行；`ssl_early_data` 不再输出。80 与 443 顶层指令支持每域名 `custom_server_directives`、http 块支持 `customHttpDirectives`（同名覆盖、其余追加，见 `FAC-RP-017`）。AnyAccess 中继回源 HTTPS 时 `proxy_ssl_verify on`，公共/ACME 信任锚只读绑定宿主 `/etc/ssl/certs/ca-certificates.crt`（`mount.type=host`），不得把 CA 包写入仓库或 managed files；自签中继用独立 `trusted.pem`。静态内容来自各记录私有 managed files。非 80→443 重定向 server 统一通过 `error_page 502 503 504 @panel_upstream_unavailable` 托管网关上游故障页（不拦截源站 404/500）；`@panel_upstream_unavailable` 启用 `ssi on` 并返回 `X-Request-Id: $request_id` 与 `Cache-Control: no-store`，同时主配置 `log_format main` 追加 `req_id=$request_id` 便于日志关联；故障页采用中性 Seamark UI 风格（浅/深跟随访客浏览器系统，不耦合 Panel 后台外观，不暴露内网容器名或上游地址），按状态码区分 502/503/504 原因、展示三段链路示意（浏览器 → 入口网关 → 源站服务）、请求 ID、发生时间（本地 + UTC）及重试/复制诊断信息操作。
+- **结果**：入口网关镜像由 Panel 受管：固定标签线 `openresty/openresty:1.27.1.2-alpine`（补丁版本按 `FAC-RP-014` 自动更新，minor/major 仅随 Panel 发布显式改线），用户不可配置镜像；容器以 `nobody` worker 运行，主配置目录只读挂载 `/etc/panel-nginx`，证书独立 `/etc/panel-certs`，宿主 `/run/panel-gateway-auth` 同路径挂载给受保护域名的 Agent Unix Socket。每域名按自身 HTTPS 开关与证书匹配决定是否生成 443：域名证书优先，其次匹配自签，`httpsEnabled=false` 或无证书时仅生成 80；证书 managed files 只为实际启用 HTTPS 的域名下发。HTTP/2、HTTP/3 为每域名开关（默认 H2 开、H3 关），HTTP/3 生成 `listen 443 quic`/`http3 on`/`quic_retry on`/`Alt-Svc`，依赖容器发布 UDP 443 与 UFW 放行；`ssl_early_data` 不再输出。80 与 443 顶层指令支持每域名 `custom_server_directives`、http 块支持 `customHttpDirectives`（同名覆盖、其余追加，见 `FAC-RP-017`）。AnyAccess 中继回源 HTTPS 时 `proxy_ssl_verify on`，公共/ACME 信任锚只读绑定宿主 `/etc/ssl/certs/ca-certificates.crt`（`mount.type=host`），不得把 CA 包写入仓库或 managed files；自签中继用独立 `trusted.pem`。静态内容来自各记录私有 managed files。非 80→443 重定向 server 统一通过 `error_page 502 503 504 @panel_upstream_unavailable` 托管网关上游故障页（不拦截源站 404/500）；`@panel_upstream_unavailable` 启用 `ssi on` 并返回 `X-Request-Id: $request_id` 与 `Cache-Control: no-store`，同时主配置 `log_format main` 追加 `req_id=$request_id` 便于日志关联；故障页采用中性 Seamark UI 风格（浅/深跟随访客浏览器系统，不耦合 Panel 后台外观，不暴露内网容器名或上游地址），按状态码区分 502/503/504 原因、展示三段链路示意（浏览器 → 入口网关 → 源站服务）、请求 ID、发生时间（本地 + UTC）及重试/复制诊断信息操作。
 - **失败**：不得覆盖镜像 `/etc/nginx` 或单文件 bind 主配置；HTTPS 关闭的域名不得残留其 443 server/证书文件；HTTP/3 未发布 UDP 443 时不得宣告 Alt-Svc。
-- **不变量**：主配置显式 `nginx -c /etc/panel-nginx/nginx.conf`；父目录 0755、上传文件 0644；中继 TLS 校验不得关闭；公共 CA 仅来自宿主系统信任库；证书匹配规则与 `routeSummaries` 同源。
+- **不变量**：主配置显式 `/usr/local/openresty/nginx/sbin/nginx -c /etc/panel-nginx/nginx.conf`（容器主进程、`-t` 校验、reload、版本采集与镜像预检使用同一 OpenResty 路径）；父目录 0755、上传文件 0644；中继 TLS 校验不得关闭；公共 CA 仅来自宿主系统信任库；证书匹配规则与 `routeSummaries` 同源。
 - **验证**：proxy spec mounts/TLS/static serving tests；`TestRenderAnyAccessRelayTLSUsesPublicCABundleNotLeaf`；`TestRelayTrustedCertificatePathUsesHostCABundleForDomainCerts`；每域名传输开关渲染矩阵与证书文件 gating 测试；`TestContainerProxyTargetDefersUpstreamResolution`（断言 `502 503 504`、`ssi on`、`X-Request-Id`、`req_id=$request_id` 与页面双语/状态码内容）。
 
 ### FAC-RP-009 代理平面 recreate 与配置平面 reload
@@ -565,12 +565,12 @@
 - **前置**：入口代理设施已配置至少一个网关；Panel 可访问 registry（解析受管标签 digest）；全局设置页「自动更新 → 应用更新」与设施 `imageAutoUpdateEnabled` 可能开启或关闭。
 - **动作**：周期检查任务（默认 6h）、手动 `POST /api/v1/facility-apps/reverse-proxy/image/check`、手动 `POST /api/v1/facility-apps/reverse-proxy/image/update`、或自动更新协调任务调用。
 - **结果**：
-  - 检查任务解析受管标签（`nginx:1.28-alpine`）的 registry digest，逐网关对比容器实际运行镜像 digest（Agent 容器/镜像事实），状态持久化于 `facility_proxy_image_states`（每网关一行：reference/target/observed/previous digest、status、lastError、checkedAt、pinned、autoUpdateFailures/failedDigest）并投影到隐藏应用 `image_*` 列与 `image_updates` 缓存。
+  - 检查任务解析受管标签（`openresty/openresty:1.27.1.2-alpine`）的 registry digest，逐网关对比容器实际运行镜像 digest（Agent 容器/镜像事实），状态持久化于 `facility_proxy_image_states`（每网关一行：reference/target/observed/previous digest、status、lastError、checkedAt、pinned、autoUpdateFailures/failedDigest）并投影到隐藏应用 `image_*` 列与 `image_updates` 缓存。
   - 有可用更新且两处开关均开启时逐节点滚动：预拉取 → 写入该节点 target digest（仅该节点 spec hash 变化）→ 触发该节点代理平面 recreate（先拉后建）→ 等待 Job 终态 → 复核运行 digest → 继续下一节点；单节点失败中止滚动，其余节点保持旧版本继续服务。
-  - 小版本自动：受管标签线内 digest 变化即自动更新；跨 minor/major 不自动（仅 Panel 发布显式改线）；P1 预检 `nginx -v` 版本线不符时拒绝。
+  - 小版本自动：受管标签线内 digest 变化即自动更新；跨 minor/major 不自动（仅 Panel 发布显式改线）；P1 预检 `/usr/local/openresty/nginx/sbin/nginx -v`（解析 `openresty/x.y.z` 或 `nginx/x.y.z`）版本线不符时拒绝。
   - **回滚/pinned（P1）**：`POST .../image/rollback`（`{serverIds?,confirm:true,digest?}`，digest 缺省取该节点 previous_digest）走同一预拉取→切换→校验流程；成功后节点 `pinned=true`、自动更新暂停；`POST .../image/resume` 清除 pinned 并恢复自动更新；无 previous digest/非网关/缺确认返回稳定错误。
   - **失败退避（P1）**：同一目标 digest 自动更新连续失败达 3 次后暂停该节点自动更新（状态投影含失败次数与失败 digest），手动检查/更新/回滚成功后清零并可再次自动更新。
-  - **实际版本展示（P2）**：检查任务通过 Agent 在运行容器内执行 `nginx -v`（RuntimeStatus 可选版本命令）采集实际 nginx 版本并持久化到 `facility_proxy_image_states.image_version`；GET 的 `image` 投影按网关返回 `imageVersion`（聚合取首个非空），前端在镜像卡片与逐网关行展示；采集失败/旧 Agent 为空显示不可用，不得伪造版本。
+  - **实际版本展示（P2）**：检查任务通过 Agent 在运行容器内执行 `/usr/local/openresty/nginx/sbin/nginx -v`（RuntimeStatus 可选版本命令）采集实际网关版本并持久化到 `facility_proxy_image_states.image_version`；GET 的 `image` 投影按网关返回 `imageVersion`（聚合取首个非空），前端在镜像卡片与逐网关行展示；采集失败/旧 Agent 为空显示不可用，不得伪造版本。
 - **失败**：registry 不可达/超时软失败（保留旧状态与错误，不伪造最新）；节点离线/Agent 不兼容/容器缺失为 unknown 并带原因；拉取失败旧容器继续服务；更新失败保留错误与节点容器证据，不把失败显示为最新；不得在 GET 中触发远端调用。Panel 的 digest 解析可按 `SET-RUN-024` 配置仓库/镜像主机（仍走 `/v2/<repo>/manifests/<tag>`，Bearer 流程不变）；该配置只影响 Panel 出口检查，不改写镜像引用，也不改变节点 Docker 拉取。
 - **不变量**：每节点 target digest 只影响该节点 spec hash；不得引入用户可编辑镜像；手动更新不受对象开关限制；自动更新必须同时满足全局设置开关、计划时间与 `imageAutoUpdateEnabled`；成功路径不得形成自我触发循环。
 - **边界**：无网关、无证书/离线、并发检查/更新（互斥或去重）、重复触发幂等、旧库无状态行（首次检查补齐）、P1 回滚到 previous digest 后 pinned 暂停自动更新。
@@ -647,6 +647,24 @@
 - **失败**：旧 Agent 缺失 `proxy-security` 能力时不影响兼容性判定，也不覆盖既有安全事件；`SecurityDB` 不可用时返回稳定错误码 `facility_security_unavailable`。
 - **不变量**：`proxy_security_events` 与 `proxy_ip_bans` 独立存放于 `security.db`；升级旧 alpha 库时自动建表且全部规则默认 `observe`。
 - **验证**：`TestParseAccessLogLineAndClassify`、`TestDetectorThresholdAndIgnoreLists`、`TestPerCategoryObserveVsAutoBanAndManualBanProtection`。
+
+### FAC-RP-023 入口域名平台访问认证配置与状态
+
+- **前置**：设施域名记录或应用反代规则具备 `authEnabled`、`authVer`、`authStrictOffline`；域名可能尚未有效 HTTPS、目标网关 Agent 能力可能不足。
+- **动作**：保存/编辑记录，显式调用 `POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/invalidate` 或 `GET /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/status`。
+- **结果**：三字段持久化于 `reverse_proxy_routes`（默认关闭/版本 1/普通宽限），普通保存、编辑会话提交、应用整应用替换与设施整站保存必须保留既有 `auth_ver`；只有显式失效端点原子递增 `auth_ver` 与记录 `version` 并触发受影响网关配置 reload。开启认证要求该域名 `effectiveHTTPS=true`（HTTPS 开关开且有匹配证书），否则拒绝 `gateway_auth_https_required`；`/_platform/auth/callback` 不得作为业务路径或通配路径规则被占用。状态端点返回每个实际 serve 该域名的网关节点 `serverId/serverName/status`，状态为 `active/syncing/incompatible/offline/failed` 之一，并携带已应用 `authVer`；读取只基于本地 traits 与 Agent ACK，不调用远端。
+- **失败**：任一实际 serve 该域名的网关能力集合不含 `gateway-auth` 时，开启/保存返回 `gateway_auth_agent_capability_missing`（details 含 serverIds）；`authVer` 不得被普通编辑、回滚或旧消息回退。
+- **不变量**：不改一域名一归属；关闭认证时存量入口渲染与访问行为不变；开启后该域名下不存在单路径公开降级。
+- **验证**：设施/应用字段往返、整表替换 `auth_ver` 稳定、失效+reload、状态枚举、能力不足拒绝、HTTPS 与保留路径校验测试。
+
+### FAC-RP-024 受管网关 OpenResty 认证渲染与 Cookie 隔离
+
+- **前置**：至少一个域名开启平台访问认证，且其服务网关运行支持 `gateway-auth` 的 Agent；受管镜像与命令为 OpenResty 路线（`FAC-RP-008/014` 同步更新）。
+- **动作**：构建运行时 spec 与 Nginx 配置，向网关容器挂载宿主 `/run/panel-gateway-auth`；浏览器经 HTTPS 访问受保护域名。
+- **结果**：受保护 host 与业务 location 生成 `auth_request` 校验、Cookie 单向过滤（转发业务上游前剔除全部 `__Host-PGW-*`）、响应方向 Lua 过滤业务上游 `Set-Cookie` 保留业务多条 Cookie、`proxy_cache off`、`error_page 401 = @pgw_login` 与 `@pgw_login`/回调精确 location；AnyAccess relay→origin 网关属于网关间内部转发，relay 执行校验后保留 PGW Cookie 供 origin 再次验签且不做响应 Cookie 过滤，避免 401 循环；回调关闭访问日志或使用无查询串格式。缺失凭证时仅顶层 GET 导航走登录跳转，其余返回 401；业务源站 401/403 与 `WWW-Authenticate` 保持透传；认证子请求失败映射 500→503 fail-closed 页面，不改变业务源站自身 500；受保护/回调 location 继承 server 级安全响应头；登录流程响应以 `pgw=denied` 标记避免威胁检测误封。自定义 server 指令不得移除认证跳转、内部认证或回调 location。
+- **失败**：Agent 无策略/密钥、超时或 socket 不可用时受保护入口返回 503 fail-closed；旧 Agent 不下发新认证路由并在管理中显示能力不足，不得回退匿名访问。
+- **不变量**：业务源站永远收不到 `__Host-PGW-*` 且不能写入/删除该前缀（origin 网关的内部转发例外保留凭证，但 origin 转发到业务容器前必须剥离）；普通未开启认证的域名不生成认证 location。
+- **验证**：渲染断言（镜像/命令/mount、认证 location、Lua 过滤、日志脱敏、安全头与上游状态透传）、Cookie 双向过滤与 fail-closed 单测。
 
 ## 8. 存储共享设施
 

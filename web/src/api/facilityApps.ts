@@ -10,6 +10,7 @@ import type {
   FacilityEditSession,
   FacilityRouteDomain,
   FacilitySettingsSaveInput,
+  GatewayAuthStatus,
   ProxyImageActionResponse,
   ProxyImageRollbackInput,
   ProxyImageState,
@@ -148,6 +149,19 @@ export const reverseProxyFacilityApi = {
       return apiClient.post<void>(`/facility-apps/reverse-proxy/config-records/${id(recordId)}/apply`, { serverIds: [...serverIds] });
     }
     return apiClient.post<void>(`/facility-apps/reverse-proxy/config-records/${id(recordId)}/apply`);
+  },
+  /** Node-level platform-auth rollout status for one committed config record (recordId is the domain). */
+  getGatewayAuthStatus(recordId: string, options?: ApiRequestOptions) {
+    return apiClient.get<GatewayAuthStatus>(
+      `/facility-apps/reverse-proxy/config-records/${id(recordId)}/gateway-auth/status`,
+      options,
+    );
+  },
+  /** Force all platform-access sessions/tokens for this domain to become invalid (bumps authVer). */
+  invalidateGatewayAuth(recordId: string) {
+    return apiClient.post<ConfigRecord>(
+      `/facility-apps/reverse-proxy/config-records/${id(recordId)}/gateway-auth/invalidate`,
+    );
   },
   reconcile(input?: ReverseProxyReconcileInput) {
     return apiClient.post<{ config: ReverseProxyConfig }>('/facility-apps/reverse-proxy/reconcile', input ?? {});

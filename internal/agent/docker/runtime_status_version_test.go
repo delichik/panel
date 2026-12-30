@@ -197,6 +197,8 @@ func TestParseImageVersion(t *testing.T) {
 		{name: "nginx version line", output: "nginx version: nginx/1.28.0\n", want: "1.28.0"},
 		{name: "stderr and stdout mixed", output: "built by gcc\nnginx version: nginx/1.27.5\n", want: "1.27.5"},
 		{name: "four component version", output: "nginx version: nginx/1.25.3.1\n", want: "1.25.3.1"},
+		{name: "openresty version line", output: "nginx version: openresty/1.27.1.2\n", want: "1.27.1.2"},
+		{name: "openresty stderr mixed", output: "built by gcc\nnginx version: openresty/1.27.1.2 build\n", want: "1.27.1.2"},
 		{name: "uppercase prefix", output: "NGINX/1.30.0\n", want: "1.30.0"},
 		{name: "no version", output: "nginx: [emerg] unknown directive\n", want: ""},
 		{name: "empty output", output: "", want: ""},

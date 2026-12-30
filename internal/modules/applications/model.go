@@ -109,11 +109,17 @@ type ImageUpdateTarget struct {
 }
 
 type ReverseProxyRule struct {
-	Domain          string             `json:"domain"`
-	TargetPort      int                `json:"targetPort"`
-	OriginServerIDs []string           `json:"originServerIds"`
-	AnyAccess       AnyAccessConfig    `json:"anyAccess"`
-	Paths           []ReverseProxyPath `json:"paths"`
+	Domain     string `json:"domain"`
+	TargetPort int    `json:"targetPort"`
+	// AuthEnabled/AuthVer/AuthStrictOffline 是平台访问认证（gateway-auth）
+	// 域级策略。AuthVer 读取回填；新草稿为 0 时由服务端归一为 1，普通保存
+	// 保留旧 auth_ver，只有设施显式失效端点递增。
+	AuthEnabled       bool               `json:"authEnabled"`
+	AuthVer           int                `json:"authVer,omitempty"`
+	AuthStrictOffline bool               `json:"authStrictOffline"`
+	OriginServerIDs   []string           `json:"originServerIds"`
+	AnyAccess         AnyAccessConfig    `json:"anyAccess"`
+	Paths             []ReverseProxyPath `json:"paths"`
 	// 每域名传输开关（FAC-RP-017）。nil 表示客户端未提交，服务端归一化为
 	// 默认值：HTTPS/HTTP2 开、HTTP3 关。
 	HTTPSEnabled *bool `json:"httpsEnabled,omitempty"`
@@ -184,12 +190,17 @@ type ApplicationReverseProxyConfig struct {
 }
 
 type ReverseProxyRoute struct {
-	Domain          string             `json:"domain"`
-	TargetPort      int                `json:"targetPort"`
-	TargetContainer string             `json:"targetContainer,omitempty"`
-	OriginServerIDs []string           `json:"originServerIds"`
-	AnyAccess       AnyAccessConfig    `json:"anyAccess"`
-	Paths           []ReverseProxyPath `json:"paths"`
+	Domain          string `json:"domain"`
+	TargetPort      int    `json:"targetPort"`
+	TargetContainer string `json:"targetContainer,omitempty"`
+	// AuthEnabled/AuthVer/AuthStrictOffline 是已解析的域级认证策略（facility
+	// nginx/gatewayauth 消费）。
+	AuthEnabled       bool               `json:"authEnabled"`
+	AuthVer           int                `json:"authVer,omitempty"`
+	AuthStrictOffline bool               `json:"authStrictOffline"`
+	OriginServerIDs   []string           `json:"originServerIds"`
+	AnyAccess         AnyAccessConfig    `json:"anyAccess"`
+	Paths             []ReverseProxyPath `json:"paths"`
 	// 解析后的每域名传输开关与自定义 server 指令（FAC-RP-017/FAC-RP-018）。
 	// 渲染/跨模块消费方直接使用这些已解析值，不再区分“未提交”。
 	HTTPSEnabled           bool     `json:"httpsEnabled"`

@@ -192,6 +192,7 @@ func resolveReverseProxyRule(rule ReverseProxyRule) ReverseProxyRule {
 	rule.HTTPSEnabled = boolPtr(https)
 	rule.HTTP2Enabled = boolPtr(http2)
 	rule.HTTP3Enabled = boolPtr(http3)
+	rule.AuthVer = NormalizedReverseProxyAuthVer(rule.AuthVer)
 	rule.CustomServerDirectives = normalizeReverseProxyServerDirectives(rule.CustomServerDirectives)
 	if mode, ok := normalizeReverseProxyHTTPPortMode(rule.HTTPPortMode); ok {
 		rule.HTTPPortMode = reverseProxyHTTPPortModePtr(mode)
@@ -224,6 +225,9 @@ func reverseProxyRouteFromRule(rule ReverseProxyRule, targetContainer string) Re
 		Domain:                 rule.Domain,
 		TargetPort:             rule.TargetPort,
 		TargetContainer:        targetContainer,
+		AuthEnabled:            rule.AuthEnabled,
+		AuthVer:                NormalizedReverseProxyAuthVer(rule.AuthVer),
+		AuthStrictOffline:      rule.AuthStrictOffline,
 		OriginServerIDs:        append([]string(nil), rule.OriginServerIDs...),
 		AnyAccess:              rule.AnyAccess,
 		Paths:                  append([]ReverseProxyPath(nil), rule.Paths...),

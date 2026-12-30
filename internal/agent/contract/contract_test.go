@@ -69,3 +69,14 @@ func TestHashChangesWhenContractChanges(t *testing.T) {
 		t.Fatalf("contract change did not change hash: %q", originalHash)
 	}
 }
+
+func TestGatewayAuthCapabilityIsOptional(t *testing.T) {
+	if CapabilityGatewayAuth != "gateway-auth" {
+		t.Fatalf("gateway auth capability = %q", CapabilityGatewayAuth)
+	}
+	for _, capability := range RequiredCapabilities {
+		if capability == CapabilityGatewayAuth {
+			t.Fatalf("gateway-auth must stay an optional capability, found in RequiredCapabilities")
+		}
+	}
+}

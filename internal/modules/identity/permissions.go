@@ -11,12 +11,12 @@ import (
 
 // universal routes are authenticated but do not require a permission key.
 var universalRoutes = map[string]struct{}{
-	"GET /api/v1/notifications":   {},
-	"GET /api/v1/system/version":  {},
-	"GET /api/v1/permissions":     {},
-	"GET /api/v1/auth/session":    {},
-	"POST /api/v1/auth/logout":    {},
-	"POST /api/v1/auth/account":   {},
+	"GET /api/v1/notifications":    {},
+	"GET /api/v1/system/version":   {},
+	"GET /api/v1/permissions":      {},
+	"GET /api/v1/auth/session":     {},
+	"POST /api/v1/auth/logout":     {},
+	"POST /api/v1/auth/account":    {},
 	"POST /api/v1/auth/jwt-secret": {},
 }
 

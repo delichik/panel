@@ -9,6 +9,7 @@ import (
 	agentclient "panel/internal/agent/client"
 	agentcontract "panel/internal/agent/contract"
 	"panel/internal/modules/containers"
+	"panel/internal/modules/gatewayauth"
 	"panel/internal/modules/networkprobe"
 	"panel/internal/modules/observability/metrics"
 	"panel/internal/modules/observability/metricsfacility"
@@ -78,6 +79,9 @@ type agentReportCollector struct {
 	sshAccess sshAccessReporter
 	// proxySecurity 下发入口代理日志检测策略并接收分类聚合事件。
 	proxySecurity proxySecurityReporter
+	// gatewayAuth 下发受保护域名的网关策略、公钥与撤销集合，并处理 Agent
+	// 经同一条双向流发起的登录事务/换码请求和 ACK。
+	gatewayAuth *gatewayauth.Service
 	// metricsFacility 决定每台服务器是否采集指标以及采集间隔；未注入时按
 	// enabled=true、默认 60s 处理（仅测试/降级）。
 	metricsFacility metricsFacilityReporter
@@ -147,6 +151,14 @@ func (c *agentReportCollector) SetProxySecurity(reporter proxySecurityReporter) 
 		return
 	}
 	c.proxySecurity = reporter
+}
+
+// SetGatewayAuth 注入口网络统一认证服务。未注入时不下发 gateway_auth 配置。
+func (c *agentReportCollector) SetGatewayAuth(service *gatewayauth.Service) {
+	if c == nil {
+		return
+	}
+	c.gatewayAuth = service
 }
 
 func (c *agentReportCollector) Start(ctx context.Context) {
@@ -430,6 +442,7 @@ func (c *agentReportCollector) reportStreamConfigWithSSHSince(ctx context.Contex
 		Probe:                     c.reportProbeConfig(ctx, srv.ID),
 		SshSessionsSince:          sshSince,
 		ProxySecurity:             c.reportProxySecurityConfig(ctx, srv.ID),
+		GatewayAuth:               c.reportGatewayAuthConfig(ctx, srv.ID),
 	}
 }
 
@@ -443,6 +456,75 @@ func (c *agentReportCollector) reportProxySecurityConfig(ctx context.Context, se
 		return nil
 	}
 	return cfg
+}
+
+// reportGatewayAuthConfig 构造下发给单个网关节点的统一认证策略快照。服务
+// 已装配但读取失败时下发空策略（无路由/无公钥），让 Agent 保持 fail-closed，
+// 不得沿用可能含旧撤销集合或旧公钥的上一份快照。未装配时返回 nil，保持旧行为。
+func (c *agentReportCollector) reportGatewayAuthConfig(ctx context.Context, serverID string) *agentclient.GatewayAuthReportConfig {
+	if c.gatewayAuth == nil {
+		return nil
+	}
+	snapshot, err := c.gatewayAuth.SnapshotForGateway(ctx, serverID)
+	if err != nil {
+		logging.From(ctx).Warn("agent gateway auth config build failed", zap.String("server_id", serverID), zap.Error(err))
+		return &agentclient.GatewayAuthReportConfig{}
+	}
+	cfg := &agentclient.GatewayAuthReportConfig{
+		PolicyHash:        snapshot.PolicyHash,
+		PanelAuthorizeURL: snapshot.PanelAuthorizeURL,
+		RevokedJTIs:       append([]string(nil), snapshot.RevokedJTIs...),
+	}
+	for _, route := range snapshot.Routes {
+		cfg.Routes = append(cfg.Routes, agentclient.GatewayAuthRouteConfig{
+			Domain:        route.Domain,
+			AuthVer:       route.AuthVer,
+			StrictOffline: route.StrictOffline,
+			CookieName:    route.CookieName,
+		})
+	}
+	for _, key := range snapshot.PublicKeys {
+		cfg.Keys = append(cfg.Keys, agentclient.GatewayAuthKey{KID: key.KID, PublicKeyPEM: key.PublicKeyPEM})
+	}
+	return cfg
+}
+
+// handleGatewayAuthRequests 把 Agent 发起的 CreateTransaction/RedeemCode 请求
+// 交给 Panel 内存事务与签发服务，并转换为 wire 响应。节点身份取自本次上报
+// 流的 serverID，不接受报文伪造。
+func (c *agentReportCollector) handleGatewayAuthRequests(ctx context.Context, serverID string, requests []agentclient.GatewayAuthRequest) []agentclient.GatewayAuthResponse {
+	responses := make([]agentclient.GatewayAuthResponse, 0, len(requests))
+	for _, request := range requests {
+		if c.gatewayAuth == nil {
+			responses = append(responses, agentclient.GatewayAuthResponse{RequestID: request.RequestID, OK: false, Error: "gateway_auth_unavailable"})
+			continue
+		}
+		result := c.gatewayAuth.HandleGatewayRequest(ctx, serverID, gatewayauth.GatewayRequest{
+			RequestID:     request.RequestID,
+			Kind:          request.Kind,
+			ServerID:      request.ServerID,
+			Domain:        request.Domain,
+			OriginalURI:   request.OriginalURI,
+			State:         request.State,
+			CodeChallenge: request.CodeChallenge,
+			TxID:          request.TxID,
+			Code:          request.Code,
+			CodeVerifier:  request.CodeVerifier,
+		})
+		responses = append(responses, agentclient.GatewayAuthResponse{
+			RequestID:     result.RequestID,
+			OK:            result.OK,
+			Error:         result.Error,
+			TxID:          result.TxID,
+			AccessToken:   result.AccessToken,
+			ExpiresAtUnix: result.ExpiresAtUnix,
+			AuthVer:       result.AuthVer,
+			CookieName:    result.CookieName,
+			MaxAgeSeconds: result.MaxAgeSeconds,
+			RedirectURI:   result.RedirectURI,
+		})
+	}
+	return responses
 }
 
 // sshBackfillSince 读取安全库游标；失败时返回 0，让 Agent 回退到 now-7d，
@@ -536,11 +618,13 @@ func (c *agentReportCollector) runServerStream(ctx context.Context, srv server.S
 		// 每次建立流连接时固定计算一次 SSH 回填游标，避免每秒轮询 config() 时
 		// 在空库下因 now-7d 逐秒推进而反复触发全量回填并挤占实时会话上报。
 		sshSince := c.sshBackfillSince(ctx, srv.ID)
-		err := c.client.StreamReports(ctx, entry.endpoint, func() agentclient.ReportConfig {
+		err := c.client.StreamReportsWithGatewayAuth(ctx, entry.endpoint, func() agentclient.ReportConfig {
 			return c.reportStreamConfigWithSSHSince(ctx, srv, sshSince)
 		}, func(ctx context.Context, report agentclient.AgentReport) error {
 			c.markConnected(entry, report.SampleAt)
 			return c.handleReport(ctx, srv.ID, report)
+		}, func(ctx context.Context, requests []agentclient.GatewayAuthRequest) []agentclient.GatewayAuthResponse {
+			return c.handleGatewayAuthRequests(ctx, srv.ID, requests)
 		})
 		if ctx.Err() != nil {
 			return
@@ -663,6 +747,16 @@ func (c *agentReportCollector) handleReport(ctx context.Context, serverID string
 	defer done()
 	if report.SampleAt.IsZero() {
 		report.SampleAt = time.Now().UTC().Truncate(time.Second)
+	}
+	if report.HasGatewayAuth && report.GatewayAuth != nil && report.GatewayAuth.Ack != nil {
+		if c.gatewayAuth != nil {
+			ack := report.GatewayAuth.Ack
+			converted := gatewayauth.GatewayAck{PolicyHash: ack.PolicyHash, Error: ack.Error}
+			for _, applied := range ack.Applied {
+				converted.Applied = append(converted.Applied, gatewayauth.GatewayAuthAppliedVersion{Domain: applied.Domain, AuthVer: applied.AuthVer})
+			}
+			c.gatewayAuth.RecordGatewayAck(serverID, converted)
+		}
 	}
 	if len(report.PackageUpdates) > 0 {
 		c.savePackageUpdates(ctx, serverID, report.PackageUpdates)

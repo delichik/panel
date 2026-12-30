@@ -34,13 +34,13 @@ type UITarget struct {
 
 // Permission 是目录中的一条权限。
 type Permission struct {
-	Key            string     `json:"key"`
-	Group          string     `json:"group"`
-	LabelKey       string     `json:"labelKey"`
-	DescriptionKey string     `json:"descriptionKey"`
-	Risk           string     `json:"risk"` // normal | sensitive | critical
-	Mode           Mode       `json:"mode"`
-	Requires       []string   `json:"requires,omitempty"`
+	Key            string   `json:"key"`
+	Group          string   `json:"group"`
+	LabelKey       string   `json:"labelKey"`
+	DescriptionKey string   `json:"descriptionKey"`
+	Risk           string   `json:"risk"` // normal | sensitive | critical
+	Mode           Mode     `json:"mode"`
+	Requires       []string `json:"requires,omitempty"`
 	// Grantable 为 false 时只有内置管理员可持有，不能分配给自定义角色。
 	Grantable bool       `json:"grantable"`
 	UI        []UITarget `json:"ui"`

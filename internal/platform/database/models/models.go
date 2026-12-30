@@ -23,6 +23,7 @@ func AppModels() []any {
 		&KeyAsset{}, &RuntimeSetting{}, &AppearanceSetting{}, &AuthState{},
 		&BackupRecord{},
 		&User{}, &Role{}, &RolePermission{}, &UserRole{}, &AccessCredential{}, &Task{}, &TaskStep{},
+		&GatewayAuthSigningKey{}, &GatewayAuthToken{},
 	}
 }
 
@@ -46,7 +47,8 @@ func MetricsModels() []any {
 	return []any{&MetricsSnapshot{}}
 }
 
-// SecurityModels 返回 security 库的模型注册清单（SSH 会话/失败尝试与入口代理安全事件/封禁名单）。
+// SecurityModels 返回 security 库的模型注册清单（SSH 会话/失败尝试、入口代理
+// 安全事件/封禁名单）。网关认证密钥/令牌索引随运行时配置与热备保存于 app 库。
 func SecurityModels() []any {
 	return []any{&SSHAccessSession{}, &SSHAccessAttempt{}, &ProxySecurityEvent{}, &ProxyIPBan{}}
 }

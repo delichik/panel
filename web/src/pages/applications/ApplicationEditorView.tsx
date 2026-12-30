@@ -1097,6 +1097,7 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
                     <p className="apps-muted-text">{t('applicationsPage.networkingEmptyHint')}</p>
                   </div>
                   <FieldError message={errors.reverseProxy ? t(errors.reverseProxy) : undefined} />
+                  <FieldError message={errors.gatewayAuth ? t(errors.gatewayAuth) : undefined} />
                   <FieldError message={errors.httpPortMode ? t(errors.httpPortMode) : undefined} />
                   <FieldError message={errors.clientMaxBodySize ? t(errors.clientMaxBodySize) : undefined} />
                   <FieldError message={errors.customDirectives ? t(errors.customDirectives) : undefined} />
@@ -1450,11 +1451,13 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
         originCandidates={originCandidates}
         gatewayServerIds={gatewayServerIds}
         gatewayError={gatewayError}
+        persistedDomains={(application?.reverseProxy ?? []).map((item) => item.domain)}
+        routeSummaries={proxyConfig?.routeSummaries}
         onSave={(rule) => {
           const index = ruleDialog?.index ?? -1;
           update(
             { reverseProxy: replaceAt(draftRef.current.reverseProxy, index, rule ?? makeProxyRule()) },
-            ['reverseProxy', 'httpPortMode', 'clientMaxBodySize', 'customDirectives'],
+            ['reverseProxy', 'gatewayAuth', 'httpPortMode', 'clientMaxBodySize', 'customDirectives'],
           );
           setRuleDialog(null);
         }}

@@ -85,6 +85,8 @@
 
 `DATA-MIG-010`：新增第五库的 alpha 升级只通过 AutoMigrate 建表，旧库升级后两表为空；不得要求重建 app 库或改写既有四库路径；`securityDatabase` 缺省派生不得覆盖同目录既有 `security.db`。
 
+`DATA-DB-006`：平台访问认证新增 `reverse_proxy_routes.auth_enabled/auth_ver/auth_strict_offline` 三列（默认 0/1/0）与 app.db 的 `gateway_auth_tokens`（仅 jti 索引，保存 user_id/ug/origin/expires_at/revoked_at）和 `gateway_auth_signing_keys`（RS256 公钥与 secretStore 加密私钥密文）两表；两表经 AppModels() 注册，随 app.db 与现有系统热备一起保留（2026-12-30 产品决策：放入 app.db，不放入 security.db），app.db 丢失/清空后启动自动重建密钥并由用户重访重签。短期登录事务与授权码只在 Panel 内存，不落库；`jti` 表不保存原始 JWT。旧 alpha 库由 ORM AutoMigrate 增列/建表，存量路由自动保持认证关闭。详细验收见 [网关统一认证](gateway-auth.md) `GWA-DATA-001`、`GWA-AUTH-006`。
+
 多用户与权限模型占用 app 库：`users`（内置管理员 `builtin=1`、`generation` 用户代数、`must_change_password`）、`roles`（唯一内置 `administrator`，`key` 部分唯一索引）、`role_permissions`、`user_roles`、`access_credentials`（`token_hash`、`scope`、`allow_management`、`user_generation`、`revoked_at`、`last_used_at`）。旧 `auth_accounts` 由 pre-migration Step 在破坏性 AutoMigrate 前复制为唯一内置管理员并删除旧表；旧 `token_nonce` 不再使用，`auth_state.jwt_key_generation` 保存全局密钥代数。ORM 表数 49 → **53**。`users` 用户名大小写不敏感唯一索引、`access_credentials.token_hash` 唯一索引与 `(user_id, expires_at)` 查询索引由 `ExtraIndexDDL` 创建。备份/恢复仍整库覆盖，无 manifest 变更。
 
 - `ARCH-SEC-006`：登录 JWT 必须携带密钥代数与用户代数，任一与持久值不一致即拒绝；递增对应代数即可吊销该范围全部 JWT。访问凭证只保存哈希、明文只返回一次、最长 30 分钟、不可续期，并随用户代数递增失效。

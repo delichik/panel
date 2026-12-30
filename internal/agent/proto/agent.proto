@@ -79,6 +79,12 @@ message AgentReportControl {
   int64 ssh_sessions_since_unix = 4;
   // 入口代理威胁检测与分类策略配置：由 Panel 按网关节点下发。旧 Agent 忽略该字段。
   AgentProxySecurityConfig proxy_security = 5;
+  // gateway_auth 是网关统一认证策略快照：由 Panel 下发路由、公钥与吊销集合。
+  // 旧 Agent 忽略该字段；新 Agent 在取得一致快照前 fail-closed。
+  AgentGatewayAuthConfig gateway_auth = 6;
+  // gateway_auth_response 是对 Agent 经本 report stream 发起的网关认证请求
+  // （create_transaction / redeem_code）的单条应答。旧 Agent 忽略该字段。
+  AgentGatewayAuthResponse gateway_auth_response = 7;
 }
 
 message AgentReport {
@@ -101,6 +107,72 @@ message AgentReport {
   AgentSshFailures ssh_failed_attempts = 12;
   // 入口代理分类威胁聚合上报。旧 Agent 不填该字段，Panel 必须按未知处理。
   AgentProxySecurityReport proxy_security = 13;
+  // 网关统一认证：Agent 主动发起的登录事务/换码请求与策略应用 ACK。
+  // 旧 Agent 不填该字段，Panel 必须按未知处理。
+  AgentGatewayAuthReport gateway_auth = 14;
+}
+
+message AgentGatewayAuthConfig {
+  string policy_hash = 1;
+  repeated AgentGatewayAuthRoute routes = 2;
+  repeated AgentGatewayAuthKey keys = 3;
+  repeated string revoked_jtis = 4;
+  int64 panel_time_unix = 5;
+  string panel_authorize_url = 6;
+}
+
+message AgentGatewayAuthRoute {
+  string domain = 1;
+  int32 auth_ver = 2;
+  bool strict_offline = 3;
+  string cookie_name = 4;
+}
+
+message AgentGatewayAuthKey {
+  string kid = 1;
+  string public_key_pem = 2;
+}
+
+message AgentGatewayAuthRequest {
+  string request_id = 1;
+  string kind = 2;
+  string server_id = 3;
+  string domain = 4;
+  string original_uri = 5;
+  string state = 6;
+  string code_challenge = 7;
+  string tx_id = 8;
+  string code = 9;
+  string code_verifier = 10;
+}
+
+message AgentGatewayAuthResponse {
+  string request_id = 1;
+  bool ok = 2;
+  string error = 3;
+  string tx_id = 4;
+  string access_token = 5;
+  int64 expires_at_unix = 6;
+  int32 auth_ver = 7;
+  string cookie_name = 8;
+  int32 max_age_seconds = 9;
+  string redirect_uri = 10;
+}
+
+message AgentGatewayAuthAppliedVersion {
+  string domain = 1;
+  int32 auth_ver = 2;
+}
+
+message AgentGatewayAuthAck {
+  string policy_hash = 1;
+  repeated AgentGatewayAuthAppliedVersion applied = 2;
+  string error = 3;
+}
+
+message AgentGatewayAuthReport {
+  repeated AgentGatewayAuthRequest requests = 1;
+  AgentGatewayAuthAck ack = 2;
 }
 
 message AgentProxySecurityRuleConfig {

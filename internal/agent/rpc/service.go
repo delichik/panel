@@ -12,6 +12,7 @@ import (
 	agentcontract "panel/internal/agent/contract"
 	agentdocker "panel/internal/agent/docker"
 	agentfirewall "panel/internal/agent/firewall"
+	agentgatewayauth "panel/internal/agent/gatewayauth"
 	"panel/internal/agent/nfsvol"
 	agentpb "panel/internal/agent/pb"
 	agentstorage "panel/internal/agent/storage"
@@ -33,6 +34,7 @@ type Handler struct {
 	runtimeReconcile func(context.Context, agentcontract.RuntimeReconcileRequest) (agentcontract.RuntimeReconcileResponse, error)
 	firewall         runtimeFirewall
 	reports          *reportHub
+	gatewayAuth      *agentgatewayauth.Service
 	upgrades         packageUpgradeTracker
 	eventOnce        sync.Once
 	eventStore       *executionevents.Store
@@ -57,6 +59,7 @@ type runtimeFirewall interface {
 type HandlerConfig struct {
 	ExecutionEventsDir string
 	DockerHost         string
+	GatewayAuth        *agentgatewayauth.Service
 }
 
 func NewHandler(cfg ...HandlerConfig) *Handler {
@@ -70,7 +73,17 @@ func NewHandler(cfg ...HandlerConfig) *Handler {
 	if len(cfg) > 0 && cfg[0].ExecutionEventsDir != "" {
 		eventDir = cfg[0].ExecutionEventsDir
 	}
-	return &Handler{collector: collector, runtime: runtime, runtimeReconcile: runtime.Reconcile, firewall: agentfirewall.New(), reports: newReportHub(collector, runtime), eventDir: eventDir}
+	gatewayAuth := agentgatewayauth.NewService()
+	if len(cfg) > 0 && cfg[0].GatewayAuth != nil {
+		gatewayAuth = cfg[0].GatewayAuth
+	}
+	return &Handler{collector: collector, runtime: runtime, runtimeReconcile: runtime.Reconcile, firewall: agentfirewall.New(), reports: newReportHub(collector, runtime), gatewayAuth: gatewayAuth, eventDir: eventDir}
+}
+
+// GatewayAuthService exposes the gateway auth state machine used by the report
+// stream so bootstrap can serve it on the local Unix socket.
+func (h *Handler) GatewayAuthService() *agentgatewayauth.Service {
+	return h.gatewayAuth
 }
 
 func RegisterAgentService(server *grpc.Server, handler *Handler) {
@@ -100,7 +113,7 @@ func (h *Handler) Health(ctx context.Context, _ *agentpb.Empty) (*agentpb.Health
 	if h.runtime != nil {
 		docker = h.runtime.DockerHealth(ctx)
 	}
-	capabilities := append(append([]string(nil), agentcontract.RequiredCapabilities...), agentcontract.CapabilityPrepareRestart, agentcontract.CapabilityStorageShare, agentcontract.CapabilityNetworkProbe, agentcontract.CapabilitySshSessions, agentcontract.CapabilityPackageUpgradeSecurity, agentcontract.CapabilityProxySecurity)
+	capabilities := append(append([]string(nil), agentcontract.RequiredCapabilities...), agentcontract.CapabilityPrepareRestart, agentcontract.CapabilityStorageShare, agentcontract.CapabilityNetworkProbe, agentcontract.CapabilitySshSessions, agentcontract.CapabilityPackageUpgradeSecurity, agentcontract.CapabilityProxySecurity, agentcontract.CapabilityGatewayAuth)
 	return pbHealth(agentcontract.HealthResponse{Status: "ok", Time: time.Now().UTC().Format(time.RFC3339Nano), Version: agentcontract.Version, Capabilities: capabilities, ContractHash: agentcontract.CurrentHash(), Docker: docker}), nil
 }
 

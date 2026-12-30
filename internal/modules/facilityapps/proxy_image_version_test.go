@@ -109,8 +109,9 @@ func TestProxyImageCheckPersistsRuntimeImageVersion(t *testing.T) {
 	if agent.versionCalls != 1 {
 		t.Fatalf("RuntimeStatusWithVersion calls = %d, want 1", agent.versionCalls)
 	}
-	if len(agent.versionCommand) != 2 || agent.versionCommand[0] != "nginx" || agent.versionCommand[1] != "-v" {
-		t.Fatalf("version command = %#v, want [nginx -v]", agent.versionCommand)
+	wantVersionCommand := []string{proxyNginxBinary, "-v"}
+	if len(agent.versionCommand) != len(wantVersionCommand) || agent.versionCommand[0] != wantVersionCommand[0] || agent.versionCommand[1] != wantVersionCommand[1] {
+		t.Fatalf("version command = %#v, want %#v", agent.versionCommand, wantVersionCommand)
 	}
 }
 

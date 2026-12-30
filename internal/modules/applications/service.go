@@ -103,6 +103,13 @@ type Service struct {
 	editCleanupDone       chan struct{}
 	editMaintenance       maintenance.Gate
 	maintenanceWasRunning bool
+	// HTTP 映射隧道临时凭据状态（http_mapping.go 使用）。
+	httpMappingCleanupOnce sync.Once
+	httpMappingCleanupStop chan struct{}
+	httpMappingCleanupDone chan struct{}
+	httpMappingMu          sync.Mutex
+	httpMappings           map[string]*httpMapping
+	httpAccessValidator    func(ctx context.Context, userID string, generation int64) bool
 }
 
 type ApplicationRuntime = Runtime
@@ -2332,12 +2339,15 @@ func replaceApplicationReverseProxyRoutes(ctx context.Context, exec orm.Executor
 	// (each domain owns its version). A whole-application save must keep the
 	// record version monotonic instead of resetting it to the zero value.
 	var existing []models.ReverseProxyRoute
-	if err := orm.New(exec).From("reverse_proxy_routes").Select("domain", "version").Where("app_id=?", appID).All(ctx, &existing); err != nil {
+	if err := orm.New(exec).From("reverse_proxy_routes").Select("domain", "version", "auth_ver").Where("app_id=?", appID).All(ctx, &existing); err != nil {
 		return err
 	}
 	versions := make(map[string]int, len(existing))
+	authVers := make(map[string]int, len(existing))
 	for _, row := range existing {
-		versions[strings.ToLower(strings.TrimSpace(row.Domain))] = row.Version
+		domain := strings.ToLower(strings.TrimSpace(row.Domain))
+		versions[domain] = row.Version
+		authVers[domain] = NormalizedReverseProxyAuthVer(row.AuthVer)
 	}
 	if err := orm.New(exec).From("reverse_proxy_routes").Where("app_id=?", appID).Delete(ctx); err != nil {
 		return err
@@ -2349,6 +2359,12 @@ func replaceApplicationReverseProxyRoutes(ctx context.Context, exec orm.Executor
 	for _, rule := range rules {
 		route := reverseProxyRuleToModel(appID, rule)
 		route.Version = versions[route.Domain] + 1
+		// 整应用 delete+insert 保留旧域名的 auth_ver；只有设施显式失效端点
+		// 才能递增凭证版本，新域名固定从服务端初始值 1 开始。
+		route.AuthVer = 1
+		if previous, ok := authVers[route.Domain]; ok {
+			route.AuthVer = previous
+		}
 		items = append(items, &route)
 	}
 	return orm.New(exec).From("reverse_proxy_routes").InsertBatch(ctx, items)
@@ -2382,6 +2398,9 @@ func reverseProxyRuleToModel(appID string, rule ReverseProxyRule) models.Reverse
 		HSTSEnabled:            storedReverseProxyHSTS(rule.HSTSEnabled),
 		ClientMaxBodySize:      derefReverseProxyClientMaxBodySize(rule.ClientMaxBodySize),
 		SecurityJSON:           SecurityPolicyToMap(rule.Security),
+		AuthEnabled:            rule.AuthEnabled,
+		AuthVer:                NormalizedReverseProxyAuthVer(rule.AuthVer),
+		AuthStrictOffline:      rule.AuthStrictOffline,
 	}
 }
 
@@ -2409,6 +2428,9 @@ func reverseProxyRouteFromModel(m models.ReverseProxyRoute) ReverseProxyRule {
 		HSTSEnabled:            reverseProxyHSTSOverridePtr(m.HSTSEnabled),
 		ClientMaxBodySize:      reverseProxyClientMaxBodySizePtr(m.ClientMaxBodySize),
 		Security:               SecurityPolicyFromMap(m.SecurityJSON),
+		AuthEnabled:            m.AuthEnabled,
+		AuthVer:                NormalizedReverseProxyAuthVer(m.AuthVer),
+		AuthStrictOffline:      m.AuthStrictOffline,
 	}
 }
 func (s *Service) insertApplicationWithRoutes(ctx context.Context, app Application) error {
@@ -4135,6 +4157,9 @@ func normalizeReverseProxyRules(rules []ReverseProxyRule) ([]ReverseProxyRule, e
 			if !validNginxPath(proxyPath) {
 				return nil, panelerr.Validation("application_reverse_proxy_path_invalid", "reverse proxy path is invalid")
 			}
+			if err := validateReverseProxyPathReserved(proxyPath); err != nil {
+				return nil, err
+			}
 			if _, ok := pathKeys[proxyPath]; ok {
 				return nil, panelerr.Validation("application_reverse_proxy_path_duplicate", "reverse proxy path is duplicated")
 			}
@@ -4152,6 +4177,9 @@ func normalizeReverseProxyRules(rules []ReverseProxyRule) ([]ReverseProxyRule, e
 		out = append(out, resolveReverseProxyRule(ReverseProxyRule{
 			Domain:                 domain,
 			TargetPort:             rule.TargetPort,
+			AuthEnabled:            rule.AuthEnabled,
+			AuthVer:                rule.AuthVer,
+			AuthStrictOffline:      rule.AuthStrictOffline,
 			OriginServerIDs:        nil,
 			AnyAccess:              anyAccess,
 			Paths:                  paths,
@@ -4213,6 +4241,9 @@ func (s *Service) renderReverseProxyRules(ctx context.Context, rules []ReversePr
 			if !validNginxPath(proxyPath) {
 				return nil, panelerr.Validation("application_reverse_proxy_path_invalid", "reverse proxy path is invalid")
 			}
+			if err := validateReverseProxyPathReserved(proxyPath); err != nil {
+				return nil, err
+			}
 			if _, ok := pathKeys[proxyPath]; ok {
 				return nil, panelerr.Validation("application_reverse_proxy_path_duplicate", "reverse proxy path is duplicated")
 			}
@@ -4230,6 +4261,9 @@ func (s *Service) renderReverseProxyRules(ctx context.Context, rules []ReversePr
 		out = append(out, resolveReverseProxyRule(ReverseProxyRule{
 			Domain:                 domain,
 			TargetPort:             rule.TargetPort,
+			AuthEnabled:            rule.AuthEnabled,
+			AuthVer:                rule.AuthVer,
+			AuthStrictOffline:      rule.AuthStrictOffline,
 			OriginServerIDs:        originServerIDs,
 			AnyAccess:              anyAccess,
 			Paths:                  paths,

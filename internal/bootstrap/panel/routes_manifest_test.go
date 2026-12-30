@@ -120,8 +120,12 @@ func TestAPIRouteManifest(t *testing.T) {
 	//   新增 POST /api/v1/facility-apps/reverse-proxy/security/events/{id}/ignore
 	//   新增 GET/POST /api/v1/facility-apps/reverse-proxy/security/bans
 	//   新增 DELETE /api/v1/facility-apps/reverse-proxy/security/bans/{id}
-	const wantCount = 243
-	const wantHash = "7d160e9b3bcf5c27b90cccc839e90e1c2d5302fbd8a616f44ae303949b7eacd2"
+	// 入口域名平台访问认证（GWA-*，243 -> 246）：
+	//   新增 GET /api/v1/gateway-auth/authorize
+	//   新增 GET /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/status
+	//   新增 POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/invalidate
+	const wantCount = 246
+	const wantHash = "aa2f03be2b4b85d61112bb3d20069b9fc1ad43355088efece7770eb12ef52ee5"
 	manifest := strings.Join(patterns, "\n") + "\n"
 	gotHash := fmt.Sprintf("%x", sha256.Sum256([]byte(manifest)))
 	if len(patterns) != wantCount || gotHash != wantHash {

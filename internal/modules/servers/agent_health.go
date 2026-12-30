@@ -21,6 +21,11 @@ func (s *Service) checkAgent(ctx context.Context, srv Server) error {
 		_ = s.handleAgentCertificateTimeError(ctx, srv, err)
 		return err
 	}
+	// Persist the agent's advertised capabilities so per-domain gateway-auth
+	// status can distinguish an old agent from an unreachable or failing one.
+	if err := s.markAgentCapabilities(ctx, srv.ID, health.Capabilities); err != nil {
+		return err
+	}
 	if strings.TrimSpace(health.Version) != agentcontract.Version {
 		_ = s.markAgentStatus(ctx, srv.ID, agentcontract.StatusIncompatible, health.Version, agentVersionMismatchMessage(health.Version))
 		return nil

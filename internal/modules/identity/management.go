@@ -46,13 +46,13 @@ type UserUpdateInput struct {
 }
 
 type RoleView struct {
-	ID             string   `json:"id"`
-	Key            string   `json:"key,omitempty"`
-	Name           string   `json:"name"`
-	Description    string   `json:"description"`
-	Builtin        bool     `json:"builtin"`
-	PermissionKeys []string `json:"permissionKeys"`
-	UserCount      int64    `json:"userCount"`
+	ID             string    `json:"id"`
+	Key            string    `json:"key,omitempty"`
+	Name           string    `json:"name"`
+	Description    string    `json:"description"`
+	Builtin        bool      `json:"builtin"`
+	PermissionKeys []string  `json:"permissionKeys"`
+	UserCount      int64     `json:"userCount"`
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
@@ -83,7 +83,7 @@ func (s *Service) ListUsers(ctx context.Context, page, pageSize int, query, stat
 		return httpx.ListPage[UserView]{}, err
 	}
 	var rows []models.User
-	if err := q.OrderBy("created_at ASC", "id ASC").Limit(pageSize).Offset((page - 1) * pageSize).All(ctx, &rows); err != nil {
+	if err := q.OrderBy("created_at ASC", "id ASC").Limit(pageSize).Offset((page-1)*pageSize).All(ctx, &rows); err != nil {
 		return httpx.ListPage[UserView]{}, err
 	}
 	rolesByUser, err := s.rolesByUserIDs(ctx, userIDs(rows))
@@ -223,6 +223,11 @@ func (s *Service) UpdateUser(ctx context.Context, actorID, userID string, input 
 		return UserView{}, err
 	}
 	s.invalidateIdentityCaches()
+	if input.Status != nil && strings.TrimSpace(*input.Status) == "disabled" {
+		if err := s.notifySessionLifecycle(ctx, userID, false); err != nil {
+			return UserView{}, err
+		}
+	}
 	return s.GetUser(ctx, userID)
 }
 
@@ -252,7 +257,7 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, userID string) error 
 		return err
 	}
 	s.invalidateIdentityCaches()
-	return nil
+	return s.notifySessionLifecycle(ctx, userID, false)
 }
 
 func (s *Service) ResetUserPassword(ctx context.Context, userID, password string) error {
@@ -282,7 +287,7 @@ func (s *Service) ResetUserPassword(ctx context.Context, userID, password string
 		return err
 	}
 	s.invalidateIdentityCaches()
-	return nil
+	return s.notifySessionLifecycle(ctx, userID, false)
 }
 
 func (s *Service) ForceUserLogout(ctx context.Context, userID string) error {
@@ -300,7 +305,7 @@ func (s *Service) ForceUserLogout(ctx context.Context, userID string) error {
 		return panelerr.NotFound("user")
 	}
 	s.invalidateIdentityCaches()
-	return nil
+	return s.notifySessionLifecycle(ctx, userID, false)
 }
 
 func (s *Service) ListRoles(ctx context.Context) ([]RoleView, error) {

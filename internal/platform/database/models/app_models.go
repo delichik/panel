@@ -516,6 +516,12 @@ type ReverseProxyRoute struct {
 	// 空对象表示全部继承设施全局设置。追加在末尾保证 legacy 表 AutoMigrate
 	// 追加列序与模型字段序一致。
 	SecurityJSON map[string]any `orm:"json;not_null;default:'{}';column:security_json"`
+	// AuthEnabled 是该域名是否启用网关统一认证；AuthVer 由服务端维护，
+	// 强制失效认证时递增；AuthStrictOffline 控制网关离线时是否严格拒绝。
+	// 追加在末尾保证 legacy 表 AutoMigrate 追加列序与模型字段序一致。
+	AuthEnabled       bool `orm:"not_null;default:0;column:auth_enabled"`
+	AuthVer           int  `orm:"not_null;default:1;column:auth_ver"`
+	AuthStrictOffline bool `orm:"not_null;default:0;column:auth_strict_offline"`
 }
 
 func (*ReverseProxyRoute) TableName() string { return "reverse_proxy_routes" }
@@ -1094,4 +1100,3 @@ type BackupRecord struct {
 }
 
 func (*BackupRecord) TableName() string { return "backup_records" }
-

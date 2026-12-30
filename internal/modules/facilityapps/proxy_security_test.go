@@ -106,7 +106,7 @@ func TestRenderSecurityDirectivesAndHeaderInheritanceFix(t *testing.T) {
 	}
 
 	host := &proxyHost{}
-	host.configure(proxyTransport{HTTPS: true, HTTP2: true, HTTP3: true}, nil, HTTPPortModeServe, nil, nil, nil)
+	host.configure(proxyTransport{HTTPS: true, HTTP2: true, HTTP3: true}, nil, HTTPPortModeServe, nil, nil, nil, false, 1, false)
 	host.Facility = []proxyFacilityRoute{
 		{
 			Path:     "/app/",

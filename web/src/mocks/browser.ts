@@ -78,7 +78,9 @@ import {
   facilitySession,
   facilityStaticAssetContent,
   getAppFile,
+  getMockGatewayAuthStatus,
   getMockConfigRecord,
+  invalidateMockGatewayAuth,
   listMockConfigRecords,
   mockApplicationSummaries,
   mockApplications,
@@ -1180,6 +1182,15 @@ export function installMockApi(options: InstallMockApiOptions = {}) {
       const recordId = decodeURIComponent(configRecordApplyMatch[1]);
       if (!applyMockConfigRecord(recordId)) return error('facility_config_record_not_found', 'Config record was not found.', 404);
       return json({ record: getMockConfigRecord(recordId), applyNeeded: true }, 202);
+    }
+    const gatewayAuthMatch = url.pathname.match(/^\/api\/v1\/facility-apps\/reverse-proxy\/config-records\/([^/]+)\/gateway-auth\/(status|invalidate)$/);
+    if (gatewayAuthMatch && method(init) === 'GET' && gatewayAuthMatch[2] === 'status') {
+      const status = getMockGatewayAuthStatus(decodeURIComponent(gatewayAuthMatch[1]));
+      return status ? json(status) : error('facility_config_record_not_found', 'Config record was not found.', 404);
+    }
+    if (gatewayAuthMatch && method(init) === 'POST' && gatewayAuthMatch[2] === 'invalidate') {
+      const record = invalidateMockGatewayAuth(decodeURIComponent(gatewayAuthMatch[1]));
+      return record ? json(record) : error('facility_config_record_not_found', 'Config record was not found.', 404);
     }
     if (url.pathname === '/api/v1/facility-apps/reverse-proxy/diagnostics' && method(init) === 'GET') {
       const serverId = url.searchParams.get('serverId') ?? '';

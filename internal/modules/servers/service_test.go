@@ -1019,6 +1019,36 @@ func TestCheckConfiguredAgentsMarksCompatibleWhenVersionMatches(t *testing.T) {
 	}
 }
 
+func TestCheckConfiguredAgentsPersistsAdvertisedCapabilities(t *testing.T) {
+	svc, _, store := testServerService(t, nil)
+	traits := `{"agent.enabled":"true","agent.url":"https://127.0.0.1:9786","agent.status":"compatible"}`
+	if _, err := store.AppDB().Exec(`INSERT INTO servers(id,name,host,port,ssh_username,credential_id,traits,created_at,updated_at) VALUES('srv_agent','s','127.0.0.1',22,'du','cred_1',?,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`, traits); err != nil {
+		t.Fatal(err)
+	}
+	health := agentHealth(agentcontract.Version)
+	health.Capabilities = append(health.Capabilities, "gateway-auth", "gateway-auth")
+	svc.SetAgentClient(&serverFakeAgentClient{health: health})
+
+	svc.CheckConfiguredAgents(context.Background())
+	srv, err := svc.Get(context.Background(), "srv_agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capabilities []string
+	if err := json.Unmarshal([]byte(srv.Traits[traitAgentCapabilities]), &capabilities); err != nil {
+		t.Fatalf("capabilities trait = %q: %v", srv.Traits[traitAgentCapabilities], err)
+	}
+	count := 0
+	for _, capability := range capabilities {
+		if capability == "gateway-auth" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("capabilities = %#v, want one deduplicated gateway-auth", capabilities)
+	}
+}
+
 func TestCheckAgentKeepsExpiringCertificateCompatible(t *testing.T) {
 	svc, _, store := testServerService(t, nil)
 	traits := `{"agent.enabled":"true","agent.url":"https://127.0.0.1:9786","agent.status":"compatible"}`

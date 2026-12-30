@@ -15,6 +15,7 @@ import (
 
 	agentcontract "panel/internal/agent/contract"
 	agentdocker "panel/internal/agent/docker"
+	agentgatewayauth "panel/internal/agent/gatewayauth"
 	agentpb "panel/internal/agent/pb"
 	agentprobe "panel/internal/agent/probe"
 	agentproxysecurity "panel/internal/agent/proxysecurity"
@@ -367,11 +368,11 @@ func (c *metricCache) setStatus(status linux.SystemStatus) {
 
 func newReportHub(collector reportCollector, runtime *agentdocker.LocalRuntime) *reportHub {
 	return &reportHub{
-		collector: collector,
-		runtime:   runtime,
-		metrics:   &metricCache{},
-		watchers:  map[int]*reportWatcher{},
-		wake:        make(chan struct{}, 1),
+		collector:         collector,
+		runtime:           runtime,
+		metrics:           &metricCache{},
+		watchers:          map[int]*reportWatcher{},
+		wake:              make(chan struct{}, 1),
 		probeWake:         make(chan struct{}, 1),
 		sshWake:           make(chan struct{}, 1),
 		sshLiveWake:       make(chan struct{}, 1),
@@ -386,6 +387,44 @@ func (h *Handler) Report(stream agentpb.AgentReportService_ReportServer) error {
 	}
 	watcher := h.reports.add(normalizeReportConfig(first))
 	defer h.reports.remove(watcher.id)
+
+	// 网关统一认证：每个 report stream 绑定一个请求发送通道。Agent 侧 HTTP
+	// handler 产生的 create_transaction/redeem_code 请求与策略 ACK 先进入
+	// 缓冲队列，再由本协程统一 stream.Send，保证 gRPC Send 串行。
+	// stream 断开（defer unbind）后立即把在途请求标记失败，并记录断连时间供
+	// 离线宽限/严格拒绝策略使用。
+	gatewayAuth := h.gatewayAuth
+	var gatewayReports chan *agentpb.AgentReport
+	if gatewayAuth != nil {
+		gatewayReports = make(chan *agentpb.AgentReport, 32)
+		unbindGateway := gatewayAuth.BindSender(func(report agentgatewayauth.Report) error {
+			pbReport := gatewayAuthReportToPB(report)
+			if pbReport == nil {
+				return nil
+			}
+			out := &agentpb.AgentReport{
+				SampleAt:    timestamppb.New(time.Now().UTC().Truncate(time.Second)),
+				Reason:      "gateway_auth",
+				GatewayAuth: pbReport,
+			}
+			select {
+			case gatewayReports <- out:
+				return nil
+			default:
+				return errGatewayAuthQueueFull
+			}
+		})
+		defer unbindGateway()
+		if first.ServerId != "" {
+			gatewayAuth.SetServerID(first.ServerId)
+		}
+		if first.GatewayAuth != nil {
+			gatewayAuth.ApplyConfig(gatewayAuthConfigFromPB(first.GatewayAuth))
+		}
+		if first.GatewayAuthResponse != nil {
+			gatewayAuth.PendingResponse(gatewayAuthResponseFromPB(first.GatewayAuthResponse))
+		}
+	}
 
 	// 新连接建立后先补发上次弱网期间缓冲的指标样本；补发失败时把剩余样本
 	// 放回缓冲，等下一次重连继续。
@@ -402,6 +441,17 @@ func (h *Handler) Report(stream agentpb.AgentReportService_ReportServer) error {
 				return
 			}
 			h.reports.update(watcher.id, normalizeReportConfig(msg))
+			if gatewayAuth != nil {
+				if msg.ServerId != "" {
+					gatewayAuth.SetServerID(msg.ServerId)
+				}
+				if msg.GatewayAuth != nil {
+					gatewayAuth.ApplyConfig(gatewayAuthConfigFromPB(msg.GatewayAuth))
+				}
+				if msg.GatewayAuthResponse != nil {
+					gatewayAuth.PendingResponse(gatewayAuthResponseFromPB(msg.GatewayAuthResponse))
+				}
+			}
 		}
 	}()
 	for {
@@ -415,6 +465,13 @@ func (h *Handler) Report(stream agentpb.AgentReportService_ReportServer) error {
 				// 先把 watcher 摘掉，避免补报收集期间又有新报告写入队列。
 				h.reports.remove(watcher.id)
 				h.reports.spoolUnsent(watcher, report)
+				return err
+			}
+		case report := <-gatewayReports:
+			if report == nil {
+				continue
+			}
+			if err := stream.Send(report); err != nil {
 				return err
 			}
 		}

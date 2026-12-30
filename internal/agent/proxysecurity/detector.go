@@ -65,12 +65,13 @@ type Event struct {
 
 // AccessEntry represents the fields extracted from one nginx access log line.
 type AccessEntry struct {
-	ClientIP string
-	Method   string
-	Path     string
-	Status   int
-	Domain   string
-	At       time.Time
+	ClientIP           string
+	Method             string
+	Path               string
+	Status             int
+	Domain             string
+	At                 time.Time
+	GatewayAuthDenied  bool
 }
 
 var (
@@ -129,12 +130,13 @@ func ParseAccessLogLine(line string) (AccessEntry, bool) {
 		domain = sanitizeDomain(hm[1])
 	}
 	return AccessEntry{
-		ClientIP: ip.Unmap().String(),
-		Method:   m[3],
-		Path:     sanitizePath(m[4]),
-		Status:   status,
-		Domain:   domain,
-		At:       at,
+		ClientIP:          ip.Unmap().String(),
+		Method:            m[3],
+		Path:              sanitizePath(m[4]),
+		Status:            status,
+		Domain:            domain,
+		At:                at,
+		GatewayAuthDenied: strings.Contains(m[6], "pgw=denied"),
 	}, true
 }
 
@@ -151,10 +153,21 @@ func Classify(entry AccessEntry) string {
 	if isPathScan(path) {
 		return CategoryPathScan
 	}
-	if entry.Status == 401 || (entry.Status == 403 && isAuthPath(path)) || (entry.Method == "POST" && isAuthPath(path) && (entry.Status == 401 || entry.Status == 403)) {
+	// 网关统一认证登录流程返回的 401（未登录 XHR/无法确认导航）不是业务账号
+	// 爆破，不得触发 auth_bruteforce 自动封禁；路径扫描等其余分类仍照常生效。
+	if entry.Status == 401 && !entry.GatewayAuthDenied {
+		return CategoryAuthBruteforce
+	}
+	if (entry.Status == 403 && isAuthPath(path)) || (entry.Method == "POST" && isAuthPath(path) && (entry.Status == 401 || entry.Status == 403)) {
+		if entry.GatewayAuthDenied {
+			return ""
+		}
 		return CategoryAuthBruteforce
 	}
 	if entry.Status == 403 {
+		if entry.GatewayAuthDenied {
+			return ""
+		}
 		return CategoryForbiddenProbe
 	}
 	if entry.Status == 404 && !isNoisyNotFound(path) {

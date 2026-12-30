@@ -46,17 +46,18 @@ var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // Service 负责账户、会话与权限解析。
 type Service struct {
-	cfg             config.Config
-	db              *sql.DB
-	runtime         *settings.Service
-	cache           *cache.Cache
-	secretStore     *secretstore.Store
-	limiter         *loginRateLimiter
-	dummyHash       string
-	lastUsedMu      sync.Mutex
-	lastUsedPending map[string]time.Time
-	lastUsedSeen    map[string]time.Time
-	lastUsedRunning bool
+	cfg                  config.Config
+	db                   *sql.DB
+	runtime              *settings.Service
+	cache                *cache.Cache
+	secretStore          *secretstore.Store
+	limiter              *loginRateLimiter
+	dummyHash            string
+	lastUsedMu           sync.Mutex
+	lastUsedPending      map[string]time.Time
+	lastUsedSeen         map[string]time.Time
+	lastUsedRunning      bool
+	sessionLifecycleHook SessionLifecycleHook
 }
 
 // Option 调整 Service 的可选依赖。
@@ -71,6 +72,22 @@ func WithCache(c *cache.Cache) Option {
 // WithSecretStore enables encrypted storage and repeat viewing of temporary access credential tokens.
 func WithSecretStore(store *secretstore.Store) Option {
 	return func(s *Service) { s.secretStore = store }
+}
+
+// SessionLifecycleHook 在会话吊销相关的持久化提交完成后调用（userID 为空且
+// all=true 表示全部用户，例如更换 JWT 密钥）。all=false 表示单个用户。
+type SessionLifecycleHook func(ctx context.Context, userID string, all bool) error
+
+// WithSessionLifecycleHook 注册会话生命周期钩子，供网关认证吊销已签发票据。
+func WithSessionLifecycleHook(hook SessionLifecycleHook) Option {
+	return func(s *Service) { s.sessionLifecycleHook = hook }
+}
+
+func (s *Service) notifySessionLifecycle(ctx context.Context, userID string, all bool) error {
+	if s.sessionLifecycleHook == nil {
+		return nil
+	}
+	return s.sessionLifecycleHook(ctx, userID, all)
 }
 
 // Session 是认证后的调用者上下文。权限为实时解析结果。
@@ -419,7 +436,10 @@ func (s *Service) Logout(ctx context.Context, userID string) error {
 	if strings.TrimSpace(userID) == "" {
 		return nil
 	}
-	return s.BumpUserGeneration(ctx, userID)
+	if err := s.BumpUserGeneration(ctx, userID); err != nil {
+		return err
+	}
+	return s.notifySessionLifecycle(ctx, userID, false)
 }
 
 // Validate 校验 JWT 签名、kind、过期时间与双代数，或校验访问凭证。
@@ -521,6 +541,9 @@ func (s *Service) UpdateAccount(ctx context.Context, userID string, input Accoun
 		return AccountResult{}, err
 	}
 	s.invalidateIdentityCaches()
+	if err := s.notifySessionLifecycle(ctx, userID, false); err != nil {
+		return AccountResult{MustRelogin: true}, err
+	}
 	return AccountResult{MustRelogin: true}, nil
 }
 
@@ -541,7 +564,7 @@ func (s *Service) UpdateJWTSecret(ctx context.Context) error {
 	}
 	s.runtime.ApplyJWTSecret(secret)
 	s.invalidateIdentityCaches()
-	return nil
+	return s.notifySessionLifecycle(ctx, "", true)
 }
 
 // BumpUserGeneration 吊销某用户的全部 JWT 与访问凭证。

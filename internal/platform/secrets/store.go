@@ -187,6 +187,7 @@ func hasEncryptedAssets(db *sql.DB) (bool, error) {
 		{"credentials", "secret_ciphertext"},
 		{"access_credentials", "token_ciphertext"},
 		{"servers", "socks5_password_ciphertext"},
+		{"gateway_auth_signing_keys", "private_key_ciphertext"},
 	}
 	for _, check := range checks {
 		exists, err := encryptedValuesExist(db, check[0], check[1])

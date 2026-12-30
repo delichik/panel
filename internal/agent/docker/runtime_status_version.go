@@ -22,9 +22,10 @@ const (
 )
 
 // imageVersionPattern extracts the semantic version token from version command
-// output such as "nginx version: nginx/1.28.0". Only nginx-prefixed versions are
-// accepted so unrelated path text cannot be mistaken for a version.
-var imageVersionPattern = regexp.MustCompile(`(?i)\bnginx/([0-9]+(?:\.[0-9]+){1,3})`)
+// output such as "nginx version: nginx/1.28.0" or the OpenResty gateway image
+// output "nginx version: openresty/1.27.1.2". Only known proxy server prefixes
+// are accepted so unrelated path text cannot be mistaken for a version.
+var imageVersionPattern = regexp.MustCompile(`(?i)\b(?:nginx|openresty)/([0-9]+(?:\.[0-9]+){1,3})`)
 
 // runningContainerImageVersion runs one version command inside a running
 // container and returns the parsed version, or "" when the command is missing,

@@ -9,6 +9,7 @@ import (
 	"os"
 
 	agentcontract "panel/internal/agent/contract"
+	agentgatewayauth "panel/internal/agent/gatewayauth"
 	agentrpc "panel/internal/agent/rpc"
 	agentsecurity "panel/internal/agent/security"
 
@@ -17,26 +18,29 @@ import (
 )
 
 type Config struct {
-	ListenAddress string
-	CertFile      string
-	KeyFile       string
-	CAFile        string
-	DockerHost    string
+	ListenAddress     string
+	CertFile          string
+	KeyFile           string
+	CAFile            string
+	DockerHost        string
+	GatewayAuthSocket string
 }
 
 func LoadConfig() Config {
 	return Config{
-		ListenAddress: envDefault("PANEL_AGENT_LISTEN_ADDRESS", "0.0.0.0:9786"),
-		CertFile:      os.Getenv("PANEL_AGENT_CERT_FILE"),
-		KeyFile:       os.Getenv("PANEL_AGENT_KEY_FILE"),
-		CAFile:        os.Getenv("PANEL_AGENT_CA_FILE"),
-		DockerHost:    envDefault("PANEL_AGENT_DOCKER_HOST", agentcontract.DefaultDockerHost),
+		ListenAddress:     envDefault("PANEL_AGENT_LISTEN_ADDRESS", "0.0.0.0:9786"),
+		CertFile:          os.Getenv("PANEL_AGENT_CERT_FILE"),
+		KeyFile:           os.Getenv("PANEL_AGENT_KEY_FILE"),
+		CAFile:            os.Getenv("PANEL_AGENT_CA_FILE"),
+		DockerHost:        envDefault("PANEL_AGENT_DOCKER_HOST", agentcontract.DefaultDockerHost),
+		GatewayAuthSocket: envDefault(agentgatewayauth.SocketEnv, agentgatewayauth.DefaultSocketPath),
 	}
 }
 
 type Server struct {
-	Addr string
-	grpc *grpc.Server
+	Addr        string
+	grpc        *grpc.Server
+	gatewayAuth *agentgatewayauth.Server
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -52,21 +56,40 @@ func NewServer(cfg Config) (*Server, error) {
 		grpc.MaxRecvMsgSize(64<<20),
 		grpc.MaxSendMsgSize(64<<20),
 	)
-	handler := agentrpc.NewHandler(agentrpc.HandlerConfig{DockerHost: cfg.DockerHost})
+	gatewayAuthService := agentgatewayauth.NewService()
+	handler := agentrpc.NewHandler(agentrpc.HandlerConfig{DockerHost: cfg.DockerHost, GatewayAuth: gatewayAuthService})
 	agentrpc.RegisterAgentService(grpcServer, handler)
 	agentrpc.RegisterAgentReportService(grpcServer, handler)
-	return &Server{Addr: cfg.ListenAddress, grpc: grpcServer}, nil
+	gatewayAuthServer := agentgatewayauth.NewServer(gatewayAuthService, cfg.GatewayAuthSocket)
+	return &Server{Addr: cfg.ListenAddress, grpc: grpcServer, gatewayAuth: gatewayAuthServer}, nil
 }
 
 func (s *Server) Serve() error {
+	// 网关认证 Unix Socket 随 Agent 进程启动；启动失败直接返回错误，
+	// 不让 Agent 在缺少本地认证端点的情况下宣告健康（fail-closed）。
+	if s.gatewayAuth != nil {
+		if err := s.gatewayAuth.Start(); err != nil {
+			return err
+		}
+	}
 	listener, err := net.Listen("tcp", s.Addr)
 	if err != nil {
+		if s.gatewayAuth != nil {
+			_ = s.gatewayAuth.Close()
+		}
 		return err
 	}
-	return s.grpc.Serve(listener)
+	err = s.grpc.Serve(listener)
+	if err != nil && s.gatewayAuth != nil {
+		_ = s.gatewayAuth.Close()
+	}
+	return err
 }
 
 func (s *Server) GracefulStop() {
+	if s.gatewayAuth != nil {
+		_ = s.gatewayAuth.Close()
+	}
 	s.grpc.GracefulStop()
 }
 

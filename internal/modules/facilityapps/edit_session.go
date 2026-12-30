@@ -674,6 +674,9 @@ func (s *Service) validateFacilityEditDraft(ctx context.Context, record facility
 	if err != nil {
 		return facilityDiagnosticForError(err)
 	}
+	if err := s.validateGatewayAuthDomains(ctx, []FacilityRouteDomain{normalized}, plane.DeploymentServers); err != nil {
+		return facilityDiagnosticForError(err)
+	}
 	assets := map[string]FacilityEditAsset{}
 	for _, asset := range record.Assets {
 		assets[asset.AssetKey] = asset
@@ -1043,13 +1046,15 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 			}
 			return nil, panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": 0, "currentVersion": existingVersion})
 		}
-		return tx.ExecContext(ctx, `INSERT INTO reverse_proxy_routes(domain,app_id,version,origin_server_ids,any_access_json,target_port,paths_json,https_enabled,http2_enabled,http3_enabled,custom_server_directives,http_port_mode,hsts_enabled,client_max_body_size,security_json,created_at,updated_at) VALUES(?,?,1,?,?,0,?,?,?,?,?,?,?,?,?,?,?)`,
-			targetRecordID, proxyApplicationID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, now)
+		// 新域名的 auth_ver 固定从服务端初始值 1 开始，不接受客户端草稿值。
+		return tx.ExecContext(ctx, `INSERT INTO reverse_proxy_routes(domain,app_id,version,origin_server_ids,any_access_json,target_port,paths_json,https_enabled,http2_enabled,http3_enabled,custom_server_directives,http_port_mode,hsts_enabled,client_max_body_size,security_json,created_at,updated_at,auth_enabled,auth_ver,auth_strict_offline) VALUES(?,?,1,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			targetRecordID, proxyApplicationID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, now, boolInt(normalized.AuthEnabled), 1, boolInt(normalized.AuthStrictOffline))
 	}
 	if sameRecord {
 		var currentAppID string
 		var currentVersion int
-		rowErr := tx.QueryRowContext(ctx, `SELECT app_id,version FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&currentAppID, &currentVersion)
+		var currentAuthVer int
+		rowErr := tx.QueryRowContext(ctx, `SELECT app_id,version,auth_ver FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&currentAppID, &currentVersion, &currentAuthVer)
 		if rowErr != nil && rowErr != sql.ErrNoRows {
 			return rowErr
 		}
@@ -1063,13 +1068,15 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 		} else if currentVersion != manifest.BaseVersion {
 			return panelerr.WithDetails(panelerr.Conflict("resource_version_conflict", "facility configuration changed while editing"), map[string]any{"expectedVersion": manifest.BaseVersion, "currentVersion": currentVersion})
 		} else {
-			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,security_json=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
-				string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+			// auth_ver 只能由显式失效端点递增：普通提交保留旧列值。
+			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,security_json=?,updated_at=?,auth_enabled=?,auth_strict_offline=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
+				string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, boolInt(normalized.AuthEnabled), boolInt(normalized.AuthStrictOffline), sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
 		}
 	} else {
 		var sourceAppID string
 		var currentVersion int
-		rowErr := tx.QueryRowContext(ctx, `SELECT app_id,version FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&sourceAppID, &currentVersion)
+		var sourceAuthVer int
+		rowErr := tx.QueryRowContext(ctx, `SELECT app_id,version,auth_ver FROM reverse_proxy_routes WHERE domain=?`, sourceRecordID).Scan(&sourceAppID, &currentVersion, &sourceAuthVer)
 		if rowErr != nil && rowErr != sql.ErrNoRows {
 			return rowErr
 		}
@@ -1095,8 +1102,9 @@ func (s *Service) commitFacilityManifestDB(ctx context.Context, manifest facilit
 				return panelerr.Conflict("facility_domain_owner_conflict", "Reverse proxy domain is already used by another route")
 			}
 			renamed = true
-			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET domain=?,version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,security_json=?,updated_at=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
-				targetRecordID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
+			// 改名保留原域名的 auth_ver，仅更新认证开关与离线策略。
+			result, err = tx.ExecContext(ctx, `UPDATE reverse_proxy_routes SET domain=?,version=version+1,origin_server_ids=?,any_access_json=?,paths_json=?,https_enabled=?,http2_enabled=?,http3_enabled=?,custom_server_directives=?,http_port_mode=?,hsts_enabled=?,client_max_body_size=?,security_json=?,updated_at=?,auth_enabled=?,auth_strict_offline=? WHERE domain=? AND version=? AND app_id IN (?,?)`,
+				targetRecordID, string(originsRaw), string(anyRaw), string(pathsRaw), boolInt(transport.HTTPS), boolInt(transport.HTTP2), boolInt(transport.HTTP3), string(directivesRaw), httpPortMode, hstsEnabled, clientMaxBodySize, string(securityRaw), now, boolInt(normalized.AuthEnabled), boolInt(normalized.AuthStrictOffline), sourceRecordID, manifest.BaseVersion, proxyApplicationID, "facility_reverse_proxy")
 		}
 	}
 	if err != nil {

@@ -58,4 +58,40 @@ describe('entrance-proxy image actions', () => {
     expect(calls[1]![1].method).toBe('POST');
     expect(bodyOf(calls[1]!)).toEqual({ serverIds: ['srv-1', 'srv-2'] });
   });
+
+  it('reads gateway-auth node status and forces invalidation with the domain as record id', async () => {
+    const status = {
+      domain: 'shop.example.test',
+      authEnabled: true,
+      authVer: 2,
+      strictOffline: false,
+      nodes: [{ serverId: 'srv-1', serverName: 'edge-1', status: 'active', appliedAuthVer: 2 }],
+    };
+    const updated = {
+      recordId: 'shop.example.test',
+      kind: 'facility_domain',
+      version: 9,
+      domain: { domain: 'shop.example.test', authVer: 3 },
+      updatedAt: '2026-12-29T00:00:00Z',
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      return envelope(path.endsWith('/status') ? status : updated);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(reverseProxyFacilityApi.getGatewayAuthStatus('shop.example.test')).resolves.toEqual(status);
+    await expect(reverseProxyFacilityApi.invalidateGatewayAuth('shop.example.test')).resolves.toEqual(updated);
+
+    const calls = fetchMock.mock.calls as unknown as FetchCall[];
+    expect(calls[0]![0]).toBe(
+      '/api/v1/facility-apps/reverse-proxy/config-records/shop.example.test/gateway-auth/status',
+    );
+    expect(calls[0]![1].method).toBe('GET');
+    expect(calls[1]![0]).toBe(
+      '/api/v1/facility-apps/reverse-proxy/config-records/shop.example.test/gateway-auth/invalidate',
+    );
+    expect(calls[1]![1].method).toBe('POST');
+    expect(calls[1]![1].body).toBeUndefined();
+  });
 });

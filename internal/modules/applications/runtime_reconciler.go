@@ -20,6 +20,10 @@ import (
 	"go.uber.org/zap"
 )
 
+// facilityProxyNginxBinary 是 OpenResty 网关镜像内 nginx 的绝对路径。
+// 预检、reload、版本采集必须与设施渲染的 Command 保持同一路径。
+const facilityProxyNginxBinary = "/usr/local/openresty/nginx/sbin/nginx"
+
 // serviceRuntimeReconciler is deliberately owned by the orchestrator
 // controller. The application service only supplies the server endpoint and
 // the existing agent transport; it is never called directly by planners.
@@ -121,8 +125,8 @@ func (r *serviceRuntimeReconciler) Reconcile(ctx context.Context, req controlpla
 		// 入口代理重建前用新镜像做 nginx -t 预检并回传 nginx -v；只在该设施的
 		// apply 路径设置，其他应用保持原行为。旧 Agent 会忽略新字段（回传空版本）。
 		if req.ApplicationID == FacilityProxyApplicationID && req.Action == controlplane.ActionApply {
-			reconcileReq.ImagePreflightCommand = []string{"nginx", "-t", "-c", "/etc/panel-nginx/nginx.conf"}
-			reconcileReq.ImageVersionCommand = []string{"nginx", "-v"}
+			reconcileReq.ImagePreflightCommand = []string{facilityProxyNginxBinary, "-t", "-c", "/etc/panel-nginx/nginx.conf"}
+			reconcileReq.ImageVersionCommand = []string{facilityProxyNginxBinary, "-v"}
 		}
 		return r.callTracked(queuedCtx, endpoint, req, client, reconcileReq)
 	})

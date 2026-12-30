@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"panel/internal/modules/gatewayauth"
 	httpx "panel/internal/platform/http"
 )
 
@@ -41,6 +42,9 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, err)
 		return
 	}
+	if sess.AuthKind == "session" {
+		setGatewaySSOCookie(w, sess.Token)
+	}
 	httpx.JSON(w, http.StatusOK, sessionPayload(sess, true))
 }
 
@@ -54,6 +58,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, err)
 		return
 	}
+	clearGatewaySSOCookie(w)
 	httpx.JSON(w, http.StatusOK, map[string]any{"authenticated": false})
 }
 
@@ -86,6 +91,7 @@ func (h *Handler) UpdateAccount(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, err)
 		return
 	}
+	clearGatewaySSOCookie(w)
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"authenticated": false,
 		"mustRelogin":   result.MustRelogin,
@@ -102,6 +108,7 @@ func (h *Handler) UpdateJWTSecret(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, err)
 		return
 	}
+	clearGatewaySSOCookie(w)
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"authenticated": false,
 		"mustRelogin":   true,
@@ -148,6 +155,33 @@ func bearerToken(r *http.Request) string {
 		return ""
 	}
 	return header[len(bearerPrefix):]
+}
+
+// setGatewaySSOCookie issues the host-only SSO cookie used by the gateway
+// authorize endpoint. Temporary access credentials never receive this cookie.
+func setGatewaySSOCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     gatewayauth.SSOCookieName,
+		Value:    token,
+		Path:     gatewayauth.SSOCookiePath,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// clearGatewaySSOCookie expires the SSO cookie with the same Path attributes.
+// MaxAge -1 serializes as "Max-Age=0".
+func clearGatewaySSOCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     gatewayauth.SSOCookieName,
+		Value:    "",
+		Path:     gatewayauth.SSOCookiePath,
+		MaxAge:   -1,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func sessionPayload(sess Session, authenticated bool) map[string]any {

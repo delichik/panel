@@ -16,15 +16,17 @@ import (
 // `nginx -v` 输出解析；空输出只告警不阻断（旧 Agent 升级窗口）。
 func TestProxyImageVersionGuard(t *testing.T) {
 	cases := []struct {
-		name     string
+		name      string
 		reference string
-		version  string
-		wantCode string
+		version   string
+		wantCode  string
 	}{
 		{name: "match", reference: "nginx:1.28-alpine", version: "nginx version: nginx/1.28.3", wantCode: ""},
 		{name: "cross minor", reference: "nginx:1.28-alpine", version: "nginx version: nginx/1.29.0", wantCode: "image_version_line_invalid"},
 		{name: "empty version unverified", reference: "nginx:1.28-alpine", version: "", wantCode: ""},
 		{name: "unparsable reference", reference: "custom-image", version: "nginx version: nginx/1.28.0", wantCode: ""},
+		{name: "openresty match", reference: "openresty/openresty:1.27.1.2-alpine", version: "nginx version: openresty/1.27.1.2", wantCode: ""},
+		{name: "openresty cross minor", reference: "openresty/openresty:1.27.1.2-alpine", version: "nginx version: openresty/1.29.1.1", wantCode: "image_version_line_invalid"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,6 +55,12 @@ func TestProxyImageMinorParsers(t *testing.T) {
 	}
 	if got := proxyImageMinorFromVersionOutput("unexpected"); got != "" {
 		t.Fatalf("unexpected version parsed = %q", got)
+	}
+	if got := proxyImageMinorFromReference("openresty/openresty:1.27.1.2-alpine"); got != "1.27" {
+		t.Fatalf("openresty reference minor = %q", got)
+	}
+	if got := proxyImageMinorFromVersionOutput("nginx version: openresty/1.27.1.2"); got != "1.27" {
+		t.Fatalf("openresty version minor = %q", got)
 	}
 }
 

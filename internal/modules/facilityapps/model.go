@@ -9,8 +9,11 @@ import (
 )
 
 const (
-	ReverseProxyID       = "reverse_proxy"
-	supportedProxyImage  = "nginx:1.28-alpine"
+	ReverseProxyID      = "reverse_proxy"
+	supportedProxyImage = "openresty/openresty:1.27.1.2-alpine"
+	// proxyNginxBinary 是 OpenResty 镜像里的 nginx 可执行文件绝对路径；
+	// Command/Validate/Reload/Version/preflight 必须共用该路径。
+	proxyNginxBinary     = "/usr/local/openresty/nginx/sbin/nginx"
 	proxyApplicationID   = "facility-reverse-proxy"
 	proxyInstancePrefix  = "facility-reverse-proxy-"
 	proxyContainerName   = "panel-facility-reverse-proxy"
@@ -121,11 +124,17 @@ type ConfigRecord struct {
 }
 
 type FacilityRouteDomain struct {
-	Domain          string                       `json:"domain"`
-	Version         int                          `json:"version,omitempty"`
-	OriginServerIDs []string                     `json:"originServerIds"`
-	AnyAccess       applications.AnyAccessConfig `json:"anyAccess"`
-	Paths           []FacilityRoutePath          `json:"paths"`
+	Domain  string `json:"domain"`
+	Version int    `json:"version,omitempty"`
+	// AuthEnabled/AuthVer/AuthStrictOffline 是平台访问认证（gateway-auth）
+	// 域级策略。AuthEnabled 默认关闭，存量路由不受影响；AuthVer 由服务端维护，
+	// 普通保存/编辑保留旧值，只有显式失效端点递增。
+	AuthEnabled       bool                         `json:"authEnabled"`
+	AuthVer           int                          `json:"authVer,omitempty"`
+	AuthStrictOffline bool                         `json:"authStrictOffline"`
+	OriginServerIDs   []string                     `json:"originServerIds"`
+	AnyAccess         applications.AnyAccessConfig `json:"anyAccess"`
+	Paths             []FacilityRoutePath          `json:"paths"`
 	// 每域名传输开关（FAC-RP-017）。nil 表示调用方未提交，归一化后默认
 	// HTTPS/HTTP2 开、HTTP3 关；从数据库读出的记录总是非 nil。
 	HTTPSEnabled *bool `json:"httpsEnabled,omitempty"`
@@ -148,6 +157,25 @@ type FacilityRouteDomain struct {
 	// Security 是该域名的安全策略覆盖（安全响应头、限流/并发、IP 黑白名单）；
 	// nil 表示全部继承设施全局设置。
 	Security *applications.ReverseProxySecurityPolicy `json:"security,omitempty"`
+}
+
+// GatewayAuthNodeStatus 是网关认证状态端点中的单节点状态（由 gatewayauth
+// NodeStatuses 汇总 Agent ACK 与连接/能力状态）。
+type GatewayAuthNodeStatus struct {
+	ServerID       string `json:"serverId"`
+	ServerName     string `json:"serverName"`
+	Status         string `json:"status"`
+	Detail         string `json:"detail,omitempty"`
+	AppliedAuthVer int    `json:"appliedAuthVer,omitempty"`
+}
+
+// GatewayAuthStatus 是 GET .../gateway-auth/status 的响应。
+type GatewayAuthStatus struct {
+	Domain        string                  `json:"domain"`
+	AuthEnabled   bool                    `json:"authEnabled"`
+	AuthVer       int                     `json:"authVer"`
+	StrictOffline bool                    `json:"strictOffline"`
+	Nodes         []GatewayAuthNodeStatus `json:"nodes"`
 }
 
 // proxyTransport 是解析后的每域名传输开关，渲染/摘要/中继统一使用该结构，

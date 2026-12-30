@@ -377,7 +377,7 @@ func TestProxyImageDigestReference(t *testing.T) {
 		digest    string
 		want      string
 	}{
-		{supportedProxyImage, p1Digest('a'), "nginx@" + p1Digest('a')},
+		{supportedProxyImage, p1Digest('a'), "openresty/openresty@" + p1Digest('a')},
 		{"registry.example.com:5000/team/nginx:1.28-alpine", p1Digest('b'), "registry.example.com:5000/team/nginx@" + p1Digest('b')},
 		{"nginx@" + p1Digest('c'), p1Digest('d'), "nginx@" + p1Digest('d')},
 	} {

@@ -1,6 +1,6 @@
 import type { ApiEnvelope } from '@/api/client';
 import type { ApplicationDto, ApplicationEditSession, ApplicationFile, ApplicationRuntime, ApplicationSummaryDto, Diagnostic, LogResult, OperationResult } from '@/types/applications';
-import type { ConfigRecord, FacilityEditSession, FacilityRouteDomain, FacilityRoutePath, FacilitySettings, FacilitySettingsSaveInput, ProxyImageActionResponse, ProxyImageRollbackInput, ProxyImageState, ProxyPlaneSaveInput, ProxyPlaneState, ReverseProxyConfig, RouteSummary, StaticAsset, StorageShareConfig, StorageShareSaveInput } from '@/types/facilityApps';
+import type { ConfigRecord, FacilityEditSession, FacilityRouteDomain, FacilityRoutePath, FacilitySettings, FacilitySettingsSaveInput, GatewayAuthStatus, ProxyImageActionResponse, ProxyImageRollbackInput, ProxyImageState, ProxyPlaneSaveInput, ProxyPlaneState, ReverseProxyConfig, RouteSummary, StaticAsset, StorageShareConfig, StorageShareSaveInput } from '@/types/facilityApps';
 
 const now = '2026-08-01T08:00:00.000Z';
 
@@ -30,7 +30,7 @@ export const mockApplications: ApplicationDto[] = [
     persistentPath: '/opt/panel/apps/app-storefront/persistent',
     deploymentMode: 'selected',
     deploymentServers: ['srv-edge-sgp', 'srv-api-hkg'],
-    reverseProxy: [{ domain: 'shop.example.test', targetPort: 8080, originServerIds: ['srv-edge-sgp', 'srv-api-hkg'], anyAccess: { enabled: true, strategy: 'round_robin' }, paths: [{ path: '/', options: { webSocketMode: 'off' } }] }],
+    reverseProxy: [{ domain: 'shop.example.test', targetPort: 8080, originServerIds: ['srv-edge-sgp', 'srv-api-hkg'], anyAccess: { enabled: true, strategy: 'round_robin' }, paths: [{ path: '/', options: { webSocketMode: 'off' } }], authEnabled: true, authVer: 2, authStrictOffline: false }],
     generation: 7,
     specHash: 'hash-storefront',
     imageReference: 'ghcr.io/example/storefront:1.9.0',
@@ -485,6 +485,9 @@ export let mockFacility: ReverseProxyConfig = {
       hstsEnabled: true,
       clientMaxBodySize: '100m',
       customServerDirectives: [],
+      authEnabled: true,
+      authVer: 2,
+      authStrictOffline: false,
     },
     {
       domain: 'downloads.example.test',
@@ -566,6 +569,10 @@ export let mockFacility: ReverseProxyConfig = {
   enabledServers: ['srv-edge-sgp', 'srv-edge-sgp-02', 'srv-api-hkg', 'srv-api-hkg-02', 'srv-edge-lax'],
 };
 
+function normalizeMockAuthVer(value: number | undefined): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 1;
+}
+
 function cloneFacilityDomainValue(domain: FacilityRouteDomain): FacilityRouteDomain {
   const cloned: FacilityRouteDomain = {
     domain: domain.domain ?? '',
@@ -588,6 +595,9 @@ function cloneFacilityDomainValue(domain: FacilityRouteDomain): FacilityRouteDom
     httpsEnabled: domain.httpsEnabled !== false,
     http2Enabled: domain.http2Enabled !== false,
     http3Enabled: domain.http3Enabled === true,
+    authEnabled: domain.authEnabled === true,
+    authVer: normalizeMockAuthVer(domain.authVer),
+    authStrictOffline: domain.authStrictOffline === true,
     httpPortMode: domain.httpPortMode === 'serve' || domain.httpPortMode === 'redirect' ? domain.httpPortMode : '',
     clientMaxBodySize: (domain.clientMaxBodySize ?? '').trim(),
     customServerDirectives: [...(domain.customServerDirectives ?? [])],
@@ -627,6 +637,9 @@ function initialFacilityRecords(): ConfigRecord[] {
   for (const application of mockFacility.applicationRoutes) {
     for (const route of application.routes) {
       const domainValue = (route.domain ?? '').trim().toLowerCase();
+      const sourceRule = mockApplications
+        .find((candidate) => candidate.id === application.applicationId)
+        ?.reverseProxy.find((rule) => (rule.domain ?? '').trim().toLowerCase() === domainValue);
       const paths: FacilityRoutePath[] = route.paths.map((path) => ({
         path: path.path,
         ruleType: 'proxy_pass',
@@ -648,6 +661,9 @@ function initialFacilityRecords(): ConfigRecord[] {
           http3Enabled: false,
           clientMaxBodySize: '',
           customServerDirectives: [],
+          authEnabled: sourceRule?.authEnabled === true,
+          authVer: normalizeMockAuthVer(sourceRule?.authVer),
+          authStrictOffline: sourceRule?.authStrictOffline === true,
         },
         applicationId: application.applicationId,
         applicationName: application.applicationName,
@@ -736,6 +752,83 @@ export function deleteMockConfigRecord(recordId: string, version: number): 'dele
 
 export function applyMockConfigRecord(recordId: string): boolean {
   return Boolean(getMockConfigRecord(recordId));
+}
+
+const mockGatewayServerNames: Record<string, string> = {
+  'srv-edge-sgp': 'Singapore',
+  'srv-edge-sgp-02': 'Singapore 2',
+  'srv-api-hkg': 'Hong Kong',
+  'srv-api-hkg-02': 'Hong Kong 2',
+  'srv-edge-lax': 'Los Angeles',
+};
+
+/** Latest policy version each mock gateway acknowledged per record. */
+const mockGatewayAppliedVersions = new Map<string, Map<string, number>>();
+
+function gatewayNodeIds(record: ConfigRecord): string[] {
+  const origins = (record.domain.originServerIds ?? []).filter(Boolean);
+  return origins.length ? origins : mockProxyPlane.deploymentServers;
+}
+
+function gatewayAppliedMap(record: ConfigRecord, authVer: number): Map<string, number> {
+  let applied = mockGatewayAppliedVersions.get(record.recordId);
+  if (!applied) {
+    applied = new Map();
+    gatewayNodeIds(record).forEach((serverId, index) => {
+      if (index === 0) applied!.set(serverId, authVer);
+      else if (index === 1) applied!.set(serverId, Math.max(0, authVer - 1));
+    });
+    mockGatewayAppliedVersions.set(record.recordId, applied);
+  }
+  return applied;
+}
+
+/** GET /config-records/{domain}/gateway-auth/status (mock projection). */
+export function getMockGatewayAuthStatus(recordId: string): GatewayAuthStatus | undefined {
+  const record = getMockConfigRecord(recordId);
+  if (!record) return undefined;
+  const authVer = normalizeMockAuthVer(record.domain.authVer);
+  const applied = gatewayAppliedMap(record, authVer);
+  const nodes = gatewayNodeIds(record).map((serverId, index) => {
+    const serverName = mockGatewayServerNames[serverId] ?? serverId;
+    const appliedAuthVer = applied.get(serverId) ?? authVer;
+    if (index === 2) {
+      return { serverId, serverName, status: 'incompatible', detail: 'Agent does not advertise the gateway-auth capability.' };
+    }
+    if (index === 3) {
+      return { serverId, serverName, status: 'offline', detail: 'Agent is not connected to the Panel.', appliedAuthVer };
+    }
+    if (index >= 4) {
+      return { serverId, serverName, status: 'failed', detail: 'Gateway reported a policy apply error.', appliedAuthVer };
+    }
+    return {
+      serverId,
+      serverName,
+      status: appliedAuthVer < authVer ? 'syncing' : 'active',
+      appliedAuthVer: record.domain.authEnabled ? appliedAuthVer : authVer,
+    };
+  });
+  return {
+    domain: record.recordId,
+    authEnabled: record.domain.authEnabled === true,
+    authVer,
+    strictOffline: record.domain.authStrictOffline === true,
+    nodes,
+  };
+}
+
+/** POST /config-records/{domain}/gateway-auth/invalidate (mock: bump version + authVer). */
+export function invalidateMockGatewayAuth(recordId: string): ConfigRecord | undefined {
+  const record = getMockConfigRecord(recordId);
+  if (!record) return undefined;
+  const nextAuthVer = normalizeMockAuthVer(record.domain.authVer) + 1;
+  record.version += 1;
+  record.domain = { ...record.domain, authVer: nextAuthVer, version: record.version };
+  record.updatedAt = now;
+  // Applied versions stay at the previous value so capable nodes report syncing
+  // until a new ACK arrives, mirroring the real rollout.
+  syncMockFacilityFromRecords();
+  return record;
 }
 
 export function saveMockProxyPlane(input: ProxyPlaneSaveInput): ProxyPlaneState {

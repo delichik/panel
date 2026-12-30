@@ -1166,6 +1166,41 @@ func (s *Service) markAgentStatus(ctx context.Context, serverID, status, version
 	return s.saveServerTraits(ctx, serverID, traits)
 }
 
+const traitAgentCapabilities = "agent.capabilities"
+
+// markAgentCapabilities records the capability list from a successful Health
+// response as a JSON array trait. Optional capabilities such as gateway-auth
+// are advertised here while not participating in version compatibility.
+func (s *Service) markAgentCapabilities(ctx context.Context, serverID string, capabilities []string) error {
+	traits, err := s.loadServerTraits(ctx, serverID)
+	if err != nil {
+		return err
+	}
+	normalized := make([]string, 0, len(capabilities))
+	seen := map[string]struct{}{}
+	for _, capability := range capabilities {
+		capability = strings.TrimSpace(capability)
+		if capability == "" {
+			continue
+		}
+		if _, ok := seen[capability]; ok {
+			continue
+		}
+		seen[capability] = struct{}{}
+		normalized = append(normalized, capability)
+	}
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		return err
+	}
+	next := string(raw)
+	if traits[traitAgentCapabilities] == next {
+		return nil
+	}
+	traits[traitAgentCapabilities] = next
+	return s.saveServerTraits(ctx, serverID, traits)
+}
+
 func (s *Service) recordAgentAutoDeployFailure(ctx context.Context, serverID string) (int, error) {
 	traits, err := s.loadServerTraits(ctx, serverID)
 	if err != nil {

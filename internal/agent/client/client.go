@@ -68,6 +68,81 @@ type ReportConfig struct {
 	SshSessionsSince int64
 	// ProxySecurity 是 Panel 下发给入口代理网关节点的实时日志威胁检测配置。
 	ProxySecurity *ProxySecurityReportConfig
+	// GatewayAuth 是 Panel 下发给网关节点的统一认证策略快照（路由、公钥、
+	// 吊销集合、Panel 授权地址）。nil 表示不下发，Agent 将保持 fail-closed。
+	GatewayAuth *GatewayAuthReportConfig
+}
+
+// GatewayAuthReportConfig mirrors AgentGatewayAuthConfig. PanelTimeUnix 由
+// StreamReportsWithGatewayAuth 在真正发送时填入，不参与配置变更比较。
+type GatewayAuthReportConfig struct {
+	PolicyHash        string
+	Routes            []GatewayAuthRouteConfig
+	Keys              []GatewayAuthKey
+	RevokedJTIs       []string
+	PanelAuthorizeURL string
+}
+
+// GatewayAuthRouteConfig mirrors AgentGatewayAuthRoute.
+type GatewayAuthRouteConfig struct {
+	Domain        string
+	AuthVer       int
+	StrictOffline bool
+	CookieName    string
+}
+
+// GatewayAuthKey mirrors AgentGatewayAuthKey.
+type GatewayAuthKey struct {
+	KID          string
+	PublicKeyPEM string
+}
+
+// GatewayAuthRequest is an Agent-initiated login transaction or code redemption
+// request delivered through the report stream.
+type GatewayAuthRequest struct {
+	RequestID     string
+	Kind          string
+	ServerID      string
+	Domain        string
+	OriginalURI   string
+	State         string
+	CodeChallenge string
+	TxID          string
+	Code          string
+	CodeVerifier  string
+}
+
+// GatewayAuthResponse is the Panel's answer to a GatewayAuthRequest.
+type GatewayAuthResponse struct {
+	RequestID     string
+	OK            bool
+	Error         string
+	TxID          string
+	AccessToken   string
+	ExpiresAtUnix int64
+	AuthVer       int
+	CookieName    string
+	MaxAgeSeconds int
+	RedirectURI   string
+}
+
+// GatewayAuthAppliedVersion is one domain/version acknowledged by the Agent.
+type GatewayAuthAppliedVersion struct {
+	Domain  string
+	AuthVer int
+}
+
+// GatewayAuthAck reports which route versions the Agent applied.
+type GatewayAuthAck struct {
+	PolicyHash string
+	Applied    []GatewayAuthAppliedVersion
+	Error      string
+}
+
+// GatewayAuthReport carries Agent-initiated requests and/or the policy ACK.
+type GatewayAuthReport struct {
+	Requests []GatewayAuthRequest
+	Ack      *GatewayAuthAck
 }
 
 // ProxySecurityRuleReportConfig mirrors AgentProxySecurityRuleConfig.
@@ -155,6 +230,9 @@ type AgentReport struct {
 	SSHFailures *agentcontract.SSHFailures
 	// Replayed 表示该指标样本来自 Agent 本地补报缓冲，Panel 跳过整点对齐校验。
 	Replayed bool
+	// GatewayAuth 只在 HasGatewayAuth 为真时可信；旧 Agent 不上报该字段。
+	GatewayAuth    *GatewayAuthReport
+	HasGatewayAuth bool
 }
 
 func NewGRPCClient(tlsAssets *agentsecurity.TLSAssets, timeout time.Duration) (*GRPCClient, error) {
@@ -857,6 +935,22 @@ func (c *GRPCClient) StorageMountStatus(ctx context.Context, endpoint, source, t
 }
 
 func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config func() ReportConfig, handle func(context.Context, AgentReport) error) error {
+	return c.StreamReportsWithGatewayAuth(ctx, endpoint, config, handle, nil)
+}
+
+// StreamReportsWithGatewayAuth 与 StreamReports 相同，但额外支持网关统一认证：
+// 配置中携带 GatewayAuth 快照；Agent 通过 report stream 上报的
+// AgentGatewayAuthRequest 交给 gatewayHandle 处理后，立即用同一条流串行回发
+// AgentGatewayAuthResponse。gRPC stream 的 Send 不可并发，因此配置下发与应答
+// 发送共用同一把互斥锁。gatewayHandle 为 nil 时旧 StreamReports 行为保持兼容，
+// Agent 发来的请求会收到明确的失败应答而不是无限等待。
+func (c *GRPCClient) StreamReportsWithGatewayAuth(
+	ctx context.Context,
+	endpoint string,
+	config func() ReportConfig,
+	handle func(context.Context, AgentReport) error,
+	gatewayHandle func(context.Context, []GatewayAuthRequest) []GatewayAuthResponse,
+) error {
 	conn, err := c.dial(ctx, endpoint)
 	if err != nil {
 		return err
@@ -866,45 +960,69 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 	if err != nil {
 		return wrapAgentError(err)
 	}
+	streamCtx, cancelStream := context.WithCancel(ctx)
+	defer cancelStream()
+
+	var sendMu sync.Mutex
+	sendResponses := func(responses []GatewayAuthResponse) error {
+		if len(responses) == 0 {
+			return nil
+		}
+		sendMu.Lock()
+		defer sendMu.Unlock()
+		for _, response := range responses {
+			control := &agentpb.AgentReportControl{GatewayAuthResponse: gatewayAuthResponseToPB(response)}
+			if err := stream.Send(control); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	answerGatewayRequests := func(requests []*agentpb.AgentGatewayAuthRequest) error {
+		pending := make([]GatewayAuthRequest, 0, len(requests))
+		for _, item := range requests {
+			if item == nil {
+				continue
+			}
+			pending = append(pending, gatewayAuthRequestFromPB(item))
+		}
+		if len(pending) == 0 {
+			return nil
+		}
+		var responses []GatewayAuthResponse
+		if gatewayHandle == nil {
+			responses = make([]GatewayAuthResponse, 0, len(pending))
+			for _, request := range pending {
+				responses = append(responses, GatewayAuthResponse{RequestID: request.RequestID, OK: false, Error: "gateway_auth_unavailable"})
+			}
+		} else {
+			responses = gatewayHandle(ctx, pending)
+		}
+		byID := make(map[string]GatewayAuthResponse, len(responses))
+		for _, response := range responses {
+			byID[response.RequestID] = response
+		}
+		out := make([]GatewayAuthResponse, 0, len(pending))
+		for _, request := range pending {
+			response, ok := byID[request.RequestID]
+			if !ok {
+				response = GatewayAuthResponse{RequestID: request.RequestID, OK: false, Error: "gateway_auth_no_response"}
+			}
+			delete(byID, request.RequestID)
+			out = append(out, response)
+		}
+		if err := sendResponses(out); err != nil {
+			return err
+		}
+		return nil
+	}
+
 	errCh := make(chan error, 2)
 	sendConfig := func(cfg ReportConfig) error {
-		probe := &agentpb.AgentProbeConfig{
-			Enabled:            cfg.Probe.Enabled,
-			IntervalSeconds:    int32(cfg.Probe.IntervalSeconds),
-			PingCount:          int32(cfg.Probe.PingCount),
-			PingTimeoutSeconds: int32(cfg.Probe.PingTimeoutSeconds),
-		}
-		for _, target := range cfg.Probe.Targets {
-			probe.Targets = append(probe.Targets, &agentpb.AgentProbeTarget{ServerId: target.ServerID, Address: target.Address, Name: target.Name})
-		}
-		var proxySecurity *agentpb.AgentProxySecurityConfig
-		if cfg.ProxySecurity != nil {
-			proxySecurity = &agentpb.AgentProxySecurityConfig{
-				Enabled:        cfg.ProxySecurity.Enabled,
-				ContainerName:  cfg.ProxySecurity.ContainerName,
-				IgnoredIps:     append([]string(nil), cfg.ProxySecurity.IgnoredIPs...),
-				SkipPrivateIps: cfg.ProxySecurity.SkipPrivateIPs,
-			}
-			for _, rule := range cfg.ProxySecurity.Rules {
-				proxySecurity.Rules = append(proxySecurity.Rules, &agentpb.AgentProxySecurityRuleConfig{
-					Category:           rule.Category,
-					Mode:               rule.Mode,
-					Threshold:          int32(rule.Threshold),
-					WindowSeconds:      int32(rule.WindowSeconds),
-					BanDurationSeconds: int32(rule.BanDurationSeconds),
-				})
-			}
-		}
-		return stream.Send(&agentpb.AgentReportControl{
-			ServerId: cfg.ServerID,
-			Config: &agentpb.AgentReportConfig{
-				MetricsIntervalSeconds:    int32(cfg.MetricsIntervalSeconds),
-				ContainersIntervalSeconds: int32(cfg.ContainersIntervalSeconds),
-			},
-			Probe:                probe,
-			SshSessionsSinceUnix: cfg.SshSessionsSince,
-			ProxySecurity:        proxySecurity,
-		})
+		control := buildReportControl(cfg)
+		sendMu.Lock()
+		defer sendMu.Unlock()
+		return stream.Send(control)
 	}
 	go func() {
 		var last ReportConfig
@@ -920,7 +1038,7 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 				last = next
 			}
 			select {
-			case <-ctx.Done():
+			case <-streamCtx.Done():
 				return
 			case <-ticker.C:
 			}
@@ -938,84 +1056,11 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 		if err != nil {
 			return wrapAgentError(err)
 		}
-		report := AgentReport{Reason: msg.Reason}
-		if msg.SampleAt != nil {
-			report.SampleAt = msg.SampleAt.AsTime().UTC().Truncate(time.Second)
-		}
-		if msg.Metrics != nil {
-			snap := agentrpc.GoSnapshot(msg.Metrics)
-			report.Metrics = &snap
-		}
-		if msg.Containers != nil {
-			report.HasContainers = true
-			report.Containers = make([]agentcontract.DockerContainer, 0, len(msg.Containers.Items))
-			for _, item := range msg.Containers.Items {
-				report.Containers = append(report.Containers, agentrpc.GoDockerContainer(item))
+		report := decodeAgentReport(msg)
+		if msg.GatewayAuth != nil {
+			if err := answerGatewayRequests(msg.GatewayAuth.Requests); err != nil {
+				return wrapAgentError(err)
 			}
-		}
-		if msg.PackageUpdates != nil {
-			report.PackageUpdates = agentrpc.GoPackageUpdates(msg.PackageUpdates.Items)
-		}
-		if msg.Images != nil {
-			report.Images = make([]agentcontract.DockerImage, 0, len(msg.Images.Items))
-			for _, item := range msg.Images.Items {
-				report.Images = append(report.Images, agentrpc.GoDockerImage(item))
-			}
-		}
-		report.Replayed = msg.Replayed
-		if msg.Metrics != nil && msg.Metrics.DiskUsageSampled != nil {
-			sampled := msg.Metrics.DiskUsageSampled.Value
-			report.MetricsDiskUsageSampled = &sampled
-		}
-		if msg.Probes != nil {
-			report.HasProbes = true
-			report.Probes = make([]ProbeResult, 0, len(msg.Probes.Items))
-			for _, item := range msg.Probes.Items {
-				if item == nil {
-					continue
-				}
-				report.Probes = append(report.Probes, ProbeResult{
-					TargetServerID:    item.TargetServerId,
-					TargetAddress:     item.TargetAddress,
-					LatencyMS:         item.LatencyMs,
-					PacketLossPercent: item.PacketLossPercent,
-					Sent:              int(item.Sent),
-					Received:          int(item.Received),
-					Error:             item.Error,
-				})
-			}
-		}
-		if msg.ProxySecurity != nil {
-			report.HasProxySecurity = true
-			report.ProxySecurityEvents = make([]ProxySecurityEvent, 0, len(msg.ProxySecurity.Events))
-			for _, item := range msg.ProxySecurity.Events {
-				if item == nil {
-					continue
-				}
-				report.ProxySecurityEvents = append(report.ProxySecurityEvents, ProxySecurityEvent{
-					ClientIP:         item.ClientIp,
-					Category:         item.Category,
-					Domain:           item.Domain,
-					SamplePath:       item.SamplePath,
-					LastStatus:       int(item.LastStatus),
-					HitCount:         item.HitCount,
-					FirstSeenUnix:    item.FirstSeenUnix,
-					LastSeenUnix:     item.LastSeenUnix,
-					ThresholdReached: item.ThresholdReached,
-				})
-			}
-		}
-		if msg.SshSessions != nil {
-			snapshot := agentrpc.GoSSHSnapshot(msg.SshSessions)
-			report.SSHSessions = &snapshot
-		}
-		if msg.SshSessionHistory != nil {
-			history := agentrpc.GoSSHHistory(msg.SshSessionHistory)
-			report.SSHHistory = &history
-		}
-		if msg.SshFailedAttempts != nil {
-			failures := agentrpc.GoSSHFailures(msg.SshFailedAttempts)
-			report.SSHFailures = &failures
 		}
 		if handle != nil {
 			if err := handle(ctx, report); err != nil {
@@ -1023,6 +1068,151 @@ func (c *GRPCClient) StreamReports(ctx context.Context, endpoint string, config 
 			}
 		}
 	}
+}
+
+func buildReportControl(cfg ReportConfig) *agentpb.AgentReportControl {
+	probe := &agentpb.AgentProbeConfig{
+		Enabled:            cfg.Probe.Enabled,
+		IntervalSeconds:    int32(cfg.Probe.IntervalSeconds),
+		PingCount:          int32(cfg.Probe.PingCount),
+		PingTimeoutSeconds: int32(cfg.Probe.PingTimeoutSeconds),
+	}
+	for _, target := range cfg.Probe.Targets {
+		probe.Targets = append(probe.Targets, &agentpb.AgentProbeTarget{ServerId: target.ServerID, Address: target.Address, Name: target.Name})
+	}
+	var proxySecurity *agentpb.AgentProxySecurityConfig
+	if cfg.ProxySecurity != nil {
+		proxySecurity = &agentpb.AgentProxySecurityConfig{
+			Enabled:        cfg.ProxySecurity.Enabled,
+			ContainerName:  cfg.ProxySecurity.ContainerName,
+			IgnoredIps:     append([]string(nil), cfg.ProxySecurity.IgnoredIPs...),
+			SkipPrivateIps: cfg.ProxySecurity.SkipPrivateIPs,
+		}
+		for _, rule := range cfg.ProxySecurity.Rules {
+			proxySecurity.Rules = append(proxySecurity.Rules, &agentpb.AgentProxySecurityRuleConfig{
+				Category:           rule.Category,
+				Mode:               rule.Mode,
+				Threshold:          int32(rule.Threshold),
+				WindowSeconds:      int32(rule.WindowSeconds),
+				BanDurationSeconds: int32(rule.BanDurationSeconds),
+			})
+		}
+	}
+	return &agentpb.AgentReportControl{
+		ServerId: cfg.ServerID,
+		Config: &agentpb.AgentReportConfig{
+			MetricsIntervalSeconds:    int32(cfg.MetricsIntervalSeconds),
+			ContainersIntervalSeconds: int32(cfg.ContainersIntervalSeconds),
+		},
+		Probe:                probe,
+		SshSessionsSinceUnix: cfg.SshSessionsSince,
+		ProxySecurity:        proxySecurity,
+		GatewayAuth:          gatewayAuthConfigToPB(cfg.GatewayAuth, time.Now().Unix()),
+	}
+}
+
+func decodeAgentReport(msg *agentpb.AgentReport) AgentReport {
+	report := AgentReport{Reason: msg.Reason}
+	if msg.SampleAt != nil {
+		report.SampleAt = msg.SampleAt.AsTime().UTC().Truncate(time.Second)
+	}
+	if msg.Metrics != nil {
+		snap := agentrpc.GoSnapshot(msg.Metrics)
+		report.Metrics = &snap
+	}
+	if msg.Containers != nil {
+		report.HasContainers = true
+		report.Containers = make([]agentcontract.DockerContainer, 0, len(msg.Containers.Items))
+		for _, item := range msg.Containers.Items {
+			report.Containers = append(report.Containers, agentrpc.GoDockerContainer(item))
+		}
+	}
+	if msg.PackageUpdates != nil {
+		report.PackageUpdates = agentrpc.GoPackageUpdates(msg.PackageUpdates.Items)
+	}
+	if msg.Images != nil {
+		report.Images = make([]agentcontract.DockerImage, 0, len(msg.Images.Items))
+		for _, item := range msg.Images.Items {
+			report.Images = append(report.Images, agentrpc.GoDockerImage(item))
+		}
+	}
+	report.Replayed = msg.Replayed
+	if msg.Metrics != nil && msg.Metrics.DiskUsageSampled != nil {
+		sampled := msg.Metrics.DiskUsageSampled.Value
+		report.MetricsDiskUsageSampled = &sampled
+	}
+	if msg.Probes != nil {
+		report.HasProbes = true
+		report.Probes = make([]ProbeResult, 0, len(msg.Probes.Items))
+		for _, item := range msg.Probes.Items {
+			if item == nil {
+				continue
+			}
+			report.Probes = append(report.Probes, ProbeResult{
+				TargetServerID:    item.TargetServerId,
+				TargetAddress:     item.TargetAddress,
+				LatencyMS:         item.LatencyMs,
+				PacketLossPercent: item.PacketLossPercent,
+				Sent:              int(item.Sent),
+				Received:          int(item.Received),
+				Error:             item.Error,
+			})
+		}
+	}
+	if msg.ProxySecurity != nil {
+		report.HasProxySecurity = true
+		report.ProxySecurityEvents = make([]ProxySecurityEvent, 0, len(msg.ProxySecurity.Events))
+		for _, item := range msg.ProxySecurity.Events {
+			if item == nil {
+				continue
+			}
+			report.ProxySecurityEvents = append(report.ProxySecurityEvents, ProxySecurityEvent{
+				ClientIP:         item.ClientIp,
+				Category:         item.Category,
+				Domain:           item.Domain,
+				SamplePath:       item.SamplePath,
+				LastStatus:       int(item.LastStatus),
+				HitCount:         item.HitCount,
+				FirstSeenUnix:    item.FirstSeenUnix,
+				LastSeenUnix:     item.LastSeenUnix,
+				ThresholdReached: item.ThresholdReached,
+			})
+		}
+	}
+	if msg.SshSessions != nil {
+		snapshot := agentrpc.GoSSHSnapshot(msg.SshSessions)
+		report.SSHSessions = &snapshot
+	}
+	if msg.SshSessionHistory != nil {
+		history := agentrpc.GoSSHHistory(msg.SshSessionHistory)
+		report.SSHHistory = &history
+	}
+	if msg.SshFailedAttempts != nil {
+		failures := agentrpc.GoSSHFailures(msg.SshFailedAttempts)
+		report.SSHFailures = &failures
+	}
+	if msg.GatewayAuth != nil {
+		report.HasGatewayAuth = true
+		decoded := &GatewayAuthReport{}
+		for _, item := range msg.GatewayAuth.Requests {
+			if item == nil {
+				continue
+			}
+			decoded.Requests = append(decoded.Requests, gatewayAuthRequestFromPB(item))
+		}
+		if msg.GatewayAuth.Ack != nil {
+			ack := &GatewayAuthAck{PolicyHash: msg.GatewayAuth.Ack.PolicyHash, Error: msg.GatewayAuth.Ack.Error}
+			for _, applied := range msg.GatewayAuth.Ack.Applied {
+				if applied == nil {
+					continue
+				}
+				ack.Applied = append(ack.Applied, GatewayAuthAppliedVersion{Domain: applied.Domain, AuthVer: int(applied.AuthVer)})
+			}
+			decoded.Ack = ack
+		}
+		report.GatewayAuth = decoded
+	}
+	return report
 }
 
 func callRPC[T any](c *GRPCClient, ctx context.Context, endpoint string, timeout time.Duration, fn func(context.Context, agentpb.AgentServiceClient) (T, error)) (T, error) {

@@ -73,6 +73,22 @@ func TestParseAccessLogLineAndClassify(t *testing.T) {
 			wantPath: "/missing-page-123",
 			wantCat:  CategoryErrorFlood,
 		},
+		{
+			name:     "gateway auth missing credential is not brute force",
+			line:     `203.0.113.17 - - [` + ts + `] "GET /api/data HTTP/1.1" 401 0 "-" "Mozilla" "-" req_id=vwx host=app.example.com pgw=denied`,
+			wantIP:   "203.0.113.17",
+			wantDom:  "app.example.com",
+			wantPath: "/api/data",
+			wantCat:  "",
+		},
+		{
+			name:     "gateway auth denial still detects path scan",
+			line:     `203.0.113.18 - - [` + ts + `] "GET /.env HTTP/1.1" 401 0 "-" "scanner" "-" req_id=yz1 host=app.example.com pgw=denied`,
+			wantIP:   "203.0.113.18",
+			wantDom:  "app.example.com",
+			wantPath: "/.env",
+			wantCat:  CategoryPathScan,
+		},
 	}
 
 	for _, tc := range cases {

@@ -24,6 +24,8 @@ type service interface {
 	GetConfigRecord(ctx context.Context, recordID string) (ConfigRecord, error)
 	DeleteConfigRecord(ctx context.Context, recordID string, expectedVersion int) error
 	ApplyConfigRecord(ctx context.Context, recordID string, extraServerIDs ...string) error
+	InvalidateGatewayAuth(ctx context.Context, recordID string) (ConfigRecord, error)
+	GatewayAuthStatus(ctx context.Context, recordID string) (GatewayAuthStatus, error)
 	ReconcileReverseProxyNow(ctx context.Context, in ReconcileReverseProxyInput) (ReconcileResult, error)
 	RequestDNSSync(ctx context.Context, req DNSSyncRequest) (DNSSyncResult, error)
 	BeginFacilityEditSession(context.Context, BeginFacilityEditSessionInput) (FacilityEditSession, error)
@@ -330,6 +332,27 @@ func (h *Handler) ApplyConfigRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusAccepted, map[string]string{"recordId": recordID})
+}
+
+// InvalidateGatewayAuth 递增该配置记录的 auth_ver/version 并触发受影响
+// 网关 reload，返回更新后的 ConfigRecord（已签发凭证全部失效）。
+func (h *Handler) InvalidateGatewayAuth(w http.ResponseWriter, r *http.Request) {
+	result, err := h.service.InvalidateGatewayAuth(r.Context(), r.PathValue("recordId"))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, result)
+}
+
+// GatewayAuthStatus 返回该配置记录的认证策略与各网关节点同步状态。
+func (h *Handler) GatewayAuthStatus(w http.ResponseWriter, r *http.Request) {
+	result, err := h.service.GatewayAuthStatus(r.Context(), r.PathValue("recordId"))
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) ReconcileReverseProxy(w http.ResponseWriter, r *http.Request) {

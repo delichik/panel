@@ -25,11 +25,14 @@ import {
 import { inferCodeEditorLanguage } from '@/components/ui/codeEditorLanguage';
 import { useI18n } from '@/i18n';
 import { ProxySecurityOverrideFields, cleanSecurityPolicy } from '@/pages/facilities/ProxySecurityOverrideFields';
+import type { RouteSummary } from '@/types/facilityApps';
+import { GatewayAuthSection } from './GatewayAuthSection';
 import {
   cloneProxyPath,
   defaultRouteOptions,
   makeProxyPath,
   makeProxyRule,
+  normalizeGatewayAuthVer,
   validateCustomDirectives,
   type KeyValueRow,
   type MountRow,
@@ -734,10 +737,14 @@ export interface ProxyRuleDialogProps extends DialogBaseProps {
   originCandidates: string[];
   gatewayServerIds: string[];
   gatewayError: string;
+  /** Domains of rules already saved on this application; used to gate forced invalidation. */
+  persistedDomains?: string[];
+  /** Route summaries for certificate/HTTPS detection (`effectiveHttps`). */
+  routeSummaries?: RouteSummary[];
   onSave: (rule: ReverseProxyRule) => void;
 }
 
-export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCandidates, gatewayServerIds, gatewayError, onSave }: ProxyRuleDialogProps) {
+export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCandidates, gatewayServerIds, gatewayError, persistedDomains, routeSummaries, onSave }: ProxyRuleDialogProps) {
   const { t } = useI18n();
   const serverName = (id: string) => serverOptions.find((server) => server.id === id)?.name || id;
   const [domain, setDomain] = useState('');
@@ -750,6 +757,9 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
   const [clientMaxBodySize, setClientMaxBodySize] = useState('');
   const [customDirectives, setCustomDirectives] = useState('');
   const [security, setSecurity] = useState<ReverseProxySecurityPolicy | undefined>(undefined);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [authVer, setAuthVer] = useState(1);
+  const [authStrictOffline, setAuthStrictOffline] = useState(false);
   const [anyEnabled, setAnyEnabled] = useState(false);
   const [strategy, setStrategy] = useState('round_robin');
   const [relayMode, setRelayMode] = useState<'all' | 'specified'>('all');
@@ -784,6 +794,9 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
     setClientMaxBodySize(working.clientMaxBodySize ?? '');
     setCustomDirectives((working.customServerDirectives ?? []).join('\n'));
     setSecurity(working.security);
+    setAuthEnabled(working.authEnabled === true);
+    setAuthVer(normalizeGatewayAuthVer(working.authVer));
+    setAuthStrictOffline(working.authStrictOffline === true);
     const anyAccess = working.anyAccess ?? { enabled: false };
     setAnyEnabled(Boolean(anyAccess.enabled));
     setStrategy(anyAccess.strategy || 'round_robin');
@@ -803,6 +816,14 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
     [gatewayServerIds, originCandidates],
   );
   const priorityCandidates = originCandidates;
+  const normalizedRuleDomain = normalizeDomain(domain);
+  const persistedSet = useMemo(() => new Set((persistedDomains ?? []).map((value) => normalizeDomain(value))), [persistedDomains]);
+  const savedDomain =
+    normalizedRuleDomain && persistedSet.has(normalizedRuleDomain) ? normalizedRuleDomain : undefined;
+  const routeSummary = (routeSummaries ?? []).find(
+    (item) => normalizeDomain(item.domain ?? '') === normalizedRuleDomain,
+  );
+  const effectiveHttps = httpsEnabled && routeSummary?.effectiveHttps !== false;
 
   function addPriority(id: string) {
     if (!id || originPriority.includes(id)) return;
@@ -846,6 +867,7 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
       const firstError = directiveResult.errors[0];
       next.customDirectives = t(firstError.key, { line: firstError.line, maxLines: 32, maxBytes: 4096 });
     }
+    if (authEnabled && !effectiveHttps) next.gatewayAuth = t('gatewayAuth.httpsRequired');
     if (anyEnabled && strategy === 'primary_backup') {
       const validPriority = originPriority.filter((id) => priorityCandidates.includes(id));
       if (!validPriority.length) next.originPriority = t('appsUi.validation.originPriorityRequired');
@@ -886,6 +908,9 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
       clientMaxBodySize: clientMaxBodySize.trim(),
       customServerDirectives: normalizedDirectives,
       security: cleanSecurityPolicy(security),
+      authEnabled,
+      authVer,
+      authStrictOffline,
     };
     onSave(nextRule);
   }
@@ -923,7 +948,14 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
 
           <div className="apps-form-grid apps-form-grid--three">
             <FormField label={t('appsUi.proxy.httpsEnabled')}>
-              <Switch checked={httpsEnabled} onChange={setHttpsEnabled} label={t('appsUi.proxy.httpsEnabled')} />
+              <Switch
+                checked={httpsEnabled}
+                onChange={(checked) => {
+                  setHttpsEnabled(checked);
+                  if (!checked) setAuthEnabled(false);
+                }}
+                label={t('appsUi.proxy.httpsEnabled')}
+              />
             </FormField>
             <FormField label="HTTP/2">
               <Switch checked={http2Enabled} onChange={setHttp2Enabled} label="HTTP/2" />
@@ -932,6 +964,22 @@ export function ProxyRuleDialog({ open, onClose, rule, serverOptions, originCand
               <Switch checked={http3Enabled} onChange={setHttp3Enabled} label="HTTP/3" />
             </FormField>
           </div>
+
+          <fieldset className="apps-fieldset">
+            <legend>{t('gatewayAuth.sectionTitle')}</legend>
+            <p className="apps-muted-text">{t('gatewayAuth.sectionHint')}</p>
+            <GatewayAuthSection
+              value={{ authEnabled, authVer, authStrictOffline }}
+              onChange={(patch) => {
+                if (patch.authEnabled !== undefined) setAuthEnabled(patch.authEnabled);
+                if (patch.authStrictOffline !== undefined) setAuthStrictOffline(patch.authStrictOffline);
+              }}
+              effectiveHttps={effectiveHttps}
+              savedDomain={savedDomain}
+              error={errors.gatewayAuth}
+              onInvalidated={(updated) => setAuthVer(normalizeGatewayAuthVer(updated.domain.authVer))}
+            />
+          </fieldset>
 
           <div className="apps-form-grid apps-form-grid--two">
             <FormField label={t('appsUi.proxy.httpPortMode')} htmlFor={`${idBase}-httpmode`} hint={t('appsUi.proxy.httpPortModeHint')}>

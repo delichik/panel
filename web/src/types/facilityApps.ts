@@ -49,6 +49,12 @@ export interface FacilityRouteDomain {
   customServerDirectives?: string[];
   /** Per-domain security overrides (headers, rate limit, IP access). */
   security?: ReverseProxySecurityPolicy;
+  /** Require Seamark platform access authentication on this domain's business routes. */
+  authEnabled?: boolean;
+  /** Server-managed authentication policy version; echoed back on save, bumped only by forced invalidation. */
+  authVer?: number;
+  /** Offline policy: false = up to 5 minutes offline grace, true = deny as soon as the platform is unreachable. */
+  authStrictOffline?: boolean;
 }
 
 export interface StaticAsset {
@@ -463,6 +469,24 @@ export interface ReverseProxyReconcileInput {
   serverIds?: string[];
   stopServerIds?: string[];
   apply?: boolean;
+}
+
+export type GatewayAuthNodeStatusValue = 'active' | 'syncing' | 'incompatible' | 'offline' | 'failed' | string;
+
+export interface GatewayAuthNodeStatus {
+  serverId: string;
+  serverName: string;
+  status: GatewayAuthNodeStatusValue;
+  detail?: string;
+  appliedAuthVer?: number;
+}
+
+export interface GatewayAuthStatus {
+  domain: string;
+  authEnabled: boolean;
+  authVer: number;
+  strictOffline: boolean;
+  nodes: GatewayAuthNodeStatus[];
 }
 
 export interface StorageServerSetting {

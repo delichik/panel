@@ -126,6 +126,24 @@ func TestTranslateLocaleCoversNewErrorCodes(t *testing.T) {
 	}
 }
 
+func TestTranslateLocaleCoversGatewayAuthErrors(t *testing.T) {
+	tests := map[string]string{
+		"gateway_auth_https_required":             "开启平台访问认证前必须先启用 HTTPS 并为该域名配置有效证书",
+		"gateway_auth_agent_capability_missing":   "服务该域名的部分网关节点不支持平台访问认证，请先升级这些节点的 Agent",
+		"facility_route_path_reserved":            "该路径为平台访问认证回调保留路径，不能作为业务路由",
+		"application_reverse_proxy_path_reserved": "该路径为平台访问认证回调保留路径，不能作为业务路由",
+		"gateway_auth_transaction_required":       "缺少平台授权事务",
+		"gateway_auth_session_invalid":            "平台会话已失效，请重新登录",
+		"gateway_auth_clock_skew_exceeded":        "网关节点与 Panel 的时间偏差超过允许范围",
+		"gateway_auth_stale_version":              "网关收到旧的认证策略版本，已保留当前策略",
+	}
+	for code, want := range tests {
+		if got := TranslateLocale(LocaleSimplifiedChinese, code, "fallback"); got != want {
+			t.Fatalf("translation for %s = %q, want %q", code, got, want)
+		}
+	}
+}
+
 func TestTranslateLocaleCoversNewExactMessages(t *testing.T) {
 	tests := []struct{ code, message, want string }{
 		{"not_found", "certificate not found", "证书不存在"},
@@ -302,4 +320,3 @@ func TestTranslateLocaleCoversEventsLogsAndNotificationsErrors(t *testing.T) {
 		}
 	}
 }
-

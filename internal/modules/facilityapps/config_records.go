@@ -54,6 +54,20 @@ func (s *Service) SaveProxyPlane(ctx context.Context, in ProxyPlaneSaveInput) (P
 		if err := s.validateProxyPlaneGatewayRemoval(ctx, nextServers); err != nil {
 			return ProxyPlaneState{}, err
 		}
+		// 网关集合变化会改变实际 serve 节点：启用认证的域名/应用路由不能被
+		// 下发到缺少 gateway-auth 能力的旧 Agent 节点。
+		if err := s.validateGatewayAuthDomains(ctx, previous.Domains, nextServers); err != nil {
+			return ProxyPlaneState{}, err
+		}
+		if s.apps != nil {
+			apps, err := s.apps.ApplicationReverseProxyConfigs(ctx)
+			if err != nil {
+				return ProxyPlaneState{}, err
+			}
+			if err := s.validateGatewayAuthApplicationConfigs(ctx, apps, nextServers); err != nil {
+				return ProxyPlaneState{}, err
+			}
+		}
 	}
 	if err := s.saveProxyServers(ctx, previous.Version, nextServers); err != nil {
 		return ProxyPlaneState{}, err
@@ -374,6 +388,9 @@ func (s *Service) listApplicationRouteRecords(ctx context.Context) ([]ConfigReco
 				Domain: FacilityRouteDomain{
 					Domain:                 domain,
 					Version:                version,
+					AuthEnabled:            route.AuthEnabled,
+					AuthVer:                normalizedAuthVer(route.AuthVer),
+					AuthStrictOffline:      route.AuthStrictOffline,
 					OriginServerIDs:        append([]string{}, route.OriginServerIDs...),
 					AnyAccess:              route.AnyAccess,
 					HTTPSEnabled:           httpsEnabled,
@@ -416,6 +433,9 @@ func (s *Service) routeRowToDomain(ctx context.Context, row models.ReverseProxyR
 	domain := FacilityRouteDomain{
 		Domain:                 strings.ToLower(strings.TrimSpace(row.Domain)),
 		Version:                row.Version,
+		AuthEnabled:            row.AuthEnabled,
+		AuthVer:                normalizedAuthVer(row.AuthVer),
+		AuthStrictOffline:      row.AuthStrictOffline,
 		OriginServerIDs:        uniqueSorted(row.OriginServerIDs),
 		AnyAccess:              anyAccess,
 		Paths:                  paths,

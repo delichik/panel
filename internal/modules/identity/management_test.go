@@ -32,6 +32,7 @@ func TestEveryAPIRouteResolvesToPermission(t *testing.T) {
 	}
 	public := map[string]bool{
 		"POST /api/v1/auth/login":                true,
+		"GET /api/v1/gateway-auth/authorize":     true,
 		"GET /api/v1/setup/status":               true,
 		"POST /api/v1/setup":                     true,
 		"GET /api/v1/settings/public-branding":   true,

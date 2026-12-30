@@ -368,6 +368,7 @@ func TestProxySpecMountsNginxConfigurationDirectory(t *testing.T) {
 	}
 	foundNginxMount := false
 	foundHostCA := false
+	foundGatewayAuthSocket := false
 	for _, mount := range spec.Mounts {
 		if mount.Target == "/etc/nginx" {
 			t.Fatalf("nginx image configuration must not be shadowed: %#v", spec.Mounts)
@@ -377,6 +378,9 @@ func TestProxySpecMountsNginxConfigurationDirectory(t *testing.T) {
 		}
 		if mount.Type == "host" && mount.Source == proxyHostCABundleHostPath && mount.Target == proxyHostCABundleMountPath && mount.ReadOnly {
 			foundHostCA = true
+		}
+		if mount.Type == "host" && mount.Source == "/run/panel-gateway-auth" && mount.Target == "/run/panel-gateway-auth" && !mount.ReadOnly {
+			foundGatewayAuthSocket = true
 		}
 		if mount.Source == "certs" || mount.Target == proxyTLSMountRoot {
 			t.Fatalf("certificate mount must not be present without TLS certificates: %#v", spec.Mounts)
@@ -388,15 +392,21 @@ func TestProxySpecMountsNginxConfigurationDirectory(t *testing.T) {
 	if !foundHostCA {
 		t.Fatalf("host CA bind mount missing: %#v", spec.Mounts)
 	}
-	wantCommand := []string{"nginx", "-c", "/etc/panel-nginx/nginx.conf", "-g", "daemon off;"}
+	if !foundGatewayAuthSocket {
+		t.Fatalf("gateway auth socket directory mount missing: %#v", spec.Mounts)
+	}
+	wantCommand := []string{proxyNginxBinary, "-c", "/etc/panel-nginx/nginx.conf", "-g", "daemon off;"}
 	if !reflect.DeepEqual(spec.Command, wantCommand) {
 		t.Fatalf("command = %#v, want %#v", spec.Command, wantCommand)
 	}
 	mainConfig := string(spec.Files[0].Content)
-	for _, want := range []string{"include /etc/nginx/mime.types;", "include /etc/panel-nginx/conf.d/*.conf;"} {
+	for _, want := range []string{"include /usr/local/openresty/nginx/conf/mime.types;", "include /etc/panel-nginx/conf.d/*.conf;"} {
 		if !strings.Contains(mainConfig, want) {
 			t.Fatalf("main nginx config missing %q:\n%s", want, mainConfig)
 		}
+	}
+	if strings.Contains(mainConfig, "/usr/share/nginx/modules") {
+		t.Fatalf("OpenResty main config must not include nginx modules directory:\n%s", mainConfig)
 	}
 }
 
@@ -565,7 +575,7 @@ func TestReverseProxyFacilityPlansReload(t *testing.T) {
 		ApplicationID: proxyApplicationID,
 		Image:         supportedProxyImage,
 		ImageDigest:   "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		Command:       []string{"nginx", "-c", "/etc/panel-nginx/nginx.conf", "-g", "daemon off;"},
+		Command:       []string{proxyNginxBinary, "-c", "/etc/panel-nginx/nginx.conf", "-g", "daemon off;"},
 		Ports: []appruntime.Port{
 			{Label: "http", ContainerPort: 80, HostPort: 80, Protocol: "tcp"},
 			{Label: "https", ContainerPort: 443, HostPort: 443, Protocol: "tcp"},
@@ -579,8 +589,8 @@ func TestReverseProxyFacilityPlansReload(t *testing.T) {
 	if plan.Mode != appruntime.UpdateModeReload || plan.Strategy == nil || len(plan.Strategy.ValidateCommand) == 0 || len(plan.Strategy.ReloadCommand) == 0 {
 		t.Fatalf("reload plan = %#v", plan)
 	}
-	wantValidate := []string{"nginx", "-t", "-c", "/etc/panel-nginx/nginx.conf"}
-	wantReload := []string{"nginx", "-s", "reload", "-c", "/etc/panel-nginx/nginx.conf"}
+	wantValidate := []string{proxyNginxBinary, "-t", "-c", "/etc/panel-nginx/nginx.conf"}
+	wantReload := []string{proxyNginxBinary, "-s", "reload", "-c", "/etc/panel-nginx/nginx.conf"}
 	if !reflect.DeepEqual(plan.Strategy.ValidateCommand, wantValidate) {
 		t.Fatalf("validate command = %#v, want %#v", plan.Strategy.ValidateCommand, wantValidate)
 	}
@@ -597,7 +607,7 @@ func TestReverseProxyFacilityRecreatesOnIdentityChange(t *testing.T) {
 		ApplicationID: proxyApplicationID,
 		Image:         supportedProxyImage,
 		ImageDigest:   "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		Command:       []string{"nginx", "-c", "/etc/panel-nginx/nginx.conf", "-g", "daemon off;"},
+		Command:       []string{proxyNginxBinary, "-c", "/etc/panel-nginx/nginx.conf", "-g", "daemon off;"},
 		Ports:         []appruntime.Port{{Label: "http", ContainerPort: 80, HostPort: 80, Protocol: "tcp"}},
 		Restart:       appruntime.Restart{Policy: "no"},
 	}

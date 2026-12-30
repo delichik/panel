@@ -42,6 +42,7 @@ import {
   validateFacilityPathFields,
 } from '@/pages/applications/model';
 import { TextAssetDialog } from '@/pages/applications/applicationEditorDialogs';
+import { GatewayAuthSection } from '@/pages/applications/GatewayAuthSection';
 import { FacilityLayout } from './FacilityLayout';
 import { ProxySecurityOverrideFields, cleanSecurityPolicy } from './ProxySecurityOverrideFields';
 import { LoadError, LoadingBlock, MultiServerPicker, SectionCard, errorText, hasApiCode, isApiStatus } from './shared';
@@ -104,6 +105,9 @@ function cloneDomain(input?: FacilityRouteDomain | null): FacilityRouteDomain {
     httpsEnabled: input?.httpsEnabled !== false,
     http2Enabled: input?.http2Enabled !== false,
     http3Enabled: input?.http3Enabled === true,
+    authEnabled: input?.authEnabled === true,
+    authVer: typeof input?.authVer === 'number' && Number.isInteger(input.authVer) && input.authVer > 0 ? input.authVer : 1,
+    authStrictOffline: input?.authStrictOffline === true,
     httpPortMode: domainHttpPortMode(input),
     hstsEnabled: input?.hstsEnabled,
     clientMaxBodySize: domainClientMaxBodySize(input),
@@ -334,7 +338,26 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
     setDraft((prev) => ({ ...prev, ...patch }));
     const nextErrors: FieldErrors = { ...errors };
     for (const key of Object.keys(patch)) delete nextErrors[key];
+    if ('authEnabled' in patch || 'authStrictOffline' in patch || 'httpsEnabled' in patch) {
+      delete nextErrors.gatewayAuth;
+    }
     setErrors(nextErrors);
+    clearFeedback();
+  }
+
+  /** Forced invalidation bumps the record version/authVer; drop any stale edit session. */
+  function handleGatewayAuthInvalidated(updated: ConfigRecord) {
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    if (session) void reverseProxyFacilityApi.discardEdit(session.id).catch(() => undefined);
+    setRecord(updated);
+    const nextAuthVer =
+      typeof updated.domain.authVer === 'number' && updated.domain.authVer > 0
+        ? updated.domain.authVer
+        : draft.authVer ?? 1;
+    const nextDraft: FacilityRouteDomain = { ...draft, authVer: nextAuthVer };
+    setDraft(nextDraft);
+    if (!dirty) setInitialSig(draftSignature(nextDraft, directivesText));
     clearFeedback();
   }
 
@@ -605,6 +628,9 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
       fieldErrors.originServerIds = 'applicationsPage.validationOriginServers';
     }
     if (!draft.paths.length) fieldErrors.paths = 'applicationsPage.validationPaths';
+    if (draft.authEnabled && !effectiveHttps) {
+      fieldErrors.gatewayAuth = 'gatewayAuth.httpsRequired';
+    }
     if (!isValidDomainClientMaxBodySize(draft.clientMaxBodySize)) {
       fieldErrors.clientMaxBodySize = 'applicationsPage.transport.clientMaxBodySizeInvalid';
     }
@@ -1303,7 +1329,9 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                 <div className="fac-rp-inline">
                   <Switch
                     checked={httpsSwitchOn}
-                    onChange={(checked) => update({ httpsEnabled: checked })}
+                    onChange={(checked) =>
+                      update(checked ? { httpsEnabled: true } : { httpsEnabled: false, authEnabled: false })
+                    }
                     label={t('applicationsPage.transport.https')}
                     disabled={Boolean(saving)}
                   />
@@ -1384,6 +1412,18 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
                   <InfoBar tone="warning">{t('applicationsPage.transport.hstsNeedsHttps')}</InfoBar>
                 ) : null}
               </div>
+            </SectionCard>
+
+            <SectionCard title={t('gatewayAuth.sectionTitle')} description={t('gatewayAuth.sectionHint')}>
+              <GatewayAuthSection
+                value={draft}
+                onChange={(patch) => update(patch)}
+                effectiveHttps={effectiveHttps}
+                disabled={Boolean(saving)}
+                savedDomain={recordId && normalizedDomain === recordId ? recordId : undefined}
+                error={errors.gatewayAuth ? t(errors.gatewayAuth) : undefined}
+                onInvalidated={handleGatewayAuthInvalidated}
+              />
             </SectionCard>
 
             <SectionCard title={t('proxySecurity.override.title')} description={t('proxySecurity.override.hint')}>

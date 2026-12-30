@@ -3401,6 +3401,12 @@ type dockerInspectResponse struct {
 		NetworkMode string   `json:"NetworkMode"`
 		Binds       []string `json:"Binds"`
 	} `json:"HostConfig"`
+	NetworkSettings struct {
+		IPAddress string `json:"IPAddress"`
+		Networks  map[string]struct {
+			IPAddress string `json:"IPAddress"`
+		} `json:"Networks"`
+	} `json:"NetworkSettings"`
 	State struct {
 		Status     string `json:"Status"`
 		Running    bool   `json:"Running"`

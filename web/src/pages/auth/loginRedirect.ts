@@ -1,0 +1,28 @@
+/**
+ * Post-login navigation helper.
+ *
+ * The gateway-auth authorize endpoint is a real API route that issues a 302 to
+ * the original protected site (or to the Panel sign-in page). React Router must
+ * not handle it as an in-app route: a full-page navigation is required so the
+ * browser follows the redirect and the `__Host-Panel-SSO` cookie is used.
+ */
+export const GATEWAY_AUTHORIZE_PATH = '/api/v1/gateway-auth/authorize';
+
+/** True only for the authorize endpoint itself (query string / hash allowed). */
+export function isGatewayAuthorizeRedirect(target: string): boolean {
+  const [path] = target.split(/[?#]/, 1);
+  return path === GATEWAY_AUTHORIZE_PATH;
+}
+
+/** Full-page redirect for gateway authorize targets, React Router navigation otherwise. */
+export function redirectAfterLogin<T>(
+  target: string,
+  navigate: (to: string) => T,
+  assign: (url: string) => void = (url) => window.location.assign(url),
+): T | undefined {
+  if (isGatewayAuthorizeRedirect(target)) {
+    assign(target);
+    return undefined;
+  }
+  return navigate(target);
+}

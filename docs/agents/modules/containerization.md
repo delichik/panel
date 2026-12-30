@@ -142,7 +142,7 @@ Application appspec 的 `capAdd` 会由 Panel 渲染到 agent runtime spec，并
 ## 设施应用反向代理静态站点与 TLS
 
 - `facility_app_configs` 只持久化部署节点、DNS 同步状态和设施级错误；域名路由统一存 `reverse_proxy_routes`。旧字段在启动预迁移中转换后删除。
-- 设施入口网关镜像由 Panel 受管：固定标签线 `nginx:1.28-alpine`，补丁版本自动更新（`FAC-RP-014`），minor/major 仅随 Panel 发布改线；API 和前端不提供用户编辑镜像。每域名 HTTPS/HTTP2/HTTP3 开关与自定义 http/server 指令分别见 `FAC-RP-016`、`FAC-RP-017`；HTTP/3 依赖容器发布 UDP 443 与 UFW 放行，`ssl_early_data` 不输出，80 端口仅 HTTP/1.1。
+- 设施入口网关镜像由 Panel 受管：固定标签线 `openresty/openresty:1.27.1.2-alpine`，补丁版本自动更新（`FAC-RP-014`），minor/major 仅随 Panel 发布改线；受管网关通过 `auth_request` 访问 Agent Unix Socket 做平台访问认证（`FAC-RP-024`/`GWA-GW-*`）。API 和前端不提供用户编辑镜像。每域名 HTTPS/HTTP2/HTTP3 开关与自定义 http/server 指令分别见 `FAC-RP-016`、`FAC-RP-017`；HTTP/3 依赖容器发布 UDP 443 与 UFW 放行，`ssl_early_data` 不输出，80 端口仅 HTTP/1.1。
 - 每个设施域名至少选择一个源站节点，且源站必须属于全局网关节点。AnyAccess 关闭时只有源站节点开放域名；开启时其他全局网关作为转发节点（`relayServerIds` 为空表示全部非源站网关节点，非空表示指定子集），按轮询、主备或客户端 IP 哈希连接源站入口网关。转发节点必须属于全局网关节点且不能是源站节点。
 - 设施路由、应用路由和 Panel 入口的规范化域名全局唯一。旧库迁移发现跨所有者冲突时必须中止并列出冲突，不得静默合并。
 - 手工代理、应用代理、Panel 入口和 AnyAccess 转发均明确生成 `proxy_cache off;`；Panel 不管理客户端缓存 Header。
