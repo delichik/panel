@@ -284,6 +284,36 @@ describe('useContentWheelForward', () => {
   });
 });
 
+describe('nested scroller chain contract (outside the shell)', () => {
+  const read = (relative: string) =>
+    readFileSync(resolve(__dirname, relative), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const cases: Array<[string, string, RegExp]> = [
+    ['../components/ui/ui.css', '.ui-table-wrap', /\.ui-table-wrap\s*\{[^}]*\}/],
+    ['../pages/events/ops-shared.css', '.ops-pre', /\.ops-pre\s*\{[^}]*\}/],
+    ['../pages/applications/applications.css', '.apps-log-pre', /\.apps-log-pre\s*\{[^}]*\}/],
+    ['../styles/base.css', '.u-internal-scroll', /\.u-internal-scroll\s*\{[^}]*\}/],
+    ['../styles/base.css', '.fill-scroll', /\.fill-scroll\s*\{[^}]*\}/],
+    ['../pages/servers/servers.css', '.srv-tab__scroll', /\.srv-tab__scroll\s*\{[^}]*\}/],
+  ];
+
+  it('lets tables, log blocks and internal fill panes chain wheel travel vertically', () => {
+    for (const [file, selector, pattern] of cases) {
+      const block = read(file).match(pattern)?.[0];
+      expect(block, selector).toBeTruthy();
+      expect(block, selector).toMatch(/overscroll-behavior-x:\s*contain;/);
+      expect(block, selector).toMatch(/overscroll-behavior-y:\s*auto;/);
+      // A shorthand `overscroll-behavior: contain` would reintroduce the trap.
+      expect(block, selector).not.toMatch(/\boverscroll-behavior\s*:/);
+    }
+  });
+
+  it('keeps dialog and drawer bodies as modal scroll barriers', () => {
+    const ui = read('../components/ui/ui.css');
+    expect(ui).toMatch(/\.ui-dialog__body\s*\{[^}]*overscroll-behavior:\s*contain;/);
+    expect(ui).toMatch(/\.ui-drawer__body\s*\{[^}]*overscroll-behavior:\s*contain;/);
+  });
+});
+
 describe('shell scroll-chaining contract (shell.css)', () => {
   const css = readFileSync(resolve(__dirname, '../components/layout/shell.css'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '');

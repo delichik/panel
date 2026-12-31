@@ -1922,7 +1922,10 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background: var(--color-surface);
-  overscroll-behavior: contain;
+  /* Horizontal containment only: a short table must not swallow vertical wheel
+     travel; let it chain to the enclosing page/dialog scroller. */
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
 }
 
 .ui-table-wrap.fill-scroll {
