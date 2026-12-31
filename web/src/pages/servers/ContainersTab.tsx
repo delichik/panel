@@ -38,6 +38,14 @@ function containerName(row: ContainerDto) {
   return row.names?.[0]?.replace(/^\//, '') || row.id.slice(0, 12);
 }
 
+const CONTAINER_STATES = new Set(['running', 'exited', 'created', 'paused', 'restarting', 'removing', 'dead']);
+
+function containerStateLabel(t: (key: string) => string, state: string | undefined) {
+  const normalized = (state || '').toLowerCase();
+  if (!normalized) return t('common.notAvailable');
+  return CONTAINER_STATES.has(normalized) ? t(`resourcesPage.containerState.${normalized}`) : state;
+}
+
 function portsLabel(row: ContainerDto, t: (key: string) => string) {
   const parts = (row.ports ?? [])
     .filter((port) => port.publicPort)
@@ -255,8 +263,9 @@ export function ContainersTab({ server }: ContainersTabProps) {
                   <td className="u-mono">{row.image}</td>
                   <td>
                     <div className="srv-cell-stack">
-                      <Badge tone={containerTone(row)}>{row.state || t('common.notAvailable')}</Badge>
-                      {row.status && row.status !== row.state ? <span className="text-caption muted">{row.status}</span> : null}
+                      <Badge tone={containerTone(row)} title={row.status || row.state || undefined}>
+                        {containerStateLabel(t, row.state)}
+                      </Badge>
                     </div>
                   </td>
                   <td className="srv-nowrap">{portsLabel(row, t)}</td>

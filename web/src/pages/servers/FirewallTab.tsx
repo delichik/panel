@@ -34,6 +34,33 @@ function firewallStatusKey(state: UfwState | null): string {
   return 'serversPage.firewall.status.active';
 }
 
+function firewallActionLabel(t: (key: string) => string, action: string | undefined) {
+  const normalized = (action || '').trim().toUpperCase();
+  const keys: Record<string, string> = {
+    'ALLOW IN': 'serversPage.firewall.action.allowIn',
+    'DENY IN': 'serversPage.firewall.action.denyIn',
+    'REJECT IN': 'serversPage.firewall.action.denyIn',
+    'ALLOW OUT': 'serversPage.firewall.action.allowOut',
+    'DENY OUT': 'serversPage.firewall.action.denyOut',
+    'REJECT OUT': 'serversPage.firewall.action.denyOut',
+    ALLOW: 'serversPage.firewall.action.allow',
+    DENY: 'serversPage.firewall.action.deny',
+  };
+  return (keys[normalized] && t(keys[normalized])) || action || '—';
+}
+
+function firewallEndpointLabel(t: (key: string) => string, value: string | undefined) {
+  const normalized = (value || '').trim();
+  return normalized === 'Anywhere' ? t('serversPage.firewall.anywhere') : normalized;
+}
+
+function firewallPolicyLabel(t: (key: string) => string, policy: string | undefined) {
+  const normalized = (policy || '').trim().toLowerCase();
+  if (normalized === 'deny incoming, allow outgoing') return t('serversPage.firewall.policy.denyInAllowOut');
+  if (normalized === 'allow incoming, allow outgoing') return t('serversPage.firewall.policy.allowInAllowOut');
+  return policy || t('securityPage.noDefaultPolicy');
+}
+
 /** Network & security → Firewall tab (UI-SRV-019): UFW state, allow rules, guarded delete. */
 export function FirewallTab({ server }: FirewallTabProps) {
   const { t } = useI18n();
@@ -121,7 +148,7 @@ export function FirewallTab({ server }: FirewallTabProps) {
         { label: t('serversPage.firewall.supported'), value: state.supported ? t('common.yes') : t('serversPage.firewall.notSupported') },
         { label: t('securityPage.installed'), value: state.installed ? t('common.yes') : t('serversPage.firewall.notInstalled') },
         { label: t('securityPage.active'), value: state.active ? t('securityPage.enabled') : t('securityPage.disabled') },
-        { label: t('serversPage.firewall.defaultPolicy'), value: state.defaultPolicy || t('securityPage.noDefaultPolicy') },
+        { label: t('serversPage.firewall.defaultPolicy'), value: firewallPolicyLabel(t, state.defaultPolicy) },
       ]
     : [];
 
@@ -220,15 +247,17 @@ export function FirewallTab({ server }: FirewallTabProps) {
                 </TableEmptyRow>
               ) : (
                 rules.map((rule) => {
-                  const allow = String(rule.action).toUpperCase() === 'ALLOW';
+                  const allow = String(rule.action).toUpperCase().startsWith('ALLOW');
                   return (
                     <tr key={rule.number}>
                       <td className="u-tabular">{rule.number}</td>
-                      <td className="u-mono u-break">{rule.to}</td>
+                      <td className="u-mono u-break" title={rule.to}>{firewallEndpointLabel(t, rule.to)}</td>
                       <td>
-                        <Badge tone={allow ? 'success' : 'warning'}>{rule.action || '—'}</Badge>
+                        <Badge tone={allow ? 'success' : 'warning'} title={rule.action || undefined}>
+                          {firewallActionLabel(t, rule.action)}
+                        </Badge>
                       </td>
-                      <td className="u-mono u-break">{rule.from}</td>
+                      <td className="u-mono u-break" title={rule.from}>{firewallEndpointLabel(t, rule.from)}</td>
                       <td className="srv-col-actions">
                         <div className="srv-row-actions">
                           <IconButton

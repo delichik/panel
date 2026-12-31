@@ -529,7 +529,7 @@ export function ServerFormDialog({
           </InfoBar>
         )}
         {!editing && (
-          <InfoBar tone="info" title={t('serversPage.createServer')}>
+          <InfoBar tone="info" title={t('serversPage.networkAccessNotice')}>
             {t('serversPage.firewallTakeoverNotice')}
           </InfoBar>
         )}

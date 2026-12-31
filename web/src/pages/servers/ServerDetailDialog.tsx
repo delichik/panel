@@ -88,12 +88,6 @@ const SUBTAB_OPTIONS: Record<Exclude<ServerDetailTab, 'overview'>, Array<{ value
   ],
 };
 
-const SUBTAB_HINT_KEYS: Record<Exclude<ServerDetailTab, 'overview'>, string> = {
-  system: 'serversPage.subtabHint.system',
-  resources: 'serversPage.subtabHint.resources',
-  'network-security': 'serversPage.subtabHint.networkSecurity',
-};
-
 const SUBTAB_LABEL_KEYS: Record<Exclude<ServerDetailTab, 'overview'>, string> = {
   system: 'serversPage.subtabLabel',
   resources: 'serversPage.subtabLabel',
@@ -562,9 +556,6 @@ export function ServerDetailDialog({
                   options={subtabOptions.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
                   onChange={(event) => onSubtabChange(event.target.value)}
                 />
-                <span className="srv-detail-subbar__hint">
-                  {t(SUBTAB_HINT_KEYS[tab as Exclude<ServerDetailTab, 'overview'>])}
-                </span>
               </div>
             ) : null}
 

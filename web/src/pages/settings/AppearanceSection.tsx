@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, Image as ImageIcon, RefreshCcw, RotateCcw, Trash2, Upload } from '@/icons';
-import { Button, EmptyState, InfoBar, Skeleton, Spinner, useErrorDialog, useToast } from '@/components/ui';
+import { Button, EmptyState, InfoBar, SegmentedControl, Skeleton, Spinner, useErrorDialog, useToast } from '@/components/ui';
 import { useAppearance } from '@/design/appearance';
 import { useI18n } from '@/i18n';
 import type { AccentId, PresetBackgroundId, ThemeMode } from '@/types/appearance';
@@ -245,21 +245,15 @@ export default function AppearanceSection() {
             <SettingsCard
               title={t('appearance.theme.label')}
               control={
-                <div role="radiogroup" aria-label={t('appearance.theme.label')} className="settings-segmented">
-                  {themeOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={appearance.themeMode === option.value}
-                      className="settings-segment"
-                      disabled={busy}
-                      onClick={() => changeTheme(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  value={appearance.themeMode}
+                  onChange={(value) => changeTheme(value as ThemeMode)}
+                  options={themeOptions.map((option) => ({
+                    ...option,
+                    disabled: busy,
+                  }))}
+                  ariaLabel={t('appearance.theme.label')}
+                />
               }
             />
             <SettingsCard title={t('appearance.accent.label')} stacked>

@@ -1032,7 +1032,7 @@ export default function SettingsPage() {
           control={
             <Switch
               checked={form.reconcileTraceEnabled}
-              label={t('settingsPage.reconcileTrace')}
+              aria-label={t('settingsPage.reconcileTrace')}
               onChange={(checked) => updateField('general', 'reconcileTraceEnabled', checked)}
             />
           }
@@ -1211,7 +1211,6 @@ export default function SettingsPage() {
         ) : null}
         <SettingsCard
           title={t('settingsPage.panelDomain')}
-          tip={t('settingsPage.panelHttpsHint')}
           htmlFor="settings-panelDomain"
           invalid={Boolean(errors.panelDomain)}
           hint={hintFor('panelDomain')}
@@ -1332,7 +1331,7 @@ export default function SettingsPage() {
           control={
             <Switch
               checked={form.agentDownloadVerifyTls}
-              label={t('settingsPage.agentDownloadVerifyTls')}
+              aria-label={t('settingsPage.agentDownloadVerifyTls')}
               onChange={(checked) => updateField('agent', 'agentDownloadVerifyTls', checked)}
             />
           }
@@ -1384,7 +1383,7 @@ export default function SettingsPage() {
             control={
               <Switch
                 checked={form.autoUpdateAppsEnabled}
-                label={t('settingsPage.autoUpdate.appsEnabled')}
+                aria-label={t('settingsPage.autoUpdate.appsEnabled')}
                 onChange={(checked) => updateField('auto-update', 'autoUpdateAppsEnabled', checked)}
               />
             }
@@ -1395,7 +1394,7 @@ export default function SettingsPage() {
             control={
               <Switch
                 checked={form.autoUpdatePackagesEnabled}
-                label={t('settingsPage.autoUpdate.packagesEnabled')}
+                aria-label={t('settingsPage.autoUpdate.packagesEnabled')}
                 onChange={(checked) => updateField('auto-update', 'autoUpdatePackagesEnabled', checked)}
               />
             }
@@ -1532,13 +1531,12 @@ export default function SettingsPage() {
           </div>
         ) : systemCertificates.length > 0 ? (
           <div className="settings-table">
-            <Table density="sm" stickyHeader>
+            <Table density="sm" stickyHeader className="settings-cert-table">
               <thead>
                 <tr>
                   <th scope="col">{t('common.name')}</th>
                   <th scope="col">{t('common.type')}</th>
                   <th scope="col">{t('common.status')}</th>
-                  <th scope="col">{t('settingsPage.systemCertificateFingerprint')}</th>
                   <th scope="col">{t('settingsPage.systemCertificateNotAfter')}</th>
                   <th scope="col" className="settings-cell-right">
                     {t('common.actions')}
@@ -1568,6 +1566,11 @@ export default function SettingsPage() {
                               .filter(Boolean)
                               .join(' · ')}
                           </span>
+                          {row.fingerprint ? (
+                            <span className="settings-cert-name__fingerprint" title={row.fingerprint}>
+                              {row.fingerprint}
+                            </span>
+                          ) : null}
                         </div>
                       </td>
                       <td>
@@ -1581,9 +1584,6 @@ export default function SettingsPage() {
                       </td>
                       <td>
                         <Badge tone={certStatusTone(row.status)}>{statusLabel}</Badge>
-                      </td>
-                      <td className="settings-mono settings-cert-fingerprint" title={row.fingerprint || undefined}>
-                        {row.fingerprint || t('common.notAvailable')}
                       </td>
                       <td className="settings-cell-nowrap">{formatDateTime(row.notAfter, t('common.notAvailable'))}</td>
                       <td className="settings-cell-right">
@@ -1612,13 +1612,18 @@ export default function SettingsPage() {
   }
 
   function renderSystem() {
-    const versionBadgeTone: 'danger' | 'warning' | 'success' = versionError
+    const updateUnavailable = Boolean(
+      !version || (!version.latestVersion && !version.updateAvailable && !version.checkError),
+    );
+    const versionBadgeTone: 'danger' | 'warning' | 'success' | 'neutral' = versionError
       ? 'danger'
       : version?.checkError
         ? 'danger'
         : version?.updateAvailable
           ? 'warning'
-          : 'success';
+          : updateUnavailable
+            ? 'neutral'
+            : 'success';
     const versionBadgeLabel = versionError
       ? t('settingsPage.versionCheckError')
       : !version
@@ -1627,7 +1632,9 @@ export default function SettingsPage() {
           ? t('settingsPage.versionCheckError')
           : version.updateAvailable
             ? t('settingsPage.updateAvailable')
-            : t('settingsPage.upToDate');
+            : updateUnavailable
+              ? t('settingsPage.updateStatusUnavailable')
+              : t('settingsPage.upToDate');
     return (
       <SettingsSection
         title={t('settingsPage.section.system')}
@@ -1881,13 +1888,21 @@ export default function SettingsPage() {
           description={t(
             `settingsPage.confirm.${effectiveConfirm.kind === 'jwt' ? 'jwt-secret' : 'clear-events-logs'}.description`,
           )}
-          impact={t('settingsPage.confirmDanger')}
+          impact={t(
+            effectiveConfirm.kind === 'clear'
+              ? 'settingsPage.confirm.clear-events-logs.impact'
+              : 'settingsPage.confirm.jwt-secret.impact',
+          )}
           checkboxLabel={t(
             effectiveConfirm.kind === 'clear'
               ? 'settingsPage.confirm.clear-events-logs.checkbox'
               : 'settingsPage.confirm.jwt-secret.checkbox',
           )}
-          confirmLabel={t('common.apply')}
+          confirmLabel={t(
+            effectiveConfirm.kind === 'clear'
+              ? 'settingsPage.clearEventsLogs'
+              : 'settingsPage.resetJwtSecret',
+          )}
           cancelLabel={t('common.cancel')}
           loading={effectiveConfirm.kind === 'jwt' ? pending === 'jwt' : pending === 'clear'}
           onOpenChange={(open) => {
@@ -1902,6 +1917,7 @@ export default function SettingsPage() {
           open
           title={t('settingsPage.confirm.auto-update-run.title')}
           description={t('settingsPage.confirm.auto-update-run.description')}
+          impact={t('settingsPage.confirm.auto-update-run.impact')}
           confirmLabel={t('settingsPage.autoUpdate.runNow')}
           cancelLabel={t('common.cancel')}
           loading={pending === 'run'}
