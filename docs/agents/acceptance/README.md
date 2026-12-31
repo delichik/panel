@@ -63,7 +63,7 @@
 
 ## 5. 变更影响矩阵
 
-全站 UI 收尾第二轮（2026-12-31，纯前端 + i18n 文案 + 规范/验收文档，无后端 API、ORM 表、后台任务、权限或前端路由变化）：Access/证书/DNS/镜像仓库/Account 窄屏卡片化并取消横向滚动；证书类型与状态分离；事件/日志筛选可见标签、窄屏卡片行与筛选折叠；备份操作收进 Menu；应用详情操作收进 More Menu、状态与错误本地化；网络探测改为全部服务器卡片 + 每卡两张 24h 图；存储空态合并、范围改 Select、补六项指标阈值；Debug/WebDAV/服务器详情/320px 品牌等细节收口；MetricChart 支持按序列阈值线并接入指标四图（2×2）；Mock 测试环境补齐入口代理安全事件与封禁接口。验收补充见 [逐页面验收](ui-pages.md) §22、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
+全站 UI 收尾第二轮（2026-12-31，纯前端 + i18n 文案 + 规范/验收文档，无后端 API、ORM 表、后台任务、权限或前端路由变化）：Access/证书/DNS/镜像仓库/Account 窄屏卡片化并取消横向滚动；证书类型与状态分离；事件/日志筛选可见标签、窄屏卡片行与筛选折叠；备份操作收进 Menu；应用详情操作收进 More Menu、状态与错误本地化；网络探测改为全部服务器卡片 + 每卡两张 24h 图；存储空态合并、范围改 Select、补六项指标阈值；Debug/WebDAV/服务器详情/320px 品牌等细节收口；MetricChart 支持按序列阈值线并接入指标四图（2×2）；Mock 测试环境补齐入口代理安全事件与封禁接口；网关配置五个标签页统一补内部滚动区，修复桌面端安全/设置等标签内容被裁切无法滚动；同时解除表格/日志代码块等内层滚动元素的纵向 `overscroll-behavior: contain`，修复滚轮落在无纵向溢出的内层滚动区时被吞、外层弹窗无法滚动的问题。验收补充见 [逐页面验收](ui-pages.md) §22、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
 
 全站 UI 设计复审与高优先级修正（2026-12-31，纯前端 + i18n 文案 + 规范/验收文档，无后端 API、ORM 表、后台任务、权限或前端路由变化）：恢复 `--control-md` 40px 与浅色状态徽标对比度，新增 `--text-title-sm`、`--text-brand`、`--color-on-brand`、`--focus-ring-width`；在 `@media (pointer: coarse)` 下将按钮/输入/分段/Tabs/菜单/开关热区提升到 ≥44px；恢复移动端 line Tabs 换行；`xl` 浮窗改为内容高度并保留 920px 上限；应用编辑器移除右侧“检查结果”栏、恢复单列全宽；登录页恢复 branding 副标题并移除卡内重复品牌；设置行 Switch 去除重复可见标签、外观主题复用 `SegmentedControl`；日志消息去除卡片边框，事件/日志详情仅显示有值字段；设施目录更名“设施/管理设施”，修复 server picker 类名、徽标拉伸与窄屏表格挤压；确认弹窗使用具体影响与动作文案，版本未知不再显示“已是最新”。见 [视觉基线规范](../specifications/frontend/seamark-web.md)、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
 

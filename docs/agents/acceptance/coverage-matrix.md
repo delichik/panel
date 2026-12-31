@@ -16,7 +16,7 @@
   - **应用**：390px 列表卡片化并去除错误裁切；详情仅同步为 primary，停用/更新镜像/删除收进 More Menu；状态、实例、操作阶段与常见错误本地化并提供原始错误展开。
   - **设施**：网络探测改为全部服务器卡片 + 每卡两张 24h 图（空历史占位、无横向滚动）；存储重复空态合并、状态改 Badge、范围改 Select 并去重标签/单位、补六项指标警告阈值输入与校验；设施内去卡中卡、设施 tabs 窄屏均衡两行。
   - **共享**：ConfirmDialog 禁遮罩关闭；服务器摘要瓦片去卡中卡；创建服务器 InfoBar 标题去重；320px 品牌只留图标；服务器子视图提示去重；容器与防火墙原始状态本地化；标题字重统一 600。
-  - **验收与验证**：补充 `ui-pages.md` §22；MetricChart 新增按序列 id 的 `thresholds` 支持，指标四图绘制 CPU/内存/磁盘读写/网络收发全部六项阈值线并保持 2×2 布局；Mock 测试环境补齐 reverse-proxy security events/bans 路由与示例数据；`task build:web` 通过；`task test:web` 80 文件 / 562 用例通过；详见 `ui-pages.md` §22 与 `i18n-translation-status.md`。
+  - **验收与验证**：补充 `ui-pages.md` §22；MetricChart 新增按序列 id 的 `thresholds` 支持，指标四图绘制 CPU/内存/磁盘读写/网络收发全部六项阈值线并保持 2×2 布局；Mock 测试环境补齐 reverse-proxy security events/bans 路由与示例数据；网关配置五个标签页统一包入 `fac-scroll fac-rp-tab-panel` 修复桌面端内容被裁切无法滚动，并补 `FacilitiesPage.test.tsx` 结构回归；同时解除表格/日志代码块等内层滚动元素的纵向 `overscroll-behavior: contain`（保留弹窗/抽屉主体屏障）修复滚轮被吞、外层弹窗不滚动的问题，并补 `useContentWheelForward.test.tsx` CSS 契约回归；全站多视口/交互弹窗滚动巡检与真实滚轮巡检通过；`task build:web` 通过；`task test:web` 81 文件 / 568 用例通过；详见 `ui-pages.md` §22 与 `i18n-translation-status.md`。
 
 - **全站 UI 设计复审与高优先级修正（2026-12-31，纯前端 + i18n 文案/规范/验收文档，无 API、数据库、后台任务、权限或路由变化）**：
   - **共享层**：`--control-md` 回到规范值 40px；新增 `--text-title-sm`/`--text-brand`/`--focus-ring-width`/`--color-on-brand`，浅色 `--color-success`/`--color-danger` 调深以让状态徽标在 `-soft` 底上达到 4.5:1；删除移动端强制 `.ui-tabs--line` 横滚的媒体查询，恢复 390/320 换行；`@media (pointer: coarse)` 下按钮/输入/分段/Tabs/菜单/开关热区提升至 ≥44px；`xl` Dialog 改为内容高度自适应、上限 920px。
