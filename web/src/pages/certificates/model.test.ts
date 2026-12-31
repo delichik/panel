@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  assetTone,
+  assetExpiryStatus,
+  assetUsageStatus,
   certificateState,
   certificateTone,
+  selfSignedStatus,
   validateIssueCertificateForm,
   validateKeyAssetForm,
   validateSelfSignedForm,
 } from './model';
-import type { DomainCertificateDto } from '@/types/certificates';
+import type { DomainCertificateDto, SelfSignedCertificateDto } from '@/types/certificates';
 import type { KeyAssetDto } from '@/types/keyAssets';
 
 const baseCert: DomainCertificateDto = {
@@ -47,6 +49,20 @@ const baseAsset: KeyAssetDto = {
   updatedAt: '2026-07-01T00:00:00.000Z',
 };
 
+const baseSelf: SelfSignedCertificateDto = {
+  id: 'self-1',
+  kind: 'ca',
+  name: 'self',
+  commonName: 'cn',
+  dnsNames: [],
+  ipAddresses: [],
+  fingerprint: 'SHA256:test',
+  notBefore: '2026-07-01T00:00:00.000Z',
+  notAfter: '2031-07-01T00:00:00.000Z',
+  createdAt: '2026-07-01T00:00:00.000Z',
+  updatedAt: '2026-07-01T00:00:00.000Z',
+};
+
 describe('certificate page model', () => {
   it('marks failed certificates as dangerous before date checks', () => {
     const cert = { ...baseCert, status: 'failed', notAfter: '2027-01-01T00:00:00.000Z' };
@@ -61,8 +77,37 @@ describe('certificate page model', () => {
     vi.useRealTimers();
   });
 
-  it('keeps referenced key assets in warning state', () => {
-    expect(assetTone({ ...baseAsset, canDelete: false, referenceCount: 1 })).toBe('warning');
+  it('reports key asset usage separately from its type', () => {
+    expect(assetUsageStatus({ ...baseAsset, canDelete: false, referenceCount: 1 })).toEqual({
+      labelKey: 'certificatesPage.statusReferenced',
+      tone: 'info',
+    });
+    expect(assetUsageStatus(baseAsset)).toEqual({
+      labelKey: 'certificatesPage.statusUnused',
+      tone: 'neutral',
+    });
+  });
+
+  it('derives expiry states for self-signed certificates and key assets', () => {
+    vi.setSystemTime(new Date('2026-07-21T00:00:00.000Z'));
+    expect(selfSignedStatus({ ...baseSelf, notAfter: '2026-07-20T00:00:00.000Z' })).toEqual({
+      labelKey: 'certificatesPage.statusExpired',
+      tone: 'danger',
+    });
+    expect(selfSignedStatus({ ...baseSelf, notAfter: '2026-07-30T00:00:00.000Z' })).toEqual({
+      labelKey: 'certificatesPage.statusExpiring',
+      tone: 'warning',
+    });
+    expect(selfSignedStatus({ ...baseSelf, kind: 'leaf' })).toEqual({
+      labelKey: 'certificatesPage.statusValid',
+      tone: 'success',
+    });
+    expect(assetExpiryStatus({ ...baseAsset, notAfter: '2026-07-20T00:00:00.000Z' })).toEqual({
+      labelKey: 'certificatesPage.statusExpired',
+      tone: 'danger',
+    });
+    expect(assetExpiryStatus(baseAsset)).toBeNull();
+    vi.useRealTimers();
   });
 
   it('validates issue, self-signed, and key asset required fields locally', () => {

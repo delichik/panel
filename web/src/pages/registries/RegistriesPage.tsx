@@ -688,8 +688,8 @@ export default function RegistriesPage() {
               {filteredItems.map((item) => {
                 const rowTest = testState?.id === item.id ? testState : null;
                 return (
-                  <tr key={item.id} className={item.isDefault ? 'reg-row--default' : undefined}>
-                    <th scope="row" className="reg-cell-name">
+                  <tr key={item.id} className={`reg-row${item.isDefault ? ' reg-row--default' : ''}`}>
+                    <th scope="row" className="reg-col-name reg-cell-name">
                       <div className="reg-name-cell">
                         {canManage ? (
                           <button
@@ -719,7 +719,8 @@ export default function RegistriesPage() {
                         </div>
                       </div>
                     </th>
-                    <td>
+                    <td className="reg-cell-endpoint">
+                      <span className="reg-cell-label">{t('registriesPage.columnEndpoint')}</span>
                       <div className="reg-cell-stack">
                         <span className="reg-endpoint">
                           <Badge tone={item.scheme === 'https' ? 'neutral' : 'warning'} size="sm">
@@ -736,7 +737,8 @@ export default function RegistriesPage() {
                         </span>
                       </div>
                     </td>
-                    <td>
+                    <td className="reg-cell-auth">
+                      <span className="reg-cell-label">{t('registriesPage.columnAuth')}</span>
                       {item.credentialId ? (
                         <div className="reg-cell-stack">
                           <span>{item.credentialName || t('registriesPage.credentialAssigned')}</span>
@@ -748,7 +750,8 @@ export default function RegistriesPage() {
                         <span className="reg-subtle">{t('registriesPage.authAnonymous')}</span>
                       )}
                     </td>
-                    <td>
+                    <td className="reg-cell-mirror">
+                      <span className="reg-cell-label">{t('registriesPage.columnMirror')}</span>
                       {item.mirrorEndpoint ? (
                         <div className="reg-cell-stack">
                           <span className="u-mono">{item.mirrorEndpoint}</span>
@@ -771,8 +774,11 @@ export default function RegistriesPage() {
                         <span className="reg-subtle">—</span>
                       )}
                     </td>
-                    <td className="reg-subtle reg-nowrap">{formatWhen(item.updatedAt)}</td>
-                    <td>
+                    <td className="reg-cell-updated reg-subtle reg-nowrap">
+                      <span className="reg-cell-label">{t('registriesPage.columnUpdated')}</span>
+                      {formatWhen(item.updatedAt)}
+                    </td>
+                    <td className="reg-cell-actions">
                       <div className="reg-row-actions">
                         <Button
                           size="sm"

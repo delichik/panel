@@ -49,6 +49,10 @@ const messages: ExtraMessageModule = {
     'certificatesPage.validationIdentityRequired': 'Enter at least one DNS name or IP address.',
     'certificatesPage.validationKeySize': 'RSA key size must be a whole number between 1024 and 8192.',
     'certificatesPage.validationPasswordRequired': 'Enter the archive password.',
+    'certificatesPage.statusValid': 'Valid',
+    'certificatesPage.statusReferenced': 'Referenced ({count})',
+    'certificatesPage.statusUnused': 'Unused',
+    'certificatesPage.statusNoExpiry': 'No expiry',
   },
   'zh-CN': {
     'certificatesPage.sectionTabs': '证书分区',
@@ -93,6 +97,10 @@ const messages: ExtraMessageModule = {
     'certificatesPage.validationIdentityRequired': '请至少填写一个 DNS 名称或 IP 地址。',
     'certificatesPage.validationKeySize': 'RSA 密钥长度须为 1024 到 8192 之间的整数。',
     'certificatesPage.validationPasswordRequired': '请输入归档密码。',
+    'certificatesPage.statusValid': '有效',
+    'certificatesPage.statusReferenced': '被引用（{count}）',
+    'certificatesPage.statusUnused': '未被引用',
+    'certificatesPage.statusNoExpiry': '长期有效',
   },
 };
 

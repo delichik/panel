@@ -42,6 +42,38 @@ export interface PermissionGroupView {
   permissions: PermissionDefinition[];
 }
 
+/** i18n keys for built-in roles whose seeded description is not localized. */
+const BUILTIN_ROLE_DESCRIPTION_KEYS: Record<string, string> = {
+  administrator: 'accessPage.builtinRoleAdministratorDescription',
+  operator: 'accessPage.builtinRoleOperatorDescription',
+  auditor: 'accessPage.builtinRoleAuditorDescription',
+};
+
+/**
+ * Localized description key for a known built-in role. Returns `undefined` for
+ * custom or unknown roles so callers fall back to the server-provided text.
+ * Keys are matched regardless of the `builtin` flag: the mock seeds Operator
+ * and Auditor with `builtin: false` while the backend seeds Administrator as
+ * the only protected built-in role.
+ */
+export function builtinRoleDescriptionKey(
+  role: Pick<AccessRole, 'key' | 'name' | 'builtin'>,
+): string | undefined {
+  const key = (role.key ?? '').trim().toLowerCase();
+  if (key && BUILTIN_ROLE_DESCRIPTION_KEYS[key]) return BUILTIN_ROLE_DESCRIPTION_KEYS[key];
+  if (!role.builtin) return undefined;
+  return BUILTIN_ROLE_DESCRIPTION_KEYS[role.name.trim().toLowerCase()];
+}
+
+/** Localized role description with the raw server text as the fallback. */
+export function roleDescription(
+  role: Pick<AccessRole, 'key' | 'name' | 'builtin' | 'description'>,
+  t: (key: string) => string,
+): string {
+  const key = builtinRoleDescriptionKey(role);
+  return key ? t(key) : role.description;
+}
+
 export const EMPTY_USER_FORM: UserFormValues = { username: '', displayName: '', password: '', roleIds: [] };
 export const EMPTY_ROLE_FORM: RoleFormValues = { name: '', description: '', permissionKeys: [] };
 
@@ -169,12 +201,16 @@ export function togglePermission(
 }
 
 /** Client-side role filter: name or description, case-insensitive. */
-export function filterRoles(roles: AccessRole[], query: string): AccessRole[] {
+export function filterRoles(
+  roles: AccessRole[],
+  query: string,
+  descriptionOf: (role: AccessRole) => string = (role) => role.description,
+): AccessRole[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return roles;
   return roles.filter(
     (role) =>
-      role.name.toLowerCase().includes(needle) || (role.description ?? '').toLowerCase().includes(needle),
+      role.name.toLowerCase().includes(needle) || (descriptionOf(role) ?? '').toLowerCase().includes(needle),
   );
 }
 

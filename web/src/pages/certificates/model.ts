@@ -1,5 +1,12 @@
 import type { DomainCertificateDto, SelfSignedCertificateDto } from '@/types/certificates';
 import type { KeyAssetDto } from '@/types/keyAssets';
+import type { StatusTone } from '@/components/ui/statusTone';
+
+/** Status text + tone shown beside the neutral type badge. */
+export interface StatusView {
+  labelKey: string;
+  tone: StatusTone;
+}
 
 export type FieldErrors = Record<string, string>;
 
@@ -54,17 +61,29 @@ export function certificateState(certificate: DomainCertificateDto) {
   return 'certificatesPage.statusIssued';
 }
 
-export function selfSignedTone(certificate: SelfSignedCertificateDto) {
-  if (isExpired(certificate.notAfter)) return 'danger';
-  if (daysUntil(certificate.notAfter) <= 30) return 'warning';
-  return certificate.kind === 'ca' ? 'info' : 'success';
+export function selfSignedStatus(certificate: SelfSignedCertificateDto): StatusView {
+  if (isExpired(certificate.notAfter)) return { labelKey: 'certificatesPage.statusExpired', tone: 'danger' };
+  if (daysUntil(certificate.notAfter) <= 30) return { labelKey: 'certificatesPage.statusExpiring', tone: 'warning' };
+  return { labelKey: 'certificatesPage.statusValid', tone: 'success' };
 }
 
-export function assetTone(asset: KeyAssetDto) {
-  if (!asset.canDelete && asset.referenceCount > 0) return 'warning';
-  if (asset.type === 'ssh_key_pair') return 'info';
-  if (daysUntil(asset.notAfter) <= 30) return 'warning';
-  return 'success';
+/** Expiry state of a key asset; SSH key pairs have no expiry date (null). */
+export function assetExpiryStatus(asset: KeyAssetDto): StatusView | null {
+  if (!asset.notAfter) return null;
+  if (isExpired(asset.notAfter)) return { labelKey: 'certificatesPage.statusExpired', tone: 'danger' };
+  if (daysUntil(asset.notAfter) <= 30) return { labelKey: 'certificatesPage.statusExpiring', tone: 'warning' };
+  return { labelKey: 'certificatesPage.statusValid', tone: 'success' };
+}
+
+export function assetNoExpiryStatus(): StatusView {
+  return { labelKey: 'certificatesPage.statusNoExpiry', tone: 'neutral' };
+}
+
+/** Whether any resource references the asset. */
+export function assetUsageStatus(asset: KeyAssetDto): StatusView {
+  return (asset.referenceCount ?? 0) > 0
+    ? { labelKey: 'certificatesPage.statusReferenced', tone: 'info' }
+    : { labelKey: 'certificatesPage.statusUnused', tone: 'neutral' };
 }
 
 export function daysUntil(value?: string) {

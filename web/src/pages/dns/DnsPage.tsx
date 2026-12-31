@@ -574,8 +574,8 @@ export default function DnsPage() {
                             ]
                           : [];
                         return (
-                        <tr key={domain.id} data-domain-id={domain.id}>
-                          <td>
+                        <tr key={domain.id} data-domain-id={domain.id} className="dns-row dns-row--domain">
+                          <td className="dns-col-name">
                             <button
                               type="button"
                               className="ui-table-link dns-cell-name"
@@ -584,12 +584,15 @@ export default function DnsPage() {
                               {domain.name}
                             </button>
                           </td>
-                          <td>
+                          <td className="dns-col-provider">
                             <Badge tone={domainTone(domain, domain.id === recordToneErrorId ? domain.id : undefined)}>
                               {domain.provider}
                             </Badge>
                           </td>
-                          <td className="dns-cell-muted">{formatDateTime(domain.updatedAt, t('common.never'))}</td>
+                          <td className="dns-col-updated dns-cell-muted">
+                            <span className="dns-cell-label">{t('dnsPage.updatedAt')}</span>
+                            {formatDateTime(domain.updatedAt, t('common.never'))}
+                          </td>
                           <td className="dns-col-actions">
                             <div className="dns-actions">
                               <Button variant="secondary" size="sm" onClick={() => openDomain(domain)}>
@@ -789,19 +792,22 @@ export default function DnsPage() {
                         </TableEmptyRow>
                       ) : null}
                       {snapshot?.items.map((record) => (
-                        <tr key={record.id} data-record-id={record.id}>
-                          <td>
+                        <tr key={record.id} data-record-id={record.id} className="dns-row dns-row--record">
+                          <td className="dns-col-type">
                             <Badge tone="neutral">{record.type}</Badge>
                           </td>
-                          <td>
+                          <td className="dns-col-name">
                             <span className="dns-cell-name">{record.name}</span>
                           </td>
-                          <td>
+                          <td className="dns-col-value">
                             <span className="dns-cell-mono" title={record.value}>
                               {record.value}
                             </span>
                           </td>
-                          <td className="dns-cell-num">{record.ttl}</td>
+                          <td className="dns-col-ttl dns-cell-num">
+                            <span className="dns-cell-label">{t('dnsPage.ttl')}</span>
+                            {record.ttl}
+                          </td>
                           {canManage ? (
                             <td className="dns-col-actions">
                               <div className="dns-actions">
@@ -814,8 +820,9 @@ export default function DnsPage() {
                                   {t('common.edit')}
                                 </Button>
                                 <Button
-                                  variant="danger"
+                                  variant="ghost"
                                   size="sm"
+                                  className="dns-action--danger"
                                   icon={<Trash2 aria-hidden="true" />}
                                   onClick={() => askDelete({ kind: 'record', record })}
                                 >

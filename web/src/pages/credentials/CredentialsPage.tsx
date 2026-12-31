@@ -840,7 +840,7 @@ export default function CredentialsPage() {
                             <span className="cred-name__text">
                               <button
                                 type="button"
-                                className="cred-name__button"
+                                className="ui-table-link cred-name__button"
                                 aria-label={t('common.openDetails', { name: credential.name })}
                                 onClick={() => openDetail(credential)}
                               >

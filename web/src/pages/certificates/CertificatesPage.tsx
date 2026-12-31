@@ -52,14 +52,17 @@ import type { DnsDomainDto } from '@/types/dns';
 import type { ImportPreflightDto, KeyAssetDto } from '@/types/keyAssets';
 import { formatDateTime } from '@/utils/datetime';
 import {
-  assetTone,
+  assetExpiryStatus,
+  assetNoExpiryStatus,
+  assetUsageStatus,
   certificateState,
   certificateTone,
-  selfSignedTone,
+  selfSignedStatus,
   validateIssueCertificateForm,
   validateKeyAssetForm,
   validateSelfSignedForm,
   type FieldErrors,
+  type StatusView,
 } from './model';
 import {
   appendEntry,
@@ -321,6 +324,7 @@ export default function CertificatesPage() {
   const modeError = modeErrors[mode];
   const rowsCount = mode === 'domains' ? certs.length : mode === 'self' ? selfSigned.length : userAssets.length;
   const currentTotal = totals[mode];
+  const columnCount = mode === 'domains' ? 4 : 5;
   const detailLoading = Boolean(selectedId) && loading && !selected;
   const detailMissing = Boolean(selectedId) && !loading && !selected && !modeError;
   const showDetail = Boolean(selectedId) && (Boolean(selected) || detailLoading || detailMissing);
@@ -981,6 +985,10 @@ export default function CertificatesPage() {
     return type || t('common.notAvailable');
   }
 
+  function statusBadge(view: StatusView, params?: Record<string, string | number>) {
+    return <StatusBadge status={view.labelKey} tone={view.tone} label={t(view.labelKey, params)} />;
+  }
+
   function fileKindLabel(kind: string) {
     if (kind === 'certificate') return t('certificatesPage.fileCertificate');
     if (kind === 'private_key') return t('certificatesPage.filePrivateKey');
@@ -1494,10 +1502,14 @@ export default function CertificatesPage() {
                   {
                     label: t('common.type'),
                     value: (
-                      <Badge tone={selfSignedTone(selectedSelf)} size="sm">
+                      <Badge tone="neutral" size="sm">
                         {selfSignedKindLabel(selectedSelf.kind)}
                       </Badge>
                     ),
+                  },
+                  {
+                    label: t('common.status'),
+                    value: statusBadge(selfSignedStatus(selectedSelf)),
                   },
                   {
                     label: t('certificatesPage.fingerprint'),
@@ -1547,9 +1559,22 @@ export default function CertificatesPage() {
                   {
                     label: t('common.type'),
                     value: (
-                      <Badge tone={assetTone(selectedAsset)} size="sm">
+                      <Badge tone="neutral" size="sm">
                         {assetTypeLabel(selectedAsset.type)}
                       </Badge>
+                    ),
+                  },
+                  {
+                    label: t('common.status'),
+                    value: (
+                      <div className="cert-statuses">
+                        {statusBadge(
+                          assetExpiryStatus(selectedAsset) ?? assetNoExpiryStatus(),
+                        )}
+                        {statusBadge(assetUsageStatus(selectedAsset), {
+                          count: selectedAsset.referenceCount ?? 0,
+                        })}
+                      </div>
                     ),
                   },
                   {
@@ -1680,7 +1705,10 @@ export default function CertificatesPage() {
                     {mode === 'domains' ? (
                       <th scope="col">{t('common.status')}</th>
                     ) : (
-                      <th scope="col">{t('common.type')}</th>
+                      <>
+                        <th scope="col">{t('common.type')}</th>
+                        <th scope="col">{t('common.status')}</th>
+                      </>
                     )}
                     <th scope="col">{t('certificatesPage.expiresAt')}</th>
                     <th scope="col" className="cert-col-actions">
@@ -1690,7 +1718,7 @@ export default function CertificatesPage() {
                 </thead>
                 <tbody>
                   {!loading && rowsCount === 0 && modeError ? (
-                    <TableEmptyRow colSpan={4}>
+                    <TableEmptyRow colSpan={columnCount}>
                       <EmptyState
                         compact
                         icon={<RefreshCw aria-hidden="true" />}
@@ -1712,14 +1740,14 @@ export default function CertificatesPage() {
                     </TableEmptyRow>
                   ) : null}
                   {loading && rowsCount === 0 && !modeError ? (
-                    <TableEmptyRow colSpan={4}>
+                    <TableEmptyRow colSpan={columnCount}>
                       <span className="row cert-loading">
                         <Spinner size="sm" /> {t('common.loading')}
                       </span>
                     </TableEmptyRow>
                   ) : null}
                   {!loading && rowsCount === 0 && !modeError ? (
-                    <TableEmptyRow colSpan={4}>
+                    <TableEmptyRow colSpan={columnCount}>
                       <EmptyState
                         compact
                         icon={searchParam ? <SearchX aria-hidden="true" /> : emptyMeta.icon}
@@ -1783,12 +1811,15 @@ export default function CertificatesPage() {
                           .filter(Boolean)
                           .join(' · ');
                         return (
-                          <tr key={row.id} className={selectedId === row.id ? 'cert-row--active' : undefined}>
-                            <td>
+                          <tr
+                            key={row.id}
+                            className={`cert-row cert-row--domains${selectedId === row.id ? ' cert-row--active' : ''}`}
+                          >
+                            <td className="cert-col-name">
                               <div className="cert-name-cell">
                                 <button
                                   type="button"
-                                  className="cert-name-button"
+                                  className="ui-table-link cert-name-button"
                                   title={t('common.openDetails', { name: row.name })}
                                   onClick={() => openDetail(row.id)}
                                 >
@@ -1797,10 +1828,13 @@ export default function CertificatesPage() {
                                 {subline ? <span className="cert-name-sub">{subline}</span> : null}
                               </div>
                             </td>
-                            <td>
-                              <StatusBadge status={stateKey} tone={certificateTone(row)} label={t(stateKey)} />
+                            <td className="cert-col-status">
+                              <div className="cert-statuses">
+                                <StatusBadge status={stateKey} tone={certificateTone(row)} label={t(stateKey)} />
+                              </div>
                             </td>
-                            <td className="cert-cell-nowrap">
+                            <td className="cert-col-expires cert-cell-nowrap">
+                              <span className="cert-cell-label">{t('certificatesPage.expiresAt')}</span>
                               {formatDateTime(row.notAfter, t('common.notAvailable'))}
                             </td>
                             <td className="cert-col-actions">{domainActions(row)}</td>
@@ -1811,12 +1845,15 @@ export default function CertificatesPage() {
 
                   {mode === 'self'
                     ? selfSigned.map((row) => (
-                        <tr key={row.id} className={selectedId === row.id ? 'cert-row--active' : undefined}>
-                          <td>
+                        <tr
+                          key={row.id}
+                          className={`cert-row cert-row--asset${selectedId === row.id ? ' cert-row--active' : ''}`}
+                        >
+                          <td className="cert-col-name">
                             <div className="cert-name-cell">
                               <button
                                 type="button"
-                                className="cert-name-button"
+                              className="ui-table-link cert-name-button"
                                 title={t('common.openDetails', { name: row.name })}
                                 onClick={() => openDetail(row.id)}
                               >
@@ -1825,12 +1862,16 @@ export default function CertificatesPage() {
                               {row.commonName ? <span className="cert-name-sub">{row.commonName}</span> : null}
                             </div>
                           </td>
-                          <td>
-                            <Badge tone={selfSignedTone(row)} size="sm">
+                          <td className="cert-col-type">
+                            <Badge tone="neutral" size="sm">
                               {selfSignedKindLabel(row.kind)}
                             </Badge>
                           </td>
-                          <td className="cert-cell-nowrap">
+                          <td className="cert-col-status">
+                            <div className="cert-statuses">{statusBadge(selfSignedStatus(row))}</div>
+                          </td>
+                          <td className="cert-col-expires cert-cell-nowrap">
+                            <span className="cert-cell-label">{t('certificatesPage.expiresAt')}</span>
                             {formatDateTime(row.notAfter, t('common.notAvailable'))}
                           </td>
                           <td className="cert-col-actions">{selfActions(row)}</td>
@@ -1842,12 +1883,15 @@ export default function CertificatesPage() {
                     ? userAssets.map((row) => {
                         const subline = `${row.algorithm || t('common.notAvailable')} · ${row.fingerprint || t('common.notAvailable')}`;
                         return (
-                          <tr key={row.id} className={selectedId === row.id ? 'cert-row--active' : undefined}>
-                            <td>
+                          <tr
+                            key={row.id}
+                            className={`cert-row cert-row--asset${selectedId === row.id ? ' cert-row--active' : ''}`}
+                          >
+                            <td className="cert-col-name">
                               <div className="cert-name-cell">
                                 <button
                                   type="button"
-                                  className="cert-name-button"
+                                className="ui-table-link cert-name-button"
                                   title={t('common.openDetails', { name: row.name })}
                                   onClick={() => openDetail(row.id)}
                                 >
@@ -1858,12 +1902,19 @@ export default function CertificatesPage() {
                                 </span>
                               </div>
                             </td>
-                            <td>
-                              <Badge tone={assetTone(row)} size="sm">
+                            <td className="cert-col-type">
+                              <Badge tone="neutral" size="sm">
                                 {assetTypeLabel(row.type)}
                               </Badge>
                             </td>
-                            <td className="cert-cell-nowrap">
+                            <td className="cert-col-status">
+                              <div className="cert-statuses">
+                                {statusBadge(assetExpiryStatus(row) ?? assetNoExpiryStatus())}
+                                {statusBadge(assetUsageStatus(row), { count: row.referenceCount ?? 0 })}
+                              </div>
+                            </td>
+                            <td className="cert-col-expires cert-cell-nowrap">
+                              <span className="cert-cell-label">{t('certificatesPage.expiresAt')}</span>
                               {formatDateTime(row.notAfter, t('common.notAvailable'))}
                             </td>
                             <td className="cert-col-actions">{assetActions(row)}</td>

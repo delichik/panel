@@ -49,6 +49,7 @@ import { ResetPasswordDialog, RoleFormDialog, UserFormDialog } from './AccessDia
 import {
   USER_PAGE_SIZE,
   filterRoles,
+  roleDescription,
   userRowCapabilities,
   userStatusLabelKey,
   type AccessSection,
@@ -85,7 +86,7 @@ function errorMessage(error: unknown, fallback: string) {
  * dialog for row actions.
  */
 export default function AccessPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const toast = useToast();
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
@@ -311,7 +312,12 @@ export default function AccessPage() {
     }
   }, [section, usersLoading, usersRefreshing, usersError, usersTotal, page, updateUserQuery]);
 
-  const visibleRoles = useMemo(() => filterRoles(roles, roleSearch), [roles, roleSearch]);
+  const visibleRoles = useMemo(
+    () => filterRoles(roles, roleSearch, (role) => roleDescription(role, t)),
+    // `t` follows the locale; `locale` keeps the memo in sync when it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [roles, roleSearch, locale],
+  );
   const hasUserFilters = userQ.trim() !== '' || userStatus !== 'all';
   const hasRoleSearch = roleSearch.trim() !== '';
   const refreshing = usersLoading || usersRefreshing || (canRoles && rolesLoading) || catalogLoading;
@@ -585,8 +591,8 @@ export default function AccessPage() {
                   const showDisplayName =
                     Boolean(user.displayName) && user.displayName !== user.username;
                   return (
-                    <tr key={user.id}>
-                      <td>
+                    <tr key={user.id} className="access-row access-row--user">
+                      <td className="access-col-user">
                         <div className="access-user">
                           <span className="access-user__name">
                             <span className="access-user__username">{user.username}</span>
@@ -616,10 +622,11 @@ export default function AccessPage() {
                           <span className="access-muted">—</span>
                         )}
                       </td>
-                      <td className="access-nowrap">
+                      <td className="access-col-status access-nowrap">
                         <StatusBadge status={user.status} label={t(userStatusLabelKey(user.status))} />
                       </td>
                       <td className="access-col-last-login access-nowrap">
+                        <span className="access-cell-label">{t('access.users.lastLogin')}</span>
                         {lastSeen ? (
                           <span className="access-time">{lastSeen}</span>
                         ) : (
@@ -837,8 +844,8 @@ export default function AccessPage() {
                 </TableEmptyRow>
               ) : (
                 visibleRoles.map((role) => (
-                  <tr key={role.id}>
-                    <td>
+                  <tr key={role.id} className="access-row access-row--role">
+                    <td className="access-col-role-name">
                       <div className="access-role">
                         <span className="access-role__name">
                           <span className="access-role__title">{role.name}</span>
@@ -846,12 +853,13 @@ export default function AccessPage() {
                             <Badge tone="neutral">{t('access.roles.builtin')}</Badge>
                           ) : null}
                         </span>
-                        {role.description ? (
-                          <span className="access-role__description">{role.description}</span>
+                        {roleDescription(role, t) ? (
+                          <span className="access-role__description">{roleDescription(role, t)}</span>
                         ) : null}
                       </div>
                     </td>
                     <td className="access-col-permissions access-nowrap">
+                      <span className="access-cell-label">{t('access.roles.permissions')}</span>
                       {role.builtin ? (
                         <span className="access-muted">{t('access.roles.allPermissions')}</span>
                       ) : (
@@ -859,6 +867,7 @@ export default function AccessPage() {
                       )}
                     </td>
                     <td className="access-col-role-users access-nowrap">
+                      <span className="access-cell-label">{t('access.roles.users')}</span>
                       <span className="access-num">{role.userCount}</span>
                     </td>
                     <td className="access-col-actions">

@@ -88,6 +88,27 @@
   gap: var(--space-1);
 }
 
+/* Row-level delete is a quiet text action; the solid danger button is kept for
+ * the confirmation dialog only. */
+.dns-actions .ui-btn.dns-action--danger {
+  color: var(--color-danger);
+}
+
+.dns-actions .ui-btn.dns-action--danger:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.dns-actions .ui-btn.dns-action--danger:active:not(:disabled):not([aria-disabled='true']) {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* Captions shown only when a row becomes a card on narrow screens. */
+.dns-cell-label {
+  display: none;
+}
+
 .dns-cell-name {
   display: block;
   min-width: 150px;
@@ -312,32 +333,153 @@
     padding: var(--space-3);
   }
 
+  .dns-table-region .ui-table-wrap.fill-scroll {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
   .dns-detail-dialog .dns-table-region .ui-table-wrap.fill-scroll {
     flex: 1 1 auto;
     min-height: 0;
-    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 0;
+    background: transparent;
   }
 
-  .dns-detail-dialog .dns-col-type {
-    width: auto;
-  }
-
-  .dns-detail-dialog .dns-col-ttl {
-    width: auto;
-  }
-
-  .dns-detail-dialog .dns-cell-name {
+  /* Narrow screens turn each row into a card: name + provider/type on top,
+   * the record value below and a full-width action row. */
+  .dns-table {
+    display: block;
     min-width: 0;
   }
 
-  .dns-detail-dialog .dns-cell-mono {
-    max-width: none;
-    overflow: visible;
-    text-overflow: clip;
+  .dns-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .dns-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .dns-table tbody tr.dns-row {
+    display: grid;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .dns-row--domain {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name provider'
+      'updated updated'
+      'actions actions';
+  }
+
+  .dns-row--record {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'type name'
+      'value value'
+      'ttl ttl'
+      'actions actions';
+  }
+
+  .dns-table tbody tr.ui-table__empty-row {
+    display: block;
+    padding: 0;
+  }
+
+  .dns-table tbody tr.ui-table__empty-row > td {
+    display: block;
+    padding: var(--space-3);
+  }
+
+  .dns-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    vertical-align: top;
+  }
+
+  .dns-table tbody td.dns-col-name {
+    grid-area: name;
+  }
+
+  .dns-table tbody td.dns-col-provider {
+    grid-area: provider;
+    justify-self: end;
+  }
+
+  .dns-table tbody td.dns-col-updated {
+    grid-area: updated;
+  }
+
+  .dns-table tbody td.dns-col-type {
+    grid-area: type;
+    width: auto;
+  }
+
+  .dns-table tbody td.dns-col-value {
+    grid-area: value;
+  }
+
+  .dns-table tbody td.dns-col-ttl {
+    grid-area: ttl;
+    width: auto;
+  }
+
+  .dns-table tbody td.dns-col-actions {
+    grid-area: actions;
+    width: auto;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .dns-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  .dns-cell-name {
+    min-width: 0;
   }
 
   .dns-cell-mono {
-    max-width: 16rem;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .dns-cell-label {
+    display: inline;
+    margin-inline-end: var(--space-1);
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption);
+    font-weight: 400;
+    line-height: var(--leading-caption);
   }
 
   .dns-form-grid {

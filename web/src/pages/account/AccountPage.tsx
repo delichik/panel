@@ -440,22 +440,34 @@ export default function AccountPage() {
                         </TableEmptyRow>
                       ) : (
                         credentials.map((row) => (
-                          <tr key={row.id}>
-                            <td>
+                          <tr key={row.id} className="account-row">
+                            <td className="account-col-note">
                               <div className="account-cred__note">
                                 <span>{row.note || '—'}</span>
                                 <span className="account-cred__prefix">{row.tokenPrefix}…</span>
                               </div>
                             </td>
-                            <td>{formatCredentialOwner(row)}</td>
-                            <td>{t(`account.credentials.scopeValue.${row.scope}`)}</td>
-                            <td>
+                            <td className="account-col-owner">
+                              <span className="account-cell-label">{t('account.credentials.actingUser')}</span>
+                              {formatCredentialOwner(row)}
+                            </td>
+                            <td className="account-col-scope">
+                              <span className="account-cell-label">{t('account.credentials.scope')}</span>
+                              {t(`account.credentials.scopeValue.${row.scope}`)}
+                            </td>
+                            <td className="account-col-status">
                               <Badge tone={row.status === 'active' ? 'success' : 'neutral'}>
                                 {t(`account.credentials.statusValue.${row.status}`)}
                               </Badge>
                             </td>
-                            <td>{formatCredentialRemaining(row)}</td>
-                            <td>{formatDateTime(row.expiresAt)}</td>
+                            <td className="account-col-remaining">
+                              <span className="account-cell-label">{t('account.credentials.remaining')}</span>
+                              {formatCredentialRemaining(row)}
+                            </td>
+                            <td className="account-col-expires">
+                              <span className="account-cell-label">{t('account.credentials.expiresAt')}</span>
+                              {formatDateTime(row.expiresAt)}
+                            </td>
                             <td className="account-col-actions">
                               <div className="account-row-actions">
                                 {!isTempCredential && row.canRevealToken ? (
@@ -568,7 +580,9 @@ export default function AccountPage() {
                     disabled={creating || scope !== 'readwrite'}
                     label={t('account.credentials.allowManagement')}
                   />
-                  <InfoBar tone="warning">{t('account.credentials.allowManagementHint')}</InfoBar>
+                  {scope === 'readwrite' || allowManagement ? (
+                    <InfoBar tone="warning">{t('account.credentials.allowManagementHint')}</InfoBar>
+                  ) : null}
                 </>
               ) : null}
             </>

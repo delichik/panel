@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AccessRole, AccessUser, PermissionCatalog } from '@/api/access';
 import {
+  builtinRoleDescriptionKey,
   filterRoles,
   firstErrorField,
   groupGrantablePermissions,
+  roleDescription,
   togglePermission,
   userRowCapabilities,
   userStatusLabelKey,
@@ -274,6 +276,34 @@ describe('filterRoles', () => {
     expect(filterRoles(roles, 'oper').map((role) => role.id)).toEqual(['r-1']);
     expect(filterRoles(roles, 'READ-ONLY').map((role) => role.id)).toEqual(['r-2']);
     expect(filterRoles(roles, 'nothing').length).toBe(0);
+  });
+});
+
+describe('builtinRoleDescriptionKey', () => {
+  it('maps every seeded built-in role key to its localized description key', () => {
+    expect(builtinRoleDescriptionKey(makeRole({ key: 'administrator', name: 'Administrator', builtin: true }))).toBe(
+      'accessPage.builtinRoleAdministratorDescription',
+    );
+    expect(builtinRoleDescriptionKey(makeRole({ key: 'operator', name: 'Operator', builtin: false }))).toBe(
+      'accessPage.builtinRoleOperatorDescription',
+    );
+    expect(builtinRoleDescriptionKey(makeRole({ key: 'auditor', name: 'Auditor', builtin: false }))).toBe(
+      'accessPage.builtinRoleAuditorDescription',
+    );
+    expect(builtinRoleDescriptionKey(makeRole({ name: 'Administrator', builtin: true }))).toBe(
+      'accessPage.builtinRoleAdministratorDescription',
+    );
+  });
+
+  it('falls back to the server description for custom or unknown roles', () => {
+    expect(builtinRoleDescriptionKey(makeRole({ key: 'custom', builtin: true }))).toBeUndefined();
+    expect(builtinRoleDescriptionKey(makeRole({ key: '', name: 'Operator', builtin: false }))).toBeUndefined();
+    expect(roleDescription(makeRole({ key: 'custom', description: 'Custom text' }), (key) => `t:${key}`)).toBe(
+      'Custom text',
+    );
+    expect(roleDescription(makeRole({ key: 'operator', description: 'raw' }), (key) => `t:${key}`)).toBe(
+      't:accessPage.builtinRoleOperatorDescription',
+    );
   });
 });
 

@@ -8,6 +8,7 @@ import {
   EMPTY_USER_FORM,
   firstErrorField,
   groupGrantablePermissions,
+  roleDescription,
   togglePermission,
   validateNewPassword,
   validateRoleForm,
@@ -28,7 +29,7 @@ function permissionCaption(
   t: (key: string, params?: Record<string, string | number>) => string,
 ): string {
   const mode = permission.mode === 'read' ? t('access.roles.readOnly') : t('access.roles.readWrite');
-  const parts = [`${mode} · ${permission.ui.length} ${t('access.roles.uiTargets')}`];
+  const parts = [mode];
   if (permission.requires?.length) {
     const labels = permission.requires.map((key) => {
       const dependency = catalog.permissions.find((item) => item.key === key);
@@ -280,7 +281,11 @@ export function UserFormDialog({
                   disabled={role.builtin}
                   onChange={(event) => toggleRole(role.id, event.target.checked)}
                   label={role.name}
-                  description={role.builtin ? t('accessPage.builtinRoleFixed') : role.description || undefined}
+                  description={
+                    role.builtin
+                      ? [roleDescription(role, t), t('accessPage.builtinRoleFixed')].filter(Boolean).join(' · ')
+                      : roleDescription(role, t) || undefined
+                  }
                 />
               ))}
             </div>
@@ -557,6 +562,8 @@ export function RoleFormDialog({
       open={open}
       onOpenChange={handleOpenChange}
       title={t(isEdit ? 'access.roles.editTitle' : 'access.roles.createTitle')}
+      size="lg"
+      className="access-role-dialog"
       closeLabel={t('common.close')}
       dismissible={!saving}
       closeOnBackdrop={!saving}

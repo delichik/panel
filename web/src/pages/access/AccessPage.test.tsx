@@ -861,7 +861,7 @@ describe('AccessPage roles', () => {
     expect(within(adminRow).queryByRole('button', { name: 'Delete role Administrators' })).not.toBeInTheDocument();
 
     const opsRow = await findRow('Operators');
-    expect(within(opsRow).getByText('Day-to-day operations')).toBeInTheDocument();
+    expect(within(opsRow).getByText('Day-to-day operations across servers and applications.')).toBeInTheDocument();
     expect(within(opsRow).getByText('1')).toBeInTheDocument();
     expect(within(opsRow).getByText('2')).toBeInTheDocument();
     expect(within(opsRow).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
