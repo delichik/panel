@@ -17,15 +17,41 @@ import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import { serversApi, type ServerMetricsSeries } from '@/api/servers';
 import { metricsFacilityApi } from '@/api/metricsFacility';
-import type { MetricsCleanupSchedule, MetricsFacilityConfig, MetricsFacilityMode } from '@/types/metricsFacility';
+import type {
+  MetricsCleanupSchedule,
+  MetricsFacilityConfig,
+  MetricsFacilityMode,
+  MetricsWarningThresholds,
+} from '@/types/metricsFacility';
 import type { ServerDto } from '@/types/servers';
-import { formatBytes, formatPercent } from '@/utils/metrics';
+import { formatBytes, formatPercent, formatRate, type MetricThreshold } from '@/utils/metrics';
 import { MetricChart } from '@/pages/servers/MetricChart';
 import { FacilityLayout } from './FacilityLayout';
 import { MultiServerPicker, SectionCard, errorText } from './shared';
 
 type Range = '1h' | '6h' | '1d' | '7d';
 type AutoRefresh = 'off' | '10m' | '30m' | '1h';
+type MetricsThresholdField = keyof MetricsWarningThresholds;
+
+const THRESHOLD_FIELDS: MetricsThresholdField[] = [
+  'cpuUsagePercent',
+  'memoryUsagePercent',
+  'diskReadBytesPerSecond',
+  'diskWriteBytesPerSecond',
+  'networkRxBytesPerSecond',
+  'networkTxBytesPerSecond',
+];
+
+const PERCENT_THRESHOLD_FIELDS = new Set<MetricsThresholdField>(['cpuUsagePercent', 'memoryUsagePercent']);
+
+const THRESHOLD_LABEL_KEYS: Record<MetricsThresholdField, string> = {
+  cpuUsagePercent: 'applicationsPage.metricsThresholdCpu',
+  memoryUsagePercent: 'applicationsPage.metricsThresholdMemory',
+  diskReadBytesPerSecond: 'applicationsPage.metricsThresholdDiskRead',
+  diskWriteBytesPerSecond: 'applicationsPage.metricsThresholdDiskWrite',
+  networkRxBytesPerSecond: 'applicationsPage.metricsThresholdNetworkRx',
+  networkTxBytesPerSecond: 'applicationsPage.metricsThresholdNetworkTx',
+};
 
 interface MetricsDraft {
   mode: MetricsFacilityMode;
@@ -33,17 +59,44 @@ interface MetricsDraft {
   retentionDays: string;
   collectionIntervalSeconds: string;
   cleanupSchedule: MetricsCleanupSchedule;
+  cpuUsagePercent: string;
+  memoryUsagePercent: string;
+  diskReadBytesPerSecond: string;
+  diskWriteBytesPerSecond: string;
+  networkRxBytesPerSecond: string;
+  networkTxBytesPerSecond: string;
 }
 
-type MetricsErrors = Partial<Record<'serverIds' | 'retentionDays' | 'collectionIntervalSeconds', string>>;
+type MetricsErrors = Partial<Record<'serverIds' | 'retentionDays' | 'collectionIntervalSeconds' | MetricsThresholdField, string>>;
+
+function thresholdText(value: number | undefined): string {
+  return typeof value === 'number' ? String(value) : '';
+}
+
+function thresholdWithLabel(
+  label: string,
+  value: number | undefined,
+  format: (number: number) => string,
+): MetricThreshold | undefined {
+  return typeof value === 'number' && value > 0
+    ? { value, label: `${label} ≥ ${format(value)}` }
+    : undefined;
+}
 
 function draftFromConfig(config: MetricsFacilityConfig): MetricsDraft {
+  const thresholds = config.thresholds ?? {};
   return {
     mode: config.mode === 'selected' ? 'selected' : 'all',
     serverIds: config.serverIds ?? [],
     retentionDays: String(config.retentionDays ?? 7),
     collectionIntervalSeconds: String(config.collectionIntervalSeconds ?? 60),
     cleanupSchedule: config.cleanupSchedule ?? 'daily',
+    cpuUsagePercent: thresholdText(thresholds.cpuUsagePercent),
+    memoryUsagePercent: thresholdText(thresholds.memoryUsagePercent),
+    diskReadBytesPerSecond: thresholdText(thresholds.diskReadBytesPerSecond),
+    diskWriteBytesPerSecond: thresholdText(thresholds.diskWriteBytesPerSecond),
+    networkRxBytesPerSecond: thresholdText(thresholds.networkRxBytesPerSecond),
+    networkTxBytesPerSecond: thresholdText(thresholds.networkTxBytesPerSecond),
   };
 }
 
@@ -164,8 +217,24 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
     if (retention === null || retention < 1 || retention > 3650) next.retentionDays = t('facilitiesPage.metrics.validation.retention');
     const interval = parseWhole(value.collectionIntervalSeconds);
     if (interval === null || interval < 1 || interval > 86400) next.collectionIntervalSeconds = t('facilitiesPage.metrics.validation.interval');
+    for (const field of THRESHOLD_FIELDS) {
+      const raw = value[field].trim();
+      if (raw === '') continue;
+      const numeric = Number(raw);
+      const percent = PERCENT_THRESHOLD_FIELDS.has(field);
+      if (!Number.isFinite(numeric) || numeric <= 0 || (percent && numeric > 100)) {
+        next[field] = t(percent
+          ? 'facilitiesPage.metrics.validation.thresholdPercent'
+          : 'facilitiesPage.metrics.validation.thresholdRate');
+      }
+    }
     return next;
   };
+
+  const dirty = useMemo(() => {
+    if (!config || !draft) return false;
+    return JSON.stringify(draftFromConfig(config)) !== JSON.stringify(draft);
+  }, [config, draft]);
 
   const save = async () => {
     if (!draft) return;
@@ -180,13 +249,20 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
     setSaving(true);
     setFormError('');
     try {
+      // Keep stored thresholds that are not shown here, then apply the six form values.
+      const thresholds: MetricsWarningThresholds = { ...(config?.thresholds ?? {}) };
+      for (const field of THRESHOLD_FIELDS) {
+        const raw = draft[field].trim();
+        if (raw === '') delete thresholds[field];
+        else thresholds[field] = Number(raw);
+      }
       const saved = await metricsFacilityApi.saveConfig({
         mode: draft.mode,
         serverIds: draft.mode === 'selected' ? draft.serverIds : [],
         retentionDays: Number(draft.retentionDays),
         collectionIntervalSeconds: Number(draft.collectionIntervalSeconds),
         cleanupSchedule: draft.cleanupSchedule,
-        thresholds: config?.thresholds ?? {},
+        thresholds,
       });
       setConfig(saved);
       setDraft(draftFromConfig(saved));
@@ -230,6 +306,43 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
     [metrics, t],
   );
 
+  const cpuThreshold = thresholdWithLabel(
+    t('facilitiesPage.metrics.cpu'),
+    config?.thresholds?.cpuUsagePercent,
+    formatPercent,
+  );
+  const memoryThreshold = thresholdWithLabel(
+    t('facilitiesPage.metrics.memory'),
+    config?.thresholds?.memoryUsagePercent,
+    formatPercent,
+  );
+  const networkThresholds: Record<string, MetricThreshold> = {};
+  const rxThreshold = thresholdWithLabel(
+    t('facilitiesPage.metrics.rx'),
+    config?.thresholds?.networkRxBytesPerSecond,
+    formatRate,
+  );
+  const txThreshold = thresholdWithLabel(
+    t('facilitiesPage.metrics.tx'),
+    config?.thresholds?.networkTxBytesPerSecond,
+    formatRate,
+  );
+  if (rxThreshold) networkThresholds.rx = rxThreshold;
+  if (txThreshold) networkThresholds.tx = txThreshold;
+  const diskThresholds: Record<string, MetricThreshold> = {};
+  const readThreshold = thresholdWithLabel(
+    t('facilitiesPage.metrics.read'),
+    config?.thresholds?.diskReadBytesPerSecond,
+    formatRate,
+  );
+  const writeThreshold = thresholdWithLabel(
+    t('facilitiesPage.metrics.write'),
+    config?.thresholds?.diskWriteBytesPerSecond,
+    formatRate,
+  );
+  if (readThreshold) diskThresholds.read = readThreshold;
+  if (writeThreshold) diskThresholds.write = writeThreshold;
+
   const hasAnySamples =
     (metrics?.cpu?.length ?? 0) + (metrics?.memory?.length ?? 0) + (metrics?.network?.length ?? 0) + (metrics?.diskIo?.length ?? 0) > 0;
   const chartServer = servers.find((server) => server.id === chartServerId);
@@ -258,7 +371,7 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
         {t('facilitiesPage.common.refresh')}
       </Button>
       {configure ? (
-        <Button size="sm" variant="primary" icon={<Save aria-hidden="true" />} loading={saving} disabled={!canManage || !draft} onClick={() => void save()}>
+        <Button size="sm" variant="primary" icon={<Save aria-hidden="true" />} loading={saving} disabled={!canManage || !draft || !dirty || saving} onClick={() => void save()}>
           {t('facilitiesPage.metrics.save')}
         </Button>
       ) : null}
@@ -299,16 +412,17 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
               {formError}
             </div>
           ) : null}
-          <SectionCard title={t('facilitiesPage.metrics.scopeTitle')} description={t('facilitiesPage.metrics.scopeHint')}>
+          <SectionCard title={t('applicationsPage.metricsScopeTitle')} description={t('facilitiesPage.metrics.scopeHint')}>
             <div className="fac-form-grid">
-              <FormField label={t('facilitiesPage.metrics.mode')} hint={t('facilitiesPage.metrics.modeHint')}>
-                <SegmentedControl
-                  ariaLabel={t('facilitiesPage.metrics.mode')}
+              <FormField label={t('facilitiesPage.metrics.modeLabel')} hint={t('facilitiesPage.metrics.modeHint')} htmlFor="metrics-mode">
+                <Select
+                  id="metrics-mode"
                   value={draft?.mode ?? 'all'}
-                  onChange={(value) => update('mode', value as MetricsFacilityMode)}
+                  disabled={!canManage}
+                  onChange={(event) => update('mode', event.target.value as MetricsFacilityMode)}
                   options={[
-                    { value: 'all', label: t('facilitiesPage.metrics.modeAll'), disabled: !canManage },
-                    { value: 'selected', label: t('facilitiesPage.metrics.modeSelected'), disabled: !canManage },
+                    { value: 'all', label: t('facilitiesPage.metrics.modeAll') },
+                    { value: 'selected', label: t('facilitiesPage.metrics.modeSelected') },
                   ]}
                 />
               </FormField>
@@ -321,6 +435,7 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
                   required
                 >
                   <MultiServerPicker
+                    variant="compact"
                     label={t('facilitiesPage.metrics.servers')}
                     servers={servers}
                     selected={draft.serverIds}
@@ -332,7 +447,7 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
               ) : null}
             </div>
           </SectionCard>
-          <SectionCard title={t('facilitiesPage.metrics.timingTitle')} description={t('facilitiesPage.metrics.timingHint')}>
+          <SectionCard title={t('applicationsPage.metricsConfigTitle')} description={t('facilitiesPage.metrics.timingHint')}>
             <div className="fac-form-grid fac-form-grid--three">
               <FormField
                 label={t('facilitiesPage.metrics.retentionDays')}
@@ -351,7 +466,6 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
                   invalid={Boolean(errors.retentionDays)}
                   disabled={!canManage}
                   onChange={(event) => update('retentionDays', event.target.value)}
-                  suffix={t('facilitiesPage.metrics.daysUnit')}
                 />
               </FormField>
               <FormField
@@ -371,7 +485,6 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
                   invalid={Boolean(errors.collectionIntervalSeconds)}
                   disabled={!canManage}
                   onChange={(event) => update('collectionIntervalSeconds', event.target.value)}
-                  suffix={t('facilitiesPage.metrics.secondsUnit')}
                 />
               </FormField>
               <FormField label={t('facilitiesPage.metrics.cleanupSchedule')} hint={t('facilitiesPage.metrics.cleanupHint')} htmlFor="metrics-cleanupSchedule">
@@ -387,6 +500,37 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
                   ]}
                 />
               </FormField>
+            </div>
+            <div className="fac-form-section">
+              <div className="fac-form-section__head">
+                <h3 className="fac-subtitle">{t('applicationsPage.metricsThresholdsTitle')}</h3>
+                <p className="fac-row-hint">{t('applicationsPage.metricsThresholdsHint')}</p>
+              </div>
+              <div className="fac-form-grid fac-form-grid--three">
+                {THRESHOLD_FIELDS.map((field) => {
+                  const percent = PERCENT_THRESHOLD_FIELDS.has(field);
+                  return (
+                    <FormField
+                      key={field}
+                      label={t(THRESHOLD_LABEL_KEYS[field])}
+                      error={errors[field]}
+                      htmlFor={`metrics-${field}`}
+                    >
+                      <Input
+                        id={`metrics-${field}`}
+                        type="number"
+                        min={0}
+                        max={percent ? 100 : undefined}
+                        step="any"
+                        value={draft?.[field] ?? ''}
+                        invalid={Boolean(errors[field])}
+                        disabled={!canManage}
+                        onChange={(event) => update(field, event.target.value)}
+                      />
+                    </FormField>
+                  );
+                })}
+              </div>
             </div>
           </SectionCard>
         </div>
@@ -521,11 +665,7 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
                     series={cpuSeries}
                     valueKind="percent"
                     label={t('facilitiesPage.metrics.chartCpu')}
-                    threshold={
-                      config?.thresholds?.cpuUsagePercent
-                        ? { value: config.thresholds.cpuUsagePercent, label: t('facilitiesPage.metrics.chartCpu') }
-                        : undefined
-                    }
+                    threshold={cpuThreshold}
                   />
                 </div>
                 <div className="fac-chart">
@@ -534,20 +674,26 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
                     series={memorySeries}
                     valueKind="percent"
                     label={t('facilitiesPage.metrics.chartMemory')}
-                    threshold={
-                      config?.thresholds?.memoryUsagePercent
-                        ? { value: config.thresholds.memoryUsagePercent, label: t('facilitiesPage.metrics.chartMemory') }
-                        : undefined
-                    }
+                    threshold={memoryThreshold}
                   />
                 </div>
                 <div className="fac-chart">
                   <h3 className="fac-chart__title">{t('facilitiesPage.metrics.chartNetwork')}</h3>
-                  <MetricChart series={networkSeries} valueKind="bytes" label={t('facilitiesPage.metrics.chartNetwork')} />
+                  <MetricChart
+                    series={networkSeries}
+                    valueKind="bytes"
+                    label={t('facilitiesPage.metrics.chartNetwork')}
+                    thresholds={networkThresholds}
+                  />
                 </div>
                 <div className="fac-chart">
                   <h3 className="fac-chart__title">{t('facilitiesPage.metrics.chartDiskIo')}</h3>
-                  <MetricChart series={diskSeries} valueKind="bytes" label={t('facilitiesPage.metrics.chartDiskIo')} />
+                  <MetricChart
+                    series={diskSeries}
+                    valueKind="bytes"
+                    label={t('facilitiesPage.metrics.chartDiskIo')}
+                    thresholds={diskThresholds}
+                  />
                 </div>
               </div>
             )}

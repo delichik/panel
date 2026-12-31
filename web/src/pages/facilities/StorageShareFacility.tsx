@@ -11,7 +11,6 @@ import {
   Input,
   Select,
   Skeleton,
-  Switch,
   Tabs,
   useToast,
 } from '@/components/ui';
@@ -319,6 +318,28 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
   const serverName = (id: string) => servers.find((server) => server.id === id)?.name ?? id;
   const statusByServer = new Map(rows.map((row) => [row.serverId, row]));
   const configRows = config?.servers ?? (rows.map((row) => ({ serverId: row.serverId, root: row.root })));
+  const noStorageData = configRows.length === 0 && rows.length === 0 && partitions.length === 0;
+  const reconcileAction = referencedApps.length > 0 || enabled ? (
+    <Button
+      size="sm"
+      variant="secondary"
+      icon={<RefreshCw aria-hidden="true" />}
+      loading={reconciling}
+      disabled={!canManage || !enabled}
+      onClick={() => void reconcile()}
+    >
+      {t('applicationsPage.storageShareReconcile')}
+    </Button>
+  ) : undefined;
+  const statusErrorBlock = statusError ? (
+    <div className="fac-inline-error" role="alert">
+      <span>{t('facilitiesPage.storage.statusFailed')}</span>
+      <span className="fac-muted">{statusError}</span>
+      <Button size="sm" variant="secondary" onClick={() => void refreshStatus()}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  ) : null;
 
   const headerActions = (
     <div className="fac-actions">
@@ -396,13 +417,12 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
           ) : null}
           <SectionCard title={t('applicationsPage.storageShareConfigTitle')} description={t('applicationsPage.storageShareConfigHint')}>
             <div className="fac-storage-enabled">
-              <Switch
-                checked={Boolean(draft?.enabled)}
-                onChange={() => undefined}
-                disabled
-                label={draft?.enabled ? t('applicationsPage.storageShareEnabled') : t('applicationsPage.storageShareDisabled')}
-                description={t('facilitiesPage.storage.enabledHint')}
-              />
+              <div className="fac-storage-enabled__state">
+                <Badge tone={draft?.enabled ? 'success' : 'neutral'} size="sm">
+                  {draft?.enabled ? t('applicationsPage.storageShareEnabled') : t('applicationsPage.storageShareDisabled')}
+                </Badge>
+                <span className="fac-muted">{t('facilitiesPage.storage.enabledHint')}</span>
+              </div>
               {config ? <span className="fac-muted">{t('facilitiesPage.storage.savedAt', { time: formatWhen(config.updatedAt) })}</span> : null}
             </div>
             <div className="fac-storage-rows">
@@ -511,186 +531,187 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
             </div>
           ) : null}
 
-          <SectionCard
-            title={t('facilitiesPage.storage.statusTitle')}
-            description={t('facilitiesPage.storage.statusHint')}
-            actions={
-              referencedApps.length > 0 || enabled ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<RefreshCw aria-hidden="true" />}
-                  loading={reconciling}
-                  disabled={!canManage || !enabled}
-                  onClick={() => void reconcile()}
-                >
-                  {t('applicationsPage.storageShareReconcile')}
-                </Button>
-              ) : undefined
-            }
-          >
-            {statusError ? (
-              <div className="fac-inline-error" role="alert">
-                <span>{t('facilitiesPage.storage.statusFailed')}</span>
-                <span className="fac-muted">{statusError}</span>
-                <Button size="sm" variant="secondary" onClick={() => void refreshStatus()}>
-                  {t('common.retry')}
-                </Button>
-              </div>
-            ) : rows.length === 0 ? (
-              <EmptyState title={t('applicationsPage.storageShareNoPartitions')} description={t('applicationsPage.storageShareNoPartitionsHint')} />
-            ) : (
-              <div className="fac-table-wrap">
-                <table className="fac-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('applicationsPage.storageShareServer')}</th>
-                      <th scope="col">{t('applicationsPage.storageShareRoot')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.agent')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.nfs')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.rootState')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.exportState')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.detail')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.serverId}>
-                        <th scope="row" className="fac-table__name">{serverName(row.serverId)}</th>
-                        <td className="fac-mono">{row.root || '—'}</td>
-                        <td>
-                          <Badge tone={row.agentOnline ? 'success' : 'danger'} size="sm">
-                            {row.agentOnline ? t('facilitiesPage.storage.online') : t('facilitiesPage.storage.offline')}
-                          </Badge>
-                        </td>
-                        <td>
-                          <Badge tone={row.serverInstalled ? 'success' : 'warning'} size="sm">
-                            {row.serverInstalled ? t('facilitiesPage.storage.installed') : t('facilitiesPage.storage.notInstalled')}
-                          </Badge>
-                        </td>
-                        <td>
-                          <Badge tone={row.rootExists ? 'success' : 'warning'} size="sm">
-                            {row.rootExists ? t('facilitiesPage.storage.present') : t('facilitiesPage.storage.missing')}
-                          </Badge>
-                        </td>
-                        <td>
-                          <Badge tone={row.exportLive ? 'success' : 'warning'} size="sm">
-                            {row.exportLive ? t('facilitiesPage.storage.exportLive') : t('facilitiesPage.storage.exportInactive')}
-                          </Badge>
-                        </td>
-                        <td className="fac-wrap">
-                          {row.lastError ? <span className="fac-danger-text">{row.lastError}</span> : null}
-                          {row.detail ? <span className="fac-muted">{row.detail}</span> : null}
-                          {!row.lastError && !row.detail ? '—' : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {configRows.length > 0 ? (
-              <div className="fac-storage-config-list">
-                <h3 className="fac-subtitle">{t('applicationsPage.storageShareConfigTitle')}</h3>
-                <ul className="fac-storage-config-list__items">
-                  {configRows.map((row) => (
-                    <li key={row.serverId} className="fac-storage-config-item">
-                      <span className="fac-storage-config-item__server">{serverName(row.serverId)}</span>
-                      <span className="fac-storage-config-item__root fac-mono">{row.root}</span>
-                      {!statusByServer.has(row.serverId) ? (
-                        <Badge tone="neutral" size="sm">
-                          {t('facilitiesPage.storage.unknown')}
-                        </Badge>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </SectionCard>
-
-          <SectionCard title={t('applicationsPage.storageSharePartitions')} description={t('applicationsPage.storageSharePartitionsHint')}>
-            {partitions.length === 0 ? (
-              <EmptyState title={t('applicationsPage.storageShareNoPartitions')} description={t('applicationsPage.storageShareNoPartitionsHint')} />
-            ) : (
-              <div className="fac-table-wrap">
-                <table className="fac-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('facilitiesPage.storage.application')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.mountServer')}</th>
-                      <th scope="col">{t('applicationsPage.storageShareRoot')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.target')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.volume')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.partitionState')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.updatedAt')}</th>
-                      <th scope="col">{t('facilitiesPage.storage.actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {partitions.map((partition) => {
-                      const ready = partition.volumeExists && partition.mounted && partition.writable;
-                      const blocked = referencedIds.has(partition.applicationId);
-                      return (
-                        <tr key={partition.id}>
-                          <th scope="row" className="fac-table__name">{partition.applicationName || partition.applicationId}</th>
-                          <td>
-                            <div className="fac-cell-stack">
-                              <span>{partition.storageServerName || (partition.storageServerId ? serverName(partition.storageServerId) : '—')}</span>
-                              {partition.serverName ? <span className="fac-muted fac-small">{t('facilitiesPage.storage.mountServerValue', { name: partition.serverName })}</span> : null}
-                            </div>
-                          </td>
-                          <td className="fac-mono">{partition.path || '—'}</td>
-                          <td className="fac-mono">{partition.target || '—'}</td>
-                          <td className="fac-mono">{partition.volumeName || '—'}</td>
-                          <td>
-                            <div className="fac-badge-row">
-                              <Badge tone={ready ? 'success' : 'warning'} size="sm">
-                                {ready ? t('facilitiesPage.storage.ready') : t('facilitiesPage.storage.needsAttention')}
-                              </Badge>
-                              {!partition.volumeExists ? <Badge tone="warning" size="sm">{t('facilitiesPage.storage.noVolume')}</Badge> : null}
-                              {!partition.mounted ? <Badge tone="warning" size="sm">{t('facilitiesPage.storage.notMounted')}</Badge> : null}
-                              {!partition.writable && partition.mounted ? <Badge tone="warning" size="sm">{t('facilitiesPage.storage.readOnly')}</Badge> : null}
-                            </div>
-                          </td>
-                          <td className="fac-mono">{formatWhen(partition.updatedAt)}</td>
-                          <td>
-                            <div className="fac-row-actions">
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                icon={<Download aria-hidden="true" />}
-                                loading={downloadingId === partition.id}
-                                disabled={!canManage}
-                                onClick={() => void downloadPartition(partition)}
-                              >
-                                {t('applicationsPage.storageShareDownload')}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                icon={<Trash2 aria-hidden="true" />}
-                                disabled={!canManage || blocked}
-                                title={blocked ? t('applicationsPage.storageShareDeletePartitionBlocked', { name: partition.applicationName || partition.applicationId }) : undefined}
-                                onClick={() => setPartitionToDelete(partition)}
-                              >
-                                {t('applicationsPage.storageShareDeletePartition')}
-                              </Button>
-                            </div>
-                            {blocked ? (
-                              <p className="fac-muted fac-small fac-row-hint">
-                                {t('applicationsPage.storageShareDeletePartitionBlocked', { name: partition.applicationName || partition.applicationId })}
-                              </p>
-                            ) : null}
-                          </td>
+          {noStorageData ? (
+            <SectionCard
+              title={t('facilitiesPage.storage.statusTitle')}
+              description={t('facilitiesPage.storage.statusHint')}
+              actions={reconcileAction}
+            >
+              {statusErrorBlock}
+              <EmptyState
+                title={t('applicationsPage.storageShareStateNoServers')}
+                description={t('applicationsPage.storageShareStateNoServersHint')}
+                action={
+                  <Button size="sm" variant="primary" onClick={() => navigate('/applications/facility-apps/storage-share/config')}>
+                    {t('applicationsPage.storageShareGoConfigure')}
+                  </Button>
+                }
+              />
+            </SectionCard>
+          ) : (
+            <>
+              <SectionCard
+                title={t('facilitiesPage.storage.statusTitle')}
+                description={t('facilitiesPage.storage.statusHint')}
+                actions={reconcileAction}
+              >
+                {statusErrorBlock}
+                {rows.length === 0 ? (
+                  statusError ? null : <p className="fac-muted">{t('facilitiesPage.storage.noStatus')}</p>
+                ) : (
+                  <div className="fac-table-wrap">
+                    <table className="fac-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('applicationsPage.storageShareServer')}</th>
+                          <th scope="col">{t('applicationsPage.storageShareRoot')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.agent')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.nfs')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.rootState')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.exportState')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.detail')}</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </SectionCard>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.serverId}>
+                            <th scope="row" className="fac-table__name">{serverName(row.serverId)}</th>
+                            <td className="fac-mono">{row.root || '—'}</td>
+                            <td>
+                              <Badge tone={row.agentOnline ? 'success' : 'danger'} size="sm">
+                                {row.agentOnline ? t('facilitiesPage.storage.online') : t('facilitiesPage.storage.offline')}
+                              </Badge>
+                            </td>
+                            <td>
+                              <Badge tone={row.serverInstalled ? 'success' : 'warning'} size="sm">
+                                {row.serverInstalled ? t('facilitiesPage.storage.installed') : t('facilitiesPage.storage.notInstalled')}
+                              </Badge>
+                            </td>
+                            <td>
+                              <Badge tone={row.rootExists ? 'success' : 'warning'} size="sm">
+                                {row.rootExists ? t('facilitiesPage.storage.present') : t('facilitiesPage.storage.missing')}
+                              </Badge>
+                            </td>
+                            <td>
+                              <Badge tone={row.exportLive ? 'success' : 'warning'} size="sm">
+                                {row.exportLive ? t('facilitiesPage.storage.exportLive') : t('facilitiesPage.storage.exportInactive')}
+                              </Badge>
+                            </td>
+                            <td className="fac-wrap">
+                              {row.lastError ? <span className="fac-danger-text">{row.lastError}</span> : null}
+                              {row.detail ? <span className="fac-muted">{row.detail}</span> : null}
+                              {!row.lastError && !row.detail ? '—' : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {configRows.length > 0 ? (
+                  <div className="fac-storage-config-list">
+                    <h3 className="fac-subtitle">{t('applicationsPage.storageShareConfigTitle')}</h3>
+                    <ul className="fac-storage-config-list__items">
+                      {configRows.map((row) => (
+                        <li key={row.serverId} className="fac-storage-config-item">
+                          <span className="fac-storage-config-item__server">{serverName(row.serverId)}</span>
+                          <span className="fac-storage-config-item__root fac-mono">{row.root}</span>
+                          {!statusByServer.has(row.serverId) ? (
+                            <Badge tone="neutral" size="sm">
+                              {t('facilitiesPage.storage.unknown')}
+                            </Badge>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </SectionCard>
+
+              <SectionCard title={t('applicationsPage.storageSharePartitions')} description={t('applicationsPage.storageSharePartitionsHint')}>
+                {partitions.length === 0 ? (
+                  <EmptyState title={t('applicationsPage.storageShareNoPartitions')} description={t('applicationsPage.storageShareNoPartitionsHint')} />
+                ) : (
+                  <div className="fac-table-wrap">
+                    <table className="fac-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">{t('facilitiesPage.storage.application')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.mountServer')}</th>
+                          <th scope="col">{t('applicationsPage.storageShareRoot')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.target')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.volume')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.partitionState')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.updatedAt')}</th>
+                          <th scope="col">{t('facilitiesPage.storage.actions')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {partitions.map((partition) => {
+                          const ready = partition.volumeExists && partition.mounted && partition.writable;
+                          const blocked = referencedIds.has(partition.applicationId);
+                          return (
+                            <tr key={partition.id}>
+                              <th scope="row" className="fac-table__name">{partition.applicationName || partition.applicationId}</th>
+                              <td>
+                                <div className="fac-cell-stack">
+                                  <span>{partition.storageServerName || (partition.storageServerId ? serverName(partition.storageServerId) : '—')}</span>
+                                  {partition.serverName ? <span className="fac-muted fac-small">{t('facilitiesPage.storage.mountServerValue', { name: partition.serverName })}</span> : null}
+                                </div>
+                              </td>
+                              <td className="fac-mono">{partition.path || '—'}</td>
+                              <td className="fac-mono">{partition.target || '—'}</td>
+                              <td className="fac-mono">{partition.volumeName || '—'}</td>
+                              <td>
+                                <div className="fac-badge-row">
+                                  <Badge tone={ready ? 'success' : 'warning'} size="sm">
+                                    {ready ? t('facilitiesPage.storage.ready') : t('facilitiesPage.storage.needsAttention')}
+                                  </Badge>
+                                  {!partition.volumeExists ? <Badge tone="warning" size="sm">{t('facilitiesPage.storage.noVolume')}</Badge> : null}
+                                  {!partition.mounted ? <Badge tone="warning" size="sm">{t('facilitiesPage.storage.notMounted')}</Badge> : null}
+                                  {!partition.writable && partition.mounted ? <Badge tone="warning" size="sm">{t('facilitiesPage.storage.readOnly')}</Badge> : null}
+                                </div>
+                              </td>
+                              <td className="fac-mono">{formatWhen(partition.updatedAt)}</td>
+                              <td>
+                                <div className="fac-row-actions">
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    icon={<Download aria-hidden="true" />}
+                                    loading={downloadingId === partition.id}
+                                    disabled={!canManage}
+                                    onClick={() => void downloadPartition(partition)}
+                                  >
+                                    {t('applicationsPage.storageShareDownload')}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    icon={<Trash2 aria-hidden="true" />}
+                                    disabled={!canManage || blocked}
+                                    title={blocked ? t('applicationsPage.storageShareDeletePartitionBlocked', { name: partition.applicationName || partition.applicationId }) : undefined}
+                                    onClick={() => setPartitionToDelete(partition)}
+                                  >
+                                    {t('applicationsPage.storageShareDeletePartition')}
+                                  </Button>
+                                </div>
+                                {blocked ? (
+                                  <p className="fac-muted fac-small fac-row-hint">
+                                    {t('applicationsPage.storageShareDeletePartitionBlocked', { name: partition.applicationName || partition.applicationId })}
+                                  </p>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </SectionCard>
+            </>
+          )}
 
           <SectionCard
             title={t('facilitiesPage.storage.referencesTitle')}

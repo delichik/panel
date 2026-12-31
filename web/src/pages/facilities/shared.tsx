@@ -96,6 +96,8 @@ export interface MultiServerPickerProps {
   selected: string[];
   onChange: (next: string[]) => void;
   disabled?: boolean;
+  /** compact: one column, two from sm and three from xl (facility config forms). */
+  variant?: 'default' | 'compact';
   /** Optional list of servers that must always be offered even if absent from the loaded list. */
   extraNames?: Record<string, string>;
   emptyHint?: string;
@@ -111,6 +113,7 @@ export function MultiServerPicker({
   selected,
   onChange,
   disabled = false,
+  variant = 'default',
   extraNames,
   emptyHint,
   label,
@@ -151,14 +154,13 @@ export function MultiServerPicker({
       {rows.length === 0 ? (
         <p className="fac-muted fac-picker__empty">{emptyHint ?? t('facilitiesPage.serverPicker.empty')}</p>
       ) : (
-        <div className="fac-picker__grid">
+        <div className={`fac-picker__grid${variant === 'compact' ? ' fac-picker__grid--compact' : ''}`}>
           {rows.map((server) => {
             const active = selectedSet.has(server.id);
             return (
-              <label key={server.id} className={cn('fac-picker__item', active && 'is-selected', disabled && 'is-disabled')}>
+              <label key={server.id} className={cn('fac-picker__checkbox', active && 'is-selected', disabled && 'is-disabled')}>
                 <input
                   type="checkbox"
-                  className="fac-picker__checkbox"
                   checked={active}
                   disabled={disabled}
                   onChange={() => toggle(server.id)}

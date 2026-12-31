@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowRight, Globe2, HardDrive, Radar, RefreshCw } from '@/icons';
+import { Activity, Globe2, HardDrive, Radar, RefreshCw } from '@/icons';
 import type { LucideIcon } from '@/icons';
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui';
 import { Page, PageBody, PageHeader } from '@/components/layout/Page';
@@ -336,7 +336,6 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
                       aria-label={t('facilitiesPage.catalog.open', { name: meta.title })}
                     >
                       {t('facilitiesPage.catalog.manage')}
-                      <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                   </div>
                 )}
@@ -344,7 +343,6 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
                   <div className="fac-cat-card__footer">
                     <Link className="fac-cat-link" to={`/applications/facility-apps/${kind}`}>
                       {t('facilitiesPage.catalog.manage')}
-                      <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                   </div>
                 ) : null}

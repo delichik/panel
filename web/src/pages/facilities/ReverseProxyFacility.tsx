@@ -471,7 +471,7 @@ function ConfigsTab({
           action={addButton}
         />
       ) : (
-        <Table>
+        <Table className="fac-rp-records-table">
           <thead>
             <tr>
               <th scope="col">{t('applicationsPage.domain')}</th>

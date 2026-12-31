@@ -7,20 +7,32 @@ import {
   Button,
   EmptyState,
   FormField,
+  InfoBar,
   Input,
-  SegmentedControl,
+  Select,
   Skeleton,
   Tabs,
-  cn,
   useToast,
 } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import { serversApi } from '@/api/servers';
 import { networkProbeFacilityApi } from '@/api/networkProbe';
-import type { NetworkProbeConfig, NetworkProbeMode, NetworkProbeTargetMatrix } from '@/types/networkProbe';
+import type {
+  NetworkProbeConfig,
+  NetworkProbeMode,
+  NetworkProbeTargetMatrix,
+} from '@/types/networkProbe';
 import type { ServerDto } from '@/types/servers';
 import { MetricChart } from '@/pages/servers/MetricChart';
+import { useAutoRefresh } from '@/pages/overview/useAutoRefresh';
+import {
+  formatLatency,
+  formatPercent,
+  seriesStats,
+  type MetricSeriesData,
+  type MetricThreshold,
+} from '@/utils/metrics';
 import {
   probeAggregateOutcomeTone,
   probeHistorySeries,
@@ -90,6 +102,77 @@ function formatWhen(value: string | null | undefined): string {
   return formatDateTime(value, '—');
 }
 
+interface ProbeChartStats {
+  average: number | null;
+  minimum: number | null;
+  maximum: number | null;
+}
+
+function hasAnyPoint(series: MetricSeriesData): boolean {
+  return series.points.some((point) => typeof point.value === 'number' && Number.isFinite(point.value));
+}
+
+function chartStats(series: MetricSeriesData): ProbeChartStats {
+  const base = seriesStats(series.points.map((point) => point.value));
+  const mins = series.band?.min.map((point) => point.value) ?? [];
+  const maxs = series.band?.max.map((point) => point.value) ?? [];
+  const hasMin = mins.some((value) => typeof value === 'number' && Number.isFinite(value));
+  const hasMax = maxs.some((value) => typeof value === 'number' && Number.isFinite(value));
+  return {
+    average: base.average,
+    minimum: hasMin ? seriesStats(mins).minimum : base.minimum,
+    maximum: hasMax ? seriesStats(maxs).peak : base.peak,
+  };
+}
+
+/** One 24h history chart inside a server card: average line + min–max band + stats, or an empty placeholder. */
+function ProbeChartBlock({
+  title,
+  series,
+  valueKind,
+  threshold,
+  emptyText,
+}: {
+  title: string;
+  series: MetricSeriesData;
+  valueKind: 'latency' | 'percent';
+  threshold?: MetricThreshold;
+  emptyText: string;
+}) {
+  const { t } = useI18n();
+  const hasData = hasAnyPoint(series);
+  const stats = chartStats(series);
+  const bandLabels = useMemo(() => ({
+    average: t('serversPage.metrics.average'),
+    minimum: t('serversPage.metrics.minimum'),
+    maximum: t('serversPage.metrics.maximum'),
+  }), [t]);
+  const renderValue = (value: number | null) => (valueKind === 'latency' ? formatLatency(value) : formatPercent(value, 1));
+  return (
+    <div className="fac-chart">
+      <h4 className="fac-chart__title">{title}</h4>
+      {hasData ? (
+        <>
+          <MetricChart
+            series={[series]}
+            valueKind={valueKind}
+            label={t('serversPage.metrics.chartAria', { title })}
+            threshold={threshold}
+            bandLabels={bandLabels}
+          />
+          <div className="fac-chart-stats">
+            <span>{t('serversPage.metrics.average')} <strong className="u-tabular">{renderValue(stats.average)}</strong></span>
+            <span>{t('serversPage.metrics.minimum')} <strong className="u-tabular">{renderValue(stats.minimum)}</strong></span>
+            <span>{t('serversPage.metrics.maximum')} <strong className="u-tabular">{renderValue(stats.maximum)}</strong></span>
+          </div>
+        </>
+      ) : (
+        <div className="fac-chart-empty" role="status">{emptyText}</div>
+      )}
+    </div>
+  );
+}
+
 export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -105,19 +188,18 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   const [resultsError, setResultsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [resultsRefreshing, setResultsRefreshing] = useState(false);
   const [draft, setDraft] = useState<ProbeDraft | null>(null);
   const [errors, setErrors] = useState<ProbeErrors>({});
   const [saving, setSaving] = useState(false);
-  const [selectedTarget, setSelectedTarget] = useState<string | null>(null);
-  const historyCardRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (selectedTarget && historyCardRef.current && typeof historyCardRef.current.scrollIntoView === 'function') {
-      historyCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [selectedTarget]);
   const [formError, setFormError] = useState('');
   const mounted = useRef(true);
+  const loadSeq = useRef(0);
+  const resultsSeq = useRef(0);
+  const configRef = useRef<NetworkProbeConfig | null>(null);
+  configRef.current = config;
+  const { start: startAutoRefresh, stop: stopAutoRefresh } = useAutoRefresh();
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -128,46 +210,72 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
     if (mode === 'initial') setLoading(true);
     else setRefreshing(true);
-    setLoadError('');
-    setResultsError('');
-    try {
-      const [nextConfig, nextServers] = await Promise.all([networkProbeFacilityApi.config(), serversApi.list({})]);
-      if (!mounted.current) return;
-      setConfig(nextConfig);
-      setDraft(draftFromConfig(nextConfig));
-      setServers(Array.isArray(nextServers) ? nextServers : []);
-      try {
-        const nextMatrix = await networkProbeFacilityApi.targets();
-        if (mounted.current) setMatrix(nextMatrix);
-      } catch (err) {
-        if (mounted.current) setResultsError(errorText(err, t));
+    const loadRequest = ++loadSeq.current;
+    const resultsRequest = ++resultsSeq.current;
+    const [configResult, serversResult, resultsResult] = await Promise.allSettled([
+      networkProbeFacilityApi.config(),
+      serversApi.list({}),
+      networkProbeFacilityApi.targets(),
+    ]);
+    if (!mounted.current) return;
+    if (loadRequest === loadSeq.current) {
+      if (configResult.status === 'fulfilled' && serversResult.status === 'fulfilled') {
+        const nextConfig = configResult.value;
+        setConfig(nextConfig);
+        setDraft(draftFromConfig(nextConfig));
+        setServers(Array.isArray(serversResult.value) ? serversResult.value : []);
+        setLoadError('');
+      } else {
+        const reason = configResult.status === 'rejected'
+          ? configResult.reason
+          : serversResult.status === 'rejected'
+            ? serversResult.reason
+            : null;
+        // Keep the last loaded config/draft on refresh failure; only a first load without data becomes a page error.
+        setLoadError(errorText(reason, t));
       }
-    } catch (err) {
-      if (mounted.current) setLoadError(errorText(err, t));
-    } finally {
-      if (mounted.current) {
-        setLoading(false);
-        setRefreshing(false);
+      setLoading(false);
+      setRefreshing(false);
+    }
+    if (resultsRequest === resultsSeq.current) {
+      if (resultsResult.status === 'fulfilled') {
+        setMatrix(resultsResult.value);
+        setResultsError('');
+      } else {
+        // Keep the previous matrix so a failed refresh never turns into a fake empty state.
+        setResultsError(errorText(resultsResult.reason, t));
       }
     }
   }, [t]);
 
   useEffect(() => {
-    if (canView) void load();
+    if (canView) void load('initial');
     else setLoading(false);
   }, [canView, load]);
 
   const refreshResults = useCallback(async () => {
-    setRefreshing(true);
+    const request = ++resultsSeq.current;
+    setResultsRefreshing(true);
     setResultsError('');
     try {
-      setMatrix(await networkProbeFacilityApi.targets());
+      const next = await networkProbeFacilityApi.targets();
+      if (!mounted.current || request !== resultsSeq.current) return;
+      setMatrix(next);
+      setResultsError('');
     } catch (err) {
-      setResultsError(errorText(err, t));
+      if (mounted.current && request === resultsSeq.current) setResultsError(errorText(err, t));
     } finally {
-      setRefreshing(false);
+      if (mounted.current && request === resultsSeq.current) setResultsRefreshing(false);
     }
   }, [t]);
+
+  const refreshResultsRef = useRef(refreshResults);
+  refreshResultsRef.current = refreshResults;
+  useEffect(() => {
+    if (!canView || configure) return;
+    startAutoRefresh(() => void refreshResultsRef.current());
+    return () => stopAutoRefresh();
+  }, [canView, configure, startAutoRefresh, stopAutoRefresh]);
 
   const setTab = (tab: string) => {
     navigate(tab === 'configure' ? '/applications/facility-apps/network-probe/config' : '/applications/facility-apps/network-probe');
@@ -178,6 +286,11 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
     setErrors((prev) => ({ ...prev, [key]: undefined }));
     setFormError('');
   };
+
+  const dirty = useMemo(() => {
+    if (!config || !draft) return false;
+    return JSON.stringify(draftFromConfig(config)) !== JSON.stringify(draft);
+  }, [config, draft]);
 
   const save = async () => {
     if (!draft) return;
@@ -207,7 +320,9 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
       });
       setConfig(saved);
       setDraft(draftFromConfig(saved));
+      setErrors({});
       toast.success(t('facilitiesPage.networkProbe.saved'));
+      void refreshResults();
     } catch (err) {
       setFormError(errorText(err, t));
     } finally {
@@ -222,16 +337,23 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
       : t('facilitiesPage.networkProbe.modeSelectedCount', { count: config.serverIds?.length ?? 0 });
   }, [config, t]);
 
-  const rows = matrix?.nodes ?? [];
-  const activeNode = rows.find((node) => node.serverId === selectedTarget) ?? null;
-  const latencySeries = useMemo(
-    () => (activeNode ? [probeHistorySeries(activeNode.history, 'latency', `${activeNode.serverId}-latency`, activeNode.name)] : []),
-    [activeNode],
+  const rows = useMemo(
+    () => (matrix?.nodes ?? []).map((node) => ({
+      node,
+      outcome: probeTargetOutcome(node),
+      latencySeries: probeHistorySeries(node.history, 'latency', `${node.serverId}-latency`, node.name),
+      lossSeries: probeHistorySeries(node.history, 'packetLoss', `${node.serverId}-loss`, node.name),
+    })),
+    [matrix],
   );
-  const lossSeries = useMemo(
-    () => (activeNode ? [probeHistorySeries(activeNode.history, 'packetLoss', `${activeNode.serverId}-loss`, activeNode.name)] : []),
-    [activeNode],
-  );
+  const probedCount = useMemo(() => rows.filter((row) => row.node.sourceCount > 0).length, [rows]);
+  const allNoSources = rows.length > 0 && probedCount === 0;
+  const latencyThreshold: MetricThreshold | undefined = config?.thresholds?.latencyMs
+    ? { value: config.thresholds.latencyMs, label: t('facilitiesPage.networkProbe.latencyThreshold') }
+    : undefined;
+  const lossThreshold: MetricThreshold | undefined = config?.thresholds?.packetLossPercent
+    ? { value: config.thresholds.packetLossPercent, label: t('facilitiesPage.networkProbe.packetLossThreshold') }
+    : undefined;
 
   const headerActions = (
     <div className="fac-actions">
@@ -240,7 +362,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
         variant="secondary"
         icon={<RefreshCw aria-hidden="true" />}
         loading={refreshing}
-        onClick={() => void (configure ? load('refresh') : refreshResults())}
+        onClick={() => void load('refresh')}
       >
         {t('facilitiesPage.common.refresh')}
       </Button>
@@ -250,7 +372,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
           variant="primary"
           icon={<Save aria-hidden="true" />}
           loading={saving}
-          disabled={!canManage || !draft}
+          disabled={!canManage || !draft || !dirty || saving}
           onClick={() => void save()}
         >
           {t('facilitiesPage.networkProbe.save')}
@@ -281,320 +403,315 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
           { value: 'configure', label: t('facilitiesPage.tabs.configure') },
         ]}
       />
-      {loading ? (
+      {loading && !config ? (
         <div className="fac-stack" aria-busy="true">
           <Skeleton className="fac-skeleton" />
           <Skeleton className="fac-skeleton fac-skeleton--tall" />
         </div>
-      ) : loadError ? (
+      ) : loadError && !config ? (
         <EmptyState
           title={t('facilitiesPage.networkProbe.loadFailed')}
           description={loadError}
           action={
-            <Button size="sm" icon={<RefreshCw aria-hidden="true" />} onClick={() => void load()}>
+            <Button size="sm" icon={<RefreshCw aria-hidden="true" />} onClick={() => void load('initial')}>
               {t('common.retry')}
             </Button>
           }
         />
-      ) : configure ? (
-        <div className="fac-scroll">
-          {!canManage ? <p className="fac-readonly">{t('facilitiesPage.permissionDenied.manage')}</p> : null}
-          {formError ? (
-            <div className="fac-form-error" role="alert">
-              {formError}
-            </div>
-          ) : null}
-          <SectionCard
-            title={t('facilitiesPage.networkProbe.scopeTitle')}
-            description={t('facilitiesPage.networkProbe.scopeHint')}
-          >
-            <div className="fac-form-grid">
-              <FormField label={t('facilitiesPage.networkProbe.mode')} hint={t('facilitiesPage.networkProbe.modeHint')}>
-                <SegmentedControl
-                  ariaLabel={t('facilitiesPage.networkProbe.mode')}
-                  value={draft?.mode ?? 'all'}
-                  onChange={(value) => update('mode', value as NetworkProbeMode)}
-                  options={[
-                    { value: 'all', label: t('facilitiesPage.networkProbe.modeAll'), disabled: !canManage },
-                    { value: 'selected', label: t('facilitiesPage.networkProbe.modeSelected'), disabled: !canManage },
-                  ]}
-                />
-              </FormField>
-              {draft?.mode === 'selected' ? (
-                <FormField
-                  label={t('facilitiesPage.networkProbe.servers')}
-                  hint={t('facilitiesPage.networkProbe.serversHint')}
-                  error={errors.serverIds}
-                  htmlFor="probe-serverIds"
-                  required
-                >
-                  <MultiServerPicker
-                    label={t('facilitiesPage.networkProbe.servers')}
-                    servers={servers}
-                    selected={draft.serverIds}
-                    onChange={(next) => update('serverIds', next)}
-                    disabled={!canManage}
-                    emptyHint={t('facilitiesPage.serverPicker.empty')}
-                    extraNames={Object.fromEntries(config?.serverIds?.map((id) => [id, id]) ?? [])}
-                  />
-                </FormField>
-              ) : null}
-            </div>
-          </SectionCard>
-          <SectionCard
-            title={t('facilitiesPage.networkProbe.timingTitle')}
-            description={t('facilitiesPage.networkProbe.timingHint')}
-          >
-            <div className="fac-form-grid fac-form-grid--three">
-              <FormField
-                label={t('facilitiesPage.networkProbe.intervalMinutes')}
-                hint={t('facilitiesPage.networkProbe.intervalHint')}
-                error={errors.intervalMinutes}
-                htmlFor="probe-intervalMinutes"
-                required
-              >
-                <Input
-                  id="probe-intervalMinutes"
-                  type="number"
-                  min={1}
-                  max={60}
-                  step={1}
-                  value={draft?.intervalMinutes ?? ''}
-                  invalid={Boolean(errors.intervalMinutes)}
-                  disabled={!canManage}
-                  onChange={(event) => update('intervalMinutes', event.target.value)}
-                  suffix={t('facilitiesPage.networkProbe.minutesUnit')}
-                />
-              </FormField>
-              <FormField
-                label={t('facilitiesPage.networkProbe.pingCount')}
-                error={errors.pingCount}
-                htmlFor="probe-pingCount"
-                required
-              >
-                <Input
-                  id="probe-pingCount"
-                  type="number"
-                  min={1}
-                  max={10}
-                  step={1}
-                  value={draft?.pingCount ?? ''}
-                  invalid={Boolean(errors.pingCount)}
-                  disabled={!canManage}
-                  onChange={(event) => update('pingCount', event.target.value)}
-                />
-              </FormField>
-              <FormField
-                label={t('facilitiesPage.networkProbe.pingTimeout')}
-                error={errors.pingTimeoutSeconds}
-                htmlFor="probe-pingTimeoutSeconds"
-                required
-              >
-                <Input
-                  id="probe-pingTimeoutSeconds"
-                  type="number"
-                  min={1}
-                  max={10}
-                  step={1}
-                  value={draft?.pingTimeoutSeconds ?? ''}
-                  invalid={Boolean(errors.pingTimeoutSeconds)}
-                  disabled={!canManage}
-                  onChange={(event) => update('pingTimeoutSeconds', event.target.value)}
-                  suffix={t('facilitiesPage.networkProbe.secondsUnit')}
-                />
-              </FormField>
-            </div>
-          </SectionCard>
-          <SectionCard
-            title={t('facilitiesPage.networkProbe.thresholdsTitle')}
-            description={t('facilitiesPage.networkProbe.thresholdsHint')}
-          >
-            <div className="fac-form-grid fac-form-grid--two">
-              <FormField
-                label={t('facilitiesPage.networkProbe.latencyThreshold')}
-                hint={t('facilitiesPage.networkProbe.optional')}
-                error={errors.latencyThreshold}
-                htmlFor="probe-latencyThreshold"
-              >
-                <Input
-                  id="probe-latencyThreshold"
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={draft?.latencyThreshold ?? ''}
-                  invalid={Boolean(errors.latencyThreshold)}
-                  disabled={!canManage}
-                  onChange={(event) => update('latencyThreshold', event.target.value)}
-                  suffix="ms"
-                />
-              </FormField>
-              <FormField
-                label={t('facilitiesPage.networkProbe.packetLossThreshold')}
-                hint={t('facilitiesPage.networkProbe.optional')}
-                error={errors.packetLossThreshold}
-                htmlFor="probe-packetLossThreshold"
-              >
-                <Input
-                  id="probe-packetLossThreshold"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={draft?.packetLossThreshold ?? ''}
-                  invalid={Boolean(errors.packetLossThreshold)}
-                  disabled={!canManage}
-                  onChange={(event) => update('packetLossThreshold', event.target.value)}
-                  suffix="%"
-                />
-              </FormField>
-            </div>
-          </SectionCard>
-        </div>
       ) : (
-        <div className="fac-scroll">
-          <div className="fac-summary-strip" aria-label={t('facilitiesPage.networkProbe.summaryLabel')}>
-            <div className="fac-summary">
-              <span className="fac-summary__label">{t('facilitiesPage.networkProbe.mode')}</span>
-              <span className="fac-summary__value">{modeSummary || '—'}</span>
+        <>
+          {loadError ? (
+            <InfoBar tone="warning" title={t('facilitiesPage.networkProbe.refreshFailed')}>
+              <p className="fac-load-error__text">{loadError}</p>
+              <Button size="sm" variant="secondary" icon={<RefreshCw aria-hidden="true" />} loading={refreshing} onClick={() => void load('refresh')}>
+                {t('common.retry')}
+              </Button>
+            </InfoBar>
+          ) : null}
+          {configure ? (
+            <div className="fac-scroll">
+              {!canManage ? <p className="fac-readonly">{t('facilitiesPage.permissionDenied.manage')}</p> : null}
+              {formError ? (
+                <div className="fac-form-error" role="alert">
+                  {formError}
+                </div>
+              ) : null}
+              <SectionCard
+                title={t('applicationsPage.networkProbeScopeTitle')}
+                description={t('facilitiesPage.networkProbe.scopeHint')}
+              >
+                <div className="fac-form-grid">
+                  <FormField
+                    label={t('facilitiesPage.networkProbe.modeLabel')}
+                    hint={t('facilitiesPage.networkProbe.modeHint')}
+                    htmlFor="probe-mode"
+                  >
+                    <Select
+                      id="probe-mode"
+                      value={draft?.mode ?? 'all'}
+                      disabled={!canManage}
+                      onChange={(event) => update('mode', event.target.value as NetworkProbeMode)}
+                      options={[
+                        { value: 'all', label: t('facilitiesPage.networkProbe.modeAll') },
+                        { value: 'selected', label: t('facilitiesPage.networkProbe.modeSelected') },
+                      ]}
+                    />
+                  </FormField>
+                  {draft?.mode === 'selected' ? (
+                    <FormField
+                      label={t('facilitiesPage.networkProbe.servers')}
+                      hint={t('facilitiesPage.networkProbe.serversHint')}
+                      error={errors.serverIds}
+                      htmlFor="probe-serverIds"
+                      required
+                    >
+                      <MultiServerPicker
+                        variant="compact"
+                        label={t('facilitiesPage.networkProbe.servers')}
+                        servers={servers}
+                        selected={draft.serverIds}
+                        onChange={(next) => update('serverIds', next)}
+                        disabled={!canManage}
+                        emptyHint={t('facilitiesPage.serverPicker.empty')}
+                        extraNames={Object.fromEntries(config?.serverIds?.map((id) => [id, id]) ?? [])}
+                      />
+                    </FormField>
+                  ) : null}
+                </div>
+              </SectionCard>
+              <SectionCard
+                title={t('applicationsPage.networkProbeConfigTitle')}
+                description={t('applicationsPage.networkProbeConfigHint')}
+              >
+                <div className="fac-form-grid fac-form-grid--three">
+                  <FormField
+                    label={t('facilitiesPage.networkProbe.intervalMinutes')}
+                    hint={t('facilitiesPage.networkProbe.intervalHint')}
+                    error={errors.intervalMinutes}
+                    htmlFor="probe-intervalMinutes"
+                    required
+                  >
+                    <Input
+                      id="probe-intervalMinutes"
+                      type="number"
+                      min={1}
+                      max={60}
+                      step={1}
+                      value={draft?.intervalMinutes ?? ''}
+                      invalid={Boolean(errors.intervalMinutes)}
+                      disabled={!canManage}
+                      onChange={(event) => update('intervalMinutes', event.target.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label={t('facilitiesPage.networkProbe.pingCount')}
+                    error={errors.pingCount}
+                    htmlFor="probe-pingCount"
+                    required
+                  >
+                    <Input
+                      id="probe-pingCount"
+                      type="number"
+                      min={1}
+                      max={10}
+                      step={1}
+                      value={draft?.pingCount ?? ''}
+                      invalid={Boolean(errors.pingCount)}
+                      disabled={!canManage}
+                      onChange={(event) => update('pingCount', event.target.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label={t('facilitiesPage.networkProbe.pingTimeout')}
+                    error={errors.pingTimeoutSeconds}
+                    htmlFor="probe-pingTimeoutSeconds"
+                    required
+                  >
+                    <Input
+                      id="probe-pingTimeoutSeconds"
+                      type="number"
+                      min={1}
+                      max={10}
+                      step={1}
+                      value={draft?.pingTimeoutSeconds ?? ''}
+                      invalid={Boolean(errors.pingTimeoutSeconds)}
+                      disabled={!canManage}
+                      onChange={(event) => update('pingTimeoutSeconds', event.target.value)}
+                    />
+                  </FormField>
+                </div>
+                <div className="fac-form-section">
+                  <div className="fac-form-section__head">
+                    <h3 className="fac-subtitle">{t('facilitiesPage.networkProbe.thresholdsTitle')}</h3>
+                    <p className="fac-row-hint">{t('facilitiesPage.networkProbe.thresholdsHint')}</p>
+                  </div>
+                  <div className="fac-form-grid fac-form-grid--two">
+                    <FormField
+                      label={t('facilitiesPage.networkProbe.latencyThreshold')}
+                      hint={t('facilitiesPage.networkProbe.optional')}
+                      error={errors.latencyThreshold}
+                      htmlFor="probe-latencyThreshold"
+                    >
+                      <Input
+                        id="probe-latencyThreshold"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={draft?.latencyThreshold ?? ''}
+                        invalid={Boolean(errors.latencyThreshold)}
+                        disabled={!canManage}
+                        onChange={(event) => update('latencyThreshold', event.target.value)}
+                      />
+                    </FormField>
+                    <FormField
+                      label={t('facilitiesPage.networkProbe.packetLossThreshold')}
+                      hint={t('facilitiesPage.networkProbe.optional')}
+                      error={errors.packetLossThreshold}
+                      htmlFor="probe-packetLossThreshold"
+                    >
+                      <Input
+                        id="probe-packetLossThreshold"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={draft?.packetLossThreshold ?? ''}
+                        invalid={Boolean(errors.packetLossThreshold)}
+                        disabled={!canManage}
+                        onChange={(event) => update('packetLossThreshold', event.target.value)}
+                      />
+                    </FormField>
+                  </div>
+                </div>
+              </SectionCard>
             </div>
-            <div className="fac-summary">
-              <span className="fac-summary__label">{t('facilitiesPage.networkProbe.intervalMinutes')}</span>
-              <span className="fac-summary__value">
-                {config ? t('facilitiesPage.networkProbe.minutesValue', { count: Math.max(1, Math.round((config.intervalSeconds || 60) / 60)) }) : '—'}
-              </span>
-            </div>
-            <div className="fac-summary">
-              <span className="fac-summary__label">{t('facilitiesPage.networkProbe.pingCount')}</span>
-              <span className="fac-summary__value">{config?.pingCount ?? '—'}</span>
-            </div>
-            <div className="fac-summary">
-              <span className="fac-summary__label">{t('facilitiesPage.networkProbe.pingTimeout')}</span>
-              <span className="fac-summary__value">
-                {config ? t('facilitiesPage.networkProbe.secondsValue', { count: config.pingTimeoutSeconds ?? 2 }) : '—'}
-              </span>
-            </div>
-            <div className="fac-summary">
-              <span className="fac-summary__label">{t('facilitiesPage.networkProbe.resultsUpdated')}</span>
-              <span className="fac-summary__value">{formatWhen(matrix?.updatedAt)}</span>
-            </div>
-          </div>
-
-          <SectionCard
-            title={t('facilitiesPage.networkProbe.resultsTitle')}
-            description={t('facilitiesPage.networkProbe.resultsHint')}
-          >
-            {resultsError ? (
-              <div className="fac-inline-error" role="alert">
-                <span>{t('facilitiesPage.networkProbe.resultsLoadFailed')}</span>
-                <span className="fac-muted">{resultsError}</span>
-                <Button size="sm" variant="secondary" onClick={() => void refreshResults()}>
-                  {t('common.retry')}
-                </Button>
+          ) : (
+            <div className="fac-scroll">
+              <div className="fac-summary-strip" aria-label={t('facilitiesPage.networkProbe.summaryLabel')}>
+                <div className="fac-summary">
+                  <span className="fac-summary__label">{t('facilitiesPage.networkProbe.mode')}</span>
+                  <span className="fac-summary__value">{modeSummary || '—'}</span>
+                </div>
+                <div className="fac-summary">
+                  <span className="fac-summary__label">{t('facilitiesPage.networkProbe.intervalMinutes')}</span>
+                  <span className="fac-summary__value">
+                    {config ? t('facilitiesPage.networkProbe.minutesValue', { count: Math.max(1, Math.round((config.intervalSeconds || 60) / 60)) }) : '—'}
+                  </span>
+                </div>
+                <div className="fac-summary">
+                  <span className="fac-summary__label">{t('facilitiesPage.networkProbe.pingCount')}</span>
+                  <span className="fac-summary__value">{config?.pingCount ?? '—'}</span>
+                </div>
+                <div className="fac-summary">
+                  <span className="fac-summary__label">{t('facilitiesPage.networkProbe.pingTimeout')}</span>
+                  <span className="fac-summary__value">
+                    {config ? t('facilitiesPage.networkProbe.secondsValue', { count: config.pingTimeoutSeconds ?? 2 }) : '—'}
+                  </span>
+                </div>
               </div>
-            ) : rows.length === 0 ? (
-              <EmptyState title={t('facilitiesPage.networkProbe.emptyTitle')} description={t('facilitiesPage.networkProbe.emptyHint')} />
-            ) : (
-              <div className="fac-table-wrap">
-                <table className="fac-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('facilitiesPage.networkProbe.target')}</th>
-                      <th scope="col">{t('facilitiesPage.networkProbe.address')}</th>
-                      <th scope="col">{t('facilitiesPage.networkProbe.status')}</th>
-                      <th scope="col" className="fac-num">{t('facilitiesPage.networkProbe.latency')}</th>
-                      <th scope="col" className="fac-num">{t('facilitiesPage.networkProbe.packetLoss')}</th>
-                      <th scope="col" className="fac-num">{t('facilitiesPage.networkProbe.sources')}</th>
-                      <th scope="col">{t('facilitiesPage.networkProbe.sampledAt')}</th>
-                      <th scope="col">{t('facilitiesPage.networkProbe.history')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((node) => {
-                      const outcome = probeTargetOutcome(node);
-                      const active = selectedTarget === node.serverId;
-                      return (
-                        <tr key={node.serverId} className={cn(active && 'is-selected')}>
-                          <th scope="row" className="fac-table__name">{node.name}</th>
-                          <td className="fac-mono">{node.address || '—'}</td>
-                          <td>
-                            <Badge tone={probeAggregateOutcomeTone(outcome)} size="sm">
-                              {t(OUTCOME_KEY[outcome])}
-                            </Badge>
-                          </td>
-                          <td className="fac-num fac-mono">{node.latencyMs === null ? '—' : `${Math.round(node.latencyMs)} ms`}</td>
-                          <td className="fac-num fac-mono">
-                            {node.packetLossPercent === null ? '—' : `${formatLoss(node.packetLossPercent)}%`}
+
+              <SectionCard
+                title={t('facilitiesPage.networkProbe.resultsTitle')}
+                description={t('facilitiesPage.networkProbe.resultsHint')}
+              >
+                <div className="fac-probe-meta">
+                  <span className="fac-probe-meta__count">
+                    {t('facilitiesPage.networkProbe.targetsSummary', { count: rows.length, probed: probedCount })}
+                  </span>
+                  <span>{t('facilitiesPage.networkProbe.resultsUpdated')} · {formatWhen(matrix?.updatedAt)}</span>
+                </div>
+                {resultsError ? (
+                  <InfoBar
+                    tone={matrix ? 'warning' : 'danger'}
+                    title={t('facilitiesPage.networkProbe.resultsLoadFailed')}
+                  >
+                    <p className="fac-load-error__text">{resultsError}</p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<RefreshCw aria-hidden="true" />}
+                      loading={resultsRefreshing}
+                      onClick={() => void refreshResults()}
+                    >
+                      {t('common.retry')}
+                    </Button>
+                  </InfoBar>
+                ) : null}
+                {allNoSources ? (
+                  <InfoBar tone="warning" title={t('facilitiesPage.networkProbe.noSources')}>
+                    <p className="fac-load-error__text">{t('facilitiesPage.networkProbe.noSourcesHint')}</p>
+                  </InfoBar>
+                ) : null}
+                {rows.length === 0 ? (
+                  resultsError ? null : (
+                    <EmptyState
+                      title={t('facilitiesPage.networkProbe.emptyTitle')}
+                      description={t('facilitiesPage.networkProbe.emptyHint')}
+                    />
+                  )
+                ) : (
+                  <div className="fac-probe-list">
+                    {rows.map(({ node, outcome, latencySeries, lossSeries }) => (
+                      <article key={node.serverId} className="fac-probe-card">
+                        <header className="fac-probe-card__head">
+                          <div className="fac-probe-card__identity">
+                            <h3 className="fac-probe-card__name">{node.name}</h3>
+                            <span className="fac-probe-card__address fac-mono">{node.address || '—'}</span>
+                          </div>
+                          <Badge tone={probeAggregateOutcomeTone(outcome)} size="sm">
+                            {t(OUTCOME_KEY[outcome])}
+                          </Badge>
+                        </header>
+                        <dl className="fac-probe-card__stats">
+                          <div className="fac-probe-card__stat">
+                            <dt>{t('facilitiesPage.networkProbe.sources')}</dt>
+                            <dd className="fac-mono">{node.sourceCount}</dd>
+                          </div>
+                          <div className="fac-probe-card__stat">
+                            <dt>{t('facilitiesPage.networkProbe.latency')}</dt>
+                            <dd className="fac-mono">{node.latencyMs === null ? '—' : formatLatency(node.latencyMs)}</dd>
+                          </div>
+                          <div className="fac-probe-card__stat">
+                            <dt>{t('facilitiesPage.networkProbe.packetLoss')}</dt>
+                            <dd className="fac-mono">{node.packetLossPercent === null ? '—' : formatPercent(node.packetLossPercent, 1)}</dd>
                             {node.worstPacketLossPercent !== null && node.worstPacketLossPercent !== node.packetLossPercent ? (
-                              <span className="fac-muted fac-subvalue">
-                                {t('facilitiesPage.networkProbe.worstPacketLoss', { value: `${formatLoss(node.worstPacketLossPercent)}%` })}
+                              <span className="fac-subvalue fac-muted">
+                                {t('facilitiesPage.networkProbe.worstPacketLoss', { value: formatPercent(node.worstPacketLossPercent, 1) })}
                               </span>
                             ) : null}
-                          </td>
-                          <td className="fac-num fac-mono">{node.sourceCount}</td>
-                          <td className="fac-mono">{formatWhen(node.sampledAt)}</td>
-                          <td>
-                            <Button
-                              size="sm"
-                              variant={active ? 'primary' : 'secondary'}
-                              aria-pressed={active}
-                              onClick={() => setSelectedTarget(active ? null : node.serverId)}
-                            >
-                              {active ? t('facilitiesPage.networkProbe.historyHide') : t('facilitiesPage.networkProbe.historyShow')}
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </SectionCard>
-
-          {activeNode ? (
-            <div ref={historyCardRef}>
-            <SectionCard
-              title={t('facilitiesPage.networkProbe.historyTitle', { name: activeNode.name })}
-              description={t('facilitiesPage.networkProbe.historyHint')}
-            >
-              <div className="fac-chart-grid">
-                <div className="fac-chart">
-                  <h3 className="fac-chart__title">{t('facilitiesPage.networkProbe.historyLatency')}</h3>
-                  <MetricChart
-                    series={latencySeries}
-                    valueKind="latency"
-                    label={t('facilitiesPage.networkProbe.historyLatency')}
-                    threshold={config?.thresholds?.latencyMs ? { value: config.thresholds.latencyMs, label: t('facilitiesPage.networkProbe.latencyThreshold') } : undefined}
-                  />
-                </div>
-                <div className="fac-chart">
-                  <h3 className="fac-chart__title">{t('facilitiesPage.networkProbe.historyPacketLoss')}</h3>
-                  <MetricChart
-                    series={lossSeries}
-                    valueKind="percent"
-                    label={t('facilitiesPage.networkProbe.historyPacketLoss')}
-                    threshold={
-                      config?.thresholds?.packetLossPercent
-                        ? { value: config.thresholds.packetLossPercent, label: t('facilitiesPage.networkProbe.packetLossThreshold') }
-                        : undefined
-                    }
-                  />
-                </div>
-              </div>
-              {!activeNode.history || activeNode.history.length === 0 ? (
-                <p className="fac-muted fac-chart-empty">{t('facilitiesPage.networkProbe.historyEmpty')}</p>
-              ) : null}
-            </SectionCard>
+                          </div>
+                          <div className="fac-probe-card__stat">
+                            <dt>{t('facilitiesPage.networkProbe.sampledAt')}</dt>
+                            <dd className="fac-mono">{formatWhen(node.sampledAt)}</dd>
+                          </div>
+                        </dl>
+                        <div className="fac-chart-grid">
+                          <ProbeChartBlock
+                            title={t('facilitiesPage.networkProbe.historyLatency')}
+                            series={latencySeries}
+                            valueKind="latency"
+                            threshold={latencyThreshold}
+                            emptyText={t('facilitiesPage.networkProbe.historyEmpty')}
+                          />
+                          <ProbeChartBlock
+                            title={t('facilitiesPage.networkProbe.historyPacketLoss')}
+                            series={lossSeries}
+                            valueKind="percent"
+                            threshold={lossThreshold}
+                            emptyText={t('facilitiesPage.networkProbe.historyEmpty')}
+                          />
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </SectionCard>
             </div>
-          ) : null}
-        </div>
+          )}
+        </>
       )}
     </FacilityLayout>
   );
-}
-
-function formatLoss(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 export default NetworkProbeFacility;
