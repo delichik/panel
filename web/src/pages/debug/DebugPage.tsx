@@ -826,7 +826,7 @@ export default function DebugPage() {
 
             <article className="dbg-card dbg-clear">
               <header className="dbg-card__head">
-                <span className="dbg-card__icon dbg-card__icon--danger" aria-hidden="true">
+                <span className="dbg-card__icon" aria-hidden="true">
                   <Trash2 size={17} />
                 </span>
                 <div className="dbg-card__text">

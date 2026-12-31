@@ -224,4 +224,45 @@ describe('EventsPage – intent records workbench', () => {
     expect(screen.queryByRole('button', { name: 'Event settings' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
   });
+
+  it('gives every filter a visible label and folds the low-frequency filters behind a toggle', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Backup completed');
+
+    const filterbar = screen.getByRole('region', { name: 'Event filters' });
+    for (const label of ['Search', 'Level', 'Origin', 'Module', 'State', 'From', 'To']) {
+      expect(within(filterbar).getByText(label, { selector: '.ui-field__label-text' })).toBeInTheDocument();
+    }
+    expect(within(filterbar).getByRole('switch', { name: 'Needs attention' })).toBeInTheDocument();
+
+    const toggle = within(filterbar).getByRole('button', { name: 'Filters' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('ev-more-filters')).not.toHaveClass('is-open');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveTextContent('Hide filters');
+    expect(toggle).toHaveAttribute('aria-controls', 'ev-more-filters');
+    expect(document.getElementById('ev-more-filters')).toHaveClass('is-open');
+  });
+
+  it('keeps a retained-error success summary in warning tone instead of danger', async () => {
+    mocks.events.list.mockResolvedValue(
+      page([
+        okEvent,
+        { ...okEvent, id: 'e-warn', title: 'Completed with retries', summary: 'Retried once then succeeded', hadError: true },
+        failedEvent,
+      ]),
+    );
+    renderPage();
+
+    const warningSummary = await screen.findByText('Retried once then succeeded');
+    expect(warningSummary).toHaveClass('is-warning');
+    expect(warningSummary).not.toHaveClass('is-failure');
+    expect(screen.getByText('Disk full while restoring')).toHaveClass('is-failure');
+    const cleanSummary = screen.getByText('Backup completed successfully');
+    expect(cleanSummary).not.toHaveClass('is-warning');
+    expect(cleanSummary).not.toHaveClass('is-failure');
+  });
 });

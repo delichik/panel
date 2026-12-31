@@ -10,6 +10,8 @@ const operations: ExtraMessageModule = {
     // Events workbench
     'activity.trigger.system': 'System',
     'ops.events.filters': 'Event filters',
+    'ops.events.moreFilters': 'Filters',
+    'ops.events.hideFilters': 'Hide filters',
     'ops.events.from': 'From',
     'ops.events.to': 'To',
     'ops.events.clearFilters': 'Clear filters',
@@ -43,6 +45,8 @@ const operations: ExtraMessageModule = {
     // Events workbench
     'activity.trigger.system': '系统',
     'ops.events.filters': '事件筛选',
+    'ops.events.moreFilters': '筛选',
+    'ops.events.hideFilters': '收起筛选',
     'ops.events.from': '开始时间',
     'ops.events.to': '结束时间',
     'ops.events.clearFilters': '清除筛选',

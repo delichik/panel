@@ -206,7 +206,7 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
               <Switch
                 checked={enabled}
                 disabled={!canManageSettings}
-                label={t('settingsPage.webdav.enabled')}
+                aria-label={t('settingsPage.webdav.enabled')}
                 onChange={updateEnabled}
               />
             }
@@ -242,6 +242,8 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                   size="sm"
                   variant="secondary"
                   icon={<ExternalLink size={14} aria-hidden="true" />}
+                  disabled={!webdavSettings?.enabled}
+                  title={!webdavSettings?.enabled ? t('settingsPage.webdav.enableFirst') : undefined}
                   onClick={() => openInBrowser(fullUrl(endpointPath))}
                 >
                   {t('settingsPage.webdav.openDirect')}
@@ -258,7 +260,6 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                 disabled={!canManageSettings}
                 value={username}
                 autoComplete="username"
-                aria-label={t('settingsPage.webdav.username')}
                 className="settings-input"
                 onChange={(event) => updateUsername(event.target.value)}
               />
@@ -278,7 +279,7 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                     autoComplete="new-password"
                     value={passwordInput}
                     aria-label={t('settingsPage.webdav.password')}
-                    placeholder={t('settingsPage.webdav.passwordPlaceholder')}
+                    placeholder={t('settingsPage.webdav.passwordNewPlaceholder')}
                     invalid={passwordTooShort}
                     onChange={(event) => setPasswordInput(event.target.value)}
                   />
@@ -324,7 +325,7 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                     <Switch
                       checked={Boolean(mountEnabled[mount.id])}
                       disabled={!canManageSettings}
-                      label={mountTitle(mount.id)}
+                      aria-label={mountTitle(mount.id)}
                       onChange={(next) => toggleMount(mount, next)}
                     />
                   </div>
@@ -342,6 +343,14 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
                       size="sm"
                       variant="secondary"
                       icon={<ExternalLink size={14} aria-hidden="true" />}
+                      disabled={!webdavSettings?.enabled || !mountEnabled[mount.id]}
+                      title={
+                        !webdavSettings?.enabled
+                          ? t('settingsPage.webdav.enableFirst')
+                          : !mountEnabled[mount.id]
+                            ? t('settingsPage.webdav.mountDisabled')
+                            : undefined
+                      }
                       onClick={() => openInBrowser(fullUrl(mount.path))}
                     >
                       {t('settingsPage.webdav.openDirect')}

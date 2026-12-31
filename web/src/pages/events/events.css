@@ -10,10 +10,6 @@
   min-width: 0;
 }
 
-.ev-filterbar__row--secondary {
-  align-items: center;
-}
-
 .ev-field {
   min-width: 0;
 }
@@ -37,15 +33,7 @@
 .ev-range-field {
   display: flex;
   flex: 0 0 auto;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-}
-
-.ev-range-field__label {
-  font-size: var(--text-caption);
-  line-height: 1.35;
-  color: var(--color-text-secondary);
 }
 
 .ev-date-input {
@@ -70,6 +58,12 @@
   align-items: center;
   gap: var(--space-2);
   margin-left: auto;
+}
+
+/* Narrow screens keep search, level and "needs attention" up front and fold
+   the low-frequency filters behind this toggle. Hidden on wide screens. */
+.ui-btn.ev-filters-toggle {
+  display: none;
 }
 
 .ev-correlation {
@@ -185,6 +179,10 @@
   color: var(--color-danger);
 }
 
+.ev-summary.is-warning {
+  color: var(--color-warning);
+}
+
 .ev-cell-actions {
   white-space: nowrap;
 }
@@ -252,12 +250,37 @@
     align-items: stretch;
   }
 
+  .ev-filterbar__row--more {
+    display: none;
+  }
+
+  .ev-filterbar__row--more.is-open {
+    display: flex;
+  }
+
+  .ui-btn.ev-filters-toggle {
+    display: inline-flex;
+  }
+
   .ev-field--search,
-  .ev-field--select,
   .ev-field--text,
-  .ev-range-field,
-  .ev-date-input {
+  .ev-range-field {
     flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+  }
+
+  .ev-field--select {
+    flex: 1 1 170px;
+    width: auto;
+  }
+
+  .ev-filterbar__row--more .ev-field--select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .ev-date-input {
     width: 100%;
     max-width: none;
   }
@@ -267,6 +290,108 @@
   }
 
   .ev-attention {
-    flex: 1 1 100%;
+    flex: 0 0 auto;
+  }
+
+  /* Narrow screens show each event as a card so state and both row actions
+     stay on screen instead of sitting behind a horizontal table scroll. */
+  .ui-table-wrap.ev-table-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .ui-table.ev-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .ev-table thead {
+    display: none;
+  }
+
+  .ev-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .ev-table tbody tr.ev-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'meta state'
+      'module module'
+      'title title'
+      'actions actions';
+    align-items: start;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+  }
+
+  .ev-table tbody tr.ev-row:hover {
+    background: var(--color-surface-hover);
+  }
+
+  .ev-table tbody tr.ev-row.is-selected {
+    background: var(--color-accent-soft);
+  }
+
+  .ev-table tbody tr.ev-row > td {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .ev-table tbody tr.ev-row:hover > td,
+  .ev-table tbody tr.ev-row.is-selected > td {
+    background: transparent;
+  }
+
+  .ev-table tbody tr.ev-row .ev-cell-time {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: normal;
+  }
+
+  .ev-table tbody tr.ev-row .ev-time {
+    margin-bottom: 0;
+  }
+
+  .ev-table tbody tr.ev-row .ev-cell-module {
+    grid-area: module;
+  }
+
+  .ev-table tbody tr.ev-row .ev-cell-title {
+    grid-area: title;
+  }
+
+  .ev-table tbody tr.ev-row .ev-cell-state {
+    grid-area: state;
+    text-align: right;
+  }
+
+  .ev-table tbody tr.ev-row .ev-cell-actions {
+    grid-area: actions;
+    white-space: normal;
+  }
+
+  .ev-table tbody tr.ev-row .ev-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--space-2);
+  }
+
+  .ev-table tbody tr.ui-table__empty-row {
+    display: block;
   }
 }

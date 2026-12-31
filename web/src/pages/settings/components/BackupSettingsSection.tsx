@@ -13,6 +13,7 @@ import {
   DatabaseBackup,
   Download,
   Eye,
+  MoreHorizontal,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -28,13 +29,16 @@ import {
   Dialog,
   EmptyState,
   FormField,
+  IconButton,
   InfoBar,
   Input,
+  Menu,
   SegmentedControl,
   Skeleton,
   Switch,
   useErrorDialog,
   useToast,
+  type MenuItem,
 } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
@@ -749,7 +753,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
               control={
                 <Switch
                   checked={form.systemEnabled}
-                  label={t('settingsPage.backupSystemScheduled')}
+                  aria-label={t('settingsPage.backupSystemScheduled')}
                   onChange={(value) => updatePolicyField('systemEnabled', value)}
                 />
               }
@@ -761,7 +765,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
               control={
                 <Switch
                   checked={form.appsEnabled}
-                  label={t('settingsPage.backupAppsEnabled')}
+                  aria-label={t('settingsPage.backupAppsEnabled')}
                   onChange={(value) => updatePolicyField('appsEnabled', value)}
                 />
               }
@@ -787,7 +791,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
                     onChange={(event) => updatePolicyField('scheduleTimeLocal', event.target.value)}
                   />
                   <span className="settings-caption">
-                    {t('settingsPage.autoUpdate.localTimeHint', { tz: browserTimeZoneLabel() })}
+                    {t('settingsPage.backupScheduleTimezone', { tz: browserTimeZoneLabel() })}
                   </span>
                 </div>
               }
@@ -838,7 +842,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
               control={
                 <Switch
                   checked={form.includeMetrics}
-                  label={t('settingsPage.backupIncludeMetrics')}
+                  aria-label={t('settingsPage.backupIncludeMetrics')}
                   onChange={(value) => updatePolicyField('includeMetrics', value)}
                 />
               }
@@ -850,7 +854,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
               control={
                 <Switch
                   checked={form.includeLogs}
-                  label={t('settingsPage.backupIncludeLogs')}
+                  aria-label={t('settingsPage.backupIncludeLogs')}
                   onChange={(value) => updatePolicyField('includeLogs', value)}
                 />
               }
@@ -881,7 +885,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
               <>
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="ghost"
                   icon={<RefreshCw size={14} aria-hidden="true" />}
                   loading={loadingRecords}
                   onClick={() => void loadBackups()}
@@ -898,16 +902,26 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
                 >
                   {t('settingsPage.backupRunSystemNow')}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<DatabaseBackup size={14} aria-hidden="true" />}
-                  disabled={!passwordConfigured || !form.appsEnabled}
-                  loading={runningApps}
-                  onClick={() => void runAppsBackupNow()}
-                >
-                  {t('settingsPage.backupRunAppsNow')}
-                </Button>
+                <Menu
+                  align="end"
+                  ariaLabel={t('settingsPage.backupMoreActions')}
+                  trigger={
+                    <IconButton
+                      size="sm"
+                      variant="ghost"
+                      label={t('settingsPage.backupMoreActions')}
+                      icon={<MoreHorizontal size={16} aria-hidden="true" />}
+                    />
+                  }
+                  items={[
+                    {
+                      label: t('settingsPage.backupRunAppsNow'),
+                      icon: <DatabaseBackup size={14} aria-hidden="true" />,
+                      disabled: !passwordConfigured || !form.appsEnabled || runningApps,
+                      onSelect: () => void runAppsBackupNow(),
+                    },
+                  ]}
+                />
               </>
             }
           >
@@ -947,8 +961,7 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
                       <Skeleton width={288} height={13} />
                     </div>
                     <div className="backup-record__actions">
-                      <Skeleton width={84} height={30} radius={8} />
-                      <Skeleton width={64} height={30} radius={8} />
+                      <Skeleton width={32} height={32} radius={8} />
                     </div>
                   </div>
                 ))}
@@ -977,7 +990,37 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
                 ) : null}
                 <div className="backup-records">
                   {filteredRecords.map((item) => {
-                    const displayName = item.kind === 'application' ? item.applicationName || item.applicationId : item.filename;
+                    const displayName =
+                      item.kind === 'application'
+                        ? item.applicationName || item.applicationId || item.filename
+                        : item.filename;
+                    const recordBusy = busyRecordId === item.id || deletingId === item.id;
+                    const recordActions: MenuItem[] = [
+                      {
+                        label: t('common.download'),
+                        icon: <Download size={14} aria-hidden="true" />,
+                        disabled: recordBusy,
+                        onSelect: () => void downloadRecord(item),
+                      },
+                      ...(canRestoreBackups
+                        ? [
+                            {
+                              label: t('settingsPage.restoreAction'),
+                              icon: <RotateCcw size={14} aria-hidden="true" />,
+                              disabled: recordBusy,
+                              onSelect: () => openRestoreRecordDialog(item),
+                            },
+                          ]
+                        : []),
+                      {
+                        label: t('common.delete'),
+                        icon: <Trash2 size={14} aria-hidden="true" />,
+                        danger: true,
+                        separatorBefore: true,
+                        disabled: recordBusy,
+                        onSelect: () => setDeleteTarget(item),
+                      },
+                    ];
                     return (
                       <div key={item.id} className="backup-record">
                         <div className="backup-record__main">
@@ -1004,35 +1047,21 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
                           </div>
                         </div>
                         <div className="backup-record__actions">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<Download size={14} aria-hidden="true" />}
-                            loading={busyRecordId === item.id}
-                            onClick={() => void downloadRecord(item)}
-                          >
-                            {t('common.download')}
-                          </Button>
-                          {canRestoreBackups ? (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              icon={<RotateCcw size={14} aria-hidden="true" />}
-                              disabled={busyRecordId === item.id || deletingId === item.id}
-                              onClick={() => openRestoreRecordDialog(item)}
-                            >
-                              {t('settingsPage.restoreAction')}
-                            </Button>
-                          ) : null}
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            icon={<Trash2 size={14} aria-hidden="true" />}
-                            disabled={busyRecordId === item.id || deletingId === item.id}
-                            onClick={() => setDeleteTarget(item)}
-                          >
-                            {t('common.delete')}
-                          </Button>
+                          <Menu
+                            align="end"
+                            ariaLabel={t('settingsPage.backupRecordActions', { name: displayName })}
+                            trigger={
+                              <IconButton
+                                size="sm"
+                                variant="ghost"
+                                label={t('settingsPage.backupRecordActions', { name: displayName })}
+                                icon={<MoreHorizontal size={16} aria-hidden="true" />}
+                                loading={busyRecordId === item.id}
+                                disabled={deletingId === item.id}
+                              />
+                            }
+                            items={recordActions}
+                          />
                         </div>
                       </div>
                     );

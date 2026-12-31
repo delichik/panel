@@ -172,9 +172,27 @@ export function eventState(item: Pick<Event, 'state' | 'finishedAt'>): string {
   return item.state || (item.finishedAt ? 'ended' : 'running');
 }
 
-/** Whether the event finished with a failure (drives danger copy and InfoBar tone). */
+/** Whether the record carries an error signal (retained earlier error or failed state). */
 export function eventFailed(item: Pick<Event, 'state' | 'hadError'>): boolean {
   return item.hadError || item.state === 'failed';
+}
+
+export type EventSummaryTone = 'danger' | 'warning' | 'neutral';
+
+/**
+ * Tone for the summary copy, kept in step with the state badge: only a real
+ * failure is danger; a record that kept earlier errors (or ended partially /
+ * unknown) is a warning; a clean record stays neutral.
+ */
+export function eventSummaryTone(
+  item: Pick<Event, 'state' | 'hadError' | 'finishedAt'>,
+): EventSummaryTone {
+  const state = eventState(item);
+  if (state === 'failed' || state === 'failure') return 'danger';
+  if (item.hadError || state === 'partial' || state === 'partial_success' || state === 'unknown') {
+    return 'warning';
+  }
+  return 'neutral';
 }
 
 export type PairedLogKind = 'operation' | 'execution';

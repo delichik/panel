@@ -196,4 +196,17 @@ describe('LogsPage – JSONL log workbench', () => {
     await user.click(screen.getByRole('button', { name: 'Open events' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/events?from='));
   });
+
+  it('gives both filters a visible label instead of relying on placeholders', async () => {
+    renderPage();
+    await screen.findByText('backup started');
+
+    const filterbar = screen.getByRole('region', { name: 'Log filters' });
+    expect(
+      within(filterbar).getByText('Event ID', { selector: '.ui-field__label-text' }),
+    ).toBeInTheDocument();
+    expect(
+      within(filterbar).getByText('Level', { selector: '.ui-field__label-text' }),
+    ).toBeInTheDocument();
+  });
 });

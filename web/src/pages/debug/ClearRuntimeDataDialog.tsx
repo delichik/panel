@@ -43,10 +43,10 @@ export function ClearRuntimeDataDialog({
     if (!checked || blocked) return;
     setLocalSubmitting(true);
     try {
-      await onConfirm();
+      const succeeded = await onConfirm();
+      if (succeeded) onOpenChange(false);
     } finally {
       setLocalSubmitting(false);
-      onOpenChange(false);
     }
   }
 

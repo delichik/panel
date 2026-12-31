@@ -19,6 +19,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  FormField,
   SearchInput,
   Select,
   Skeleton,
@@ -425,21 +426,22 @@ export default function LogsPage() {
         <div className="ops-workspace">
           <section className="ops-filterbar logs-filterbar" aria-label={t('ops.logs.filters')}>
             <div className="logs-filterbar__row">
-              <SearchInput
-                className="logs-field logs-field--search"
-                value={lineFilter}
-                onChange={setLineFilter}
-                onEnter={() => commitLineFilter(lineFilter)}
-                placeholder={t('logsPage.eventIdOptional')}
-                ariaLabel={t('logsPage.eventId')}
-              />
-              <Select
-                className="logs-field logs-field--level"
-                value={level}
-                options={levelOptions}
-                aria-label={t('activity.level')}
-                onChange={(event) => updateLogs({ level: event.target.value })}
-              />
+              <FormField label={t('logsPage.eventId')} className="logs-field logs-field--search">
+                <SearchInput
+                  value={lineFilter}
+                  onChange={setLineFilter}
+                  onEnter={() => commitLineFilter(lineFilter)}
+                  placeholder={t('logsPage.eventIdOptional')}
+                  ariaLabel={t('logsPage.eventId')}
+                />
+              </FormField>
+              <FormField label={t('activity.level')} className="logs-field logs-field--level">
+                <Select
+                  value={level}
+                  options={levelOptions}
+                  onChange={(event) => updateLogs({ level: event.target.value })}
+                />
+              </FormField>
               {activeFilters || levelParam !== DIAGNOSE_LOG_LEVELS ? (
                 <Button
                   size="sm"

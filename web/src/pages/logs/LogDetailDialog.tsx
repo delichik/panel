@@ -39,9 +39,9 @@ export function LogDetailDialog({
   const ts = line ? lineTimestamp(line) : undefined;
   const message = line ? lineMessage(line) : '';
 
-  const valueOrEmpty = (value: string, mono = false) => (
-    <span className={mono && value ? 'ops-mono ops-break' : 'ops-break'} title={value || undefined}>
-      {value || notAvailable}
+  const optionalValue = (value: string, mono = false) => (
+    <span className={mono ? 'ops-mono ops-break' : 'ops-break'} title={value}>
+      {value}
     </span>
   );
 
@@ -54,38 +54,26 @@ export function LogDetailDialog({
         </span>
       ),
     },
-    {
-      label: t('activity.level'),
-      value: level ? (
-        <Badge tone={eventTone(level)}>{levelLabel(t, level)}</Badge>
-      ) : (
-        <span>{notAvailable}</span>
-      ),
-    },
-    {
-      label: t('logsPage.eventId'),
-      value: valueOrEmpty(lineEventId, true),
-    },
-    {
-      label: t('logsPage.operationId'),
-      value: valueOrEmpty(operationId, true),
-    },
-    {
-      label: t('logsPage.executionId'),
-      value: valueOrEmpty(executionId, true),
-    },
-    {
-      label: t('logsPage.errorCode'),
-      value: valueOrEmpty(errorCode, true),
-    },
-    {
-      label: t('logsPage.error'),
-      value: valueOrEmpty(error),
-    },
-    {
-      label: t('logsPage.detail'),
-      value: valueOrEmpty(detail),
-    },
+    ...(level
+      ? [{
+          label: t('activity.level'),
+          value: <Badge tone={eventTone(level)}>{levelLabel(t, level)}</Badge>,
+        }]
+      : []),
+    ...(lineEventId
+      ? [{ label: t('logsPage.eventId'), value: optionalValue(lineEventId, true) }]
+      : []),
+    ...(operationId
+      ? [{ label: t('logsPage.operationId'), value: optionalValue(operationId, true) }]
+      : []),
+    ...(executionId
+      ? [{ label: t('logsPage.executionId'), value: optionalValue(executionId, true) }]
+      : []),
+    ...(errorCode
+      ? [{ label: t('logsPage.errorCode'), value: optionalValue(errorCode, true) }]
+      : []),
+    ...(error ? [{ label: t('logsPage.error'), value: optionalValue(error) }] : []),
+    ...(detail ? [{ label: t('logsPage.detail'), value: optionalValue(detail) }] : []),
   ];
 
   return (

@@ -8,11 +8,14 @@ import {
 } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   Download,
   Eye,
   FileText,
   Filter,
+  ListFilter,
   RefreshCw,
   RotateCcw,
   Settings2,
@@ -22,6 +25,7 @@ import {
   Badge,
   Button,
   EmptyState,
+  FormField,
   InfoBar,
   Input,
   SearchInput,
@@ -46,10 +50,10 @@ import {
   EVENTS_PAGE_SIZE,
   applyEventsQuery,
   defaultEventsFrom,
-  eventFailed,
   eventLogsPath,
   eventState,
   eventStateLabel,
+  eventSummaryTone,
   filterEvents,
   hasEventFilters,
   isoToLocalInput,
@@ -146,6 +150,7 @@ export default function EventsPage() {
   const [search, setSearch] = useState(qParam);
   const [moduleInput, setModuleInput] = useState(moduleParam);
   const [stateInput, setStateInput] = useState(stateParam);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
     setSearch(qParam);
@@ -492,6 +497,8 @@ export default function EventsPage() {
 
   // ── Derived list state ────────────────────────────────────────────────────
   const activeFilters = hasEventFilters(searchParams);
+  // Low-frequency filters tucked into the collapsible area on narrow screens.
+  const moreFilterCount = [originParam, moduleParam, stateParam, toParam].filter(Boolean).length;
   const visibleEvents = useMemo(() => filterEvents(events, search), [events, search]);
   const hasCorrelationFilter = Boolean(operationId || executionId || resourceType || resourceId);
 
@@ -571,80 +578,28 @@ export default function EventsPage() {
       <PageBody fill className="ops-body">
         <div className="ops-workspace">
           <section className="ops-filterbar ev-filterbar" aria-label={t('ops.events.filters')}>
-            <div className="ev-filterbar__row">
-              <SearchInput
-                className="ev-field ev-field--search"
-                value={search}
-                onChange={setSearch}
-                onEnter={() => commitSearch(search)}
-                placeholder={t('eventsPage.search')}
-                ariaLabel={t('eventsPage.search')}
-              />
-
-              <label className="ev-range-field">
-                <span className="ev-range-field__label">{t('ops.events.from')}</span>
-                <Input
-                  type="datetime-local"
-                  className="ev-date-input"
-                  value={dateFromInput}
-                  aria-label={t('ops.events.from')}
-                  onChange={(event) => commitDate('from', event.target.value)}
+            <div className="ev-filterbar__row ev-filterbar__row--primary">
+              <FormField label={t('common.search')} className="ev-field ev-field--search">
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  onEnter={() => commitSearch(search)}
+                  placeholder={t('eventsPage.search')}
+                  ariaLabel={t('eventsPage.search')}
                 />
-              </label>
-              <label className="ev-range-field">
-                <span className="ev-range-field__label">{t('ops.events.to')}</span>
-                <Input
-                  type="datetime-local"
-                  className="ev-date-input"
-                  value={dateToInput}
-                  aria-label={t('ops.events.to')}
-                  onChange={(event) => commitDate('to', event.target.value)}
+              </FormField>
+
+              <FormField label={t('activity.level')} className="ev-field ev-field--select">
+                <Select
+                  value={levelParam || 'all'}
+                  options={levelOptions}
+                  onChange={(event) =>
+                    updateQuery({
+                      level: event.target.value === 'all' ? undefined : event.target.value,
+                    })
+                  }
                 />
-              </label>
-
-              <Select
-                className="ev-field ev-field--select"
-                value={originParam || 'all'}
-                options={originOptions}
-                aria-label={t('eventsPage.origin')}
-                onChange={(event) =>
-                  updateQuery({
-                    origin: event.target.value === 'all' ? undefined : event.target.value,
-                  })
-                }
-              />
-              <Select
-                className="ev-field ev-field--select"
-                value={levelParam || 'all'}
-                options={levelOptions}
-                aria-label={t('activity.level')}
-                onChange={(event) =>
-                  updateQuery({
-                    level: event.target.value === 'all' ? undefined : event.target.value,
-                  })
-                }
-              />
-            </div>
-
-            <div className="ev-filterbar__row ev-filterbar__row--secondary">
-              <Input
-                className="ev-field ev-field--text"
-                value={moduleInput}
-                placeholder={t('eventsPage.module')}
-                aria-label={t('eventsPage.module')}
-                onChange={(event) => setModuleInput(event.target.value)}
-                onBlur={commitModule}
-                onKeyDown={(event) => onInputKeyDown(event, commitModule)}
-              />
-              <Input
-                className="ev-field ev-field--text"
-                value={stateInput}
-                placeholder={t('eventsPage.state')}
-                aria-label={t('eventsPage.state')}
-                onChange={(event) => setStateInput(event.target.value)}
-                onBlur={commitState}
-                onKeyDown={(event) => onInputKeyDown(event, commitState)}
-              />
+              </FormField>
 
               <div className="ev-attention">
                 <Switch
@@ -654,8 +609,32 @@ export default function EventsPage() {
                 />
               </div>
 
-              <div className="ev-filterbar__actions">
-                {activeFilters ? (
+              <Button
+                className="ev-filters-toggle"
+                size="sm"
+                variant="secondary"
+                icon={<ListFilter aria-hidden="true" />}
+                iconAfter={
+                  filtersOpen ? (
+                    <ChevronUp aria-hidden="true" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" />
+                  )
+                }
+                aria-expanded={filtersOpen}
+                aria-controls="ev-more-filters"
+                onClick={() => setFiltersOpen((value) => !value)}
+              >
+                {filtersOpen ? t('ops.events.hideFilters') : t('ops.events.moreFilters')}
+                {moreFilterCount > 0 ? (
+                  <Badge size="sm" tone="info">
+                    {moreFilterCount}
+                  </Badge>
+                ) : null}
+              </Button>
+
+              {activeFilters ? (
+                <div className="ev-filterbar__actions">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -664,8 +643,63 @@ export default function EventsPage() {
                   >
                     {t('ops.events.clearFilters')}
                   </Button>
-                ) : null}
-              </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              id="ev-more-filters"
+              className={cn(
+                'ev-filterbar__row',
+                'ev-filterbar__row--more',
+                filtersOpen && 'is-open',
+              )}
+            >
+              <FormField label={t('eventsPage.origin')} className="ev-field ev-field--select">
+                <Select
+                  value={originParam || 'all'}
+                  options={originOptions}
+                  onChange={(event) =>
+                    updateQuery({
+                      origin: event.target.value === 'all' ? undefined : event.target.value,
+                    })
+                  }
+                />
+              </FormField>
+              <FormField label={t('eventsPage.module')} className="ev-field ev-field--text">
+                <Input
+                  value={moduleInput}
+                  placeholder={t('eventsPage.module')}
+                  onChange={(event) => setModuleInput(event.target.value)}
+                  onBlur={commitModule}
+                  onKeyDown={(event) => onInputKeyDown(event, commitModule)}
+                />
+              </FormField>
+              <FormField label={t('eventsPage.state')} className="ev-field ev-field--text">
+                <Input
+                  value={stateInput}
+                  placeholder={t('eventsPage.state')}
+                  onChange={(event) => setStateInput(event.target.value)}
+                  onBlur={commitState}
+                  onKeyDown={(event) => onInputKeyDown(event, commitState)}
+                />
+              </FormField>
+              <FormField label={t('ops.events.from')} className="ev-range-field">
+                <Input
+                  type="datetime-local"
+                  className="ev-date-input"
+                  value={dateFromInput}
+                  onChange={(event) => commitDate('from', event.target.value)}
+                />
+              </FormField>
+              <FormField label={t('ops.events.to')} className="ev-range-field">
+                <Input
+                  type="datetime-local"
+                  className="ev-date-input"
+                  value={dateToInput}
+                  onChange={(event) => commitDate('to', event.target.value)}
+                />
+              </FormField>
             </div>
 
             {hasCorrelationFilter ? (
@@ -803,7 +837,7 @@ export default function EventsPage() {
                 <tbody>
                   {visibleEvents.map((item) => {
                     const state = eventState(item);
-                    const failed = eventFailed(item);
+                    const summaryTone = eventSummaryTone(item);
                     const titleText = translateEventSummary(
                       t,
                       item.title || item.summary || item.operationId || item.id,
@@ -836,7 +870,15 @@ export default function EventsPage() {
                             {titleText}
                           </button>
                           {showSummary ? (
-                            <div className={cn('ev-summary', failed && 'is-failure')}>{summary}</div>
+                            <div
+                              className={cn(
+                                'ev-summary',
+                                summaryTone === 'danger' && 'is-failure',
+                                summaryTone === 'warning' && 'is-warning',
+                              )}
+                            >
+                              {summary}
+                            </div>
                           ) : null}
                         </td>
                         <td className="ev-cell-state">

@@ -120,7 +120,7 @@
   max-width: 0;
 }
 
-.logs-msg {
+.ops-pre.logs-msg {
   margin: 0;
   padding: 0;
   max-height: 180px;
@@ -135,7 +135,7 @@
   word-break: break-word;
 }
 
-.logs-msg--structured {
+.ops-pre.logs-msg.logs-msg--structured {
   margin-top: var(--space-1);
 }
 
@@ -232,15 +232,93 @@
     width: auto;
   }
 
-  .logs-table {
-    min-width: 640px;
+  /* Narrow screens show each line as a card (time + level, event id, message,
+     details) instead of a 640px-wide table that pushes the message and its
+     detail action off-screen. */
+  .ui-table-wrap.logs-table-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
-  .logs-col-time {
-    width: 156px;
+  .ui-table.logs-table {
+    display: block;
+    min-width: 0;
   }
 
-  .logs-col-event {
-    width: 128px;
+  .logs-table thead {
+    display: none;
+  }
+
+  .logs-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .logs-table tbody tr.logs-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'meta actions'
+      'event event'
+      'message message';
+    align-items: start;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+  }
+
+  .logs-table tbody tr.logs-row:hover {
+    background: var(--color-surface-hover);
+  }
+
+  .logs-table tbody tr.logs-row > td {
+    padding: 0;
+    border: 0;
+  }
+
+  .logs-table tbody tr.logs-row:hover > td,
+  .logs-table tbody tr.logs-row.is-selected > td {
+    background: transparent;
+  }
+
+  .logs-table tbody tr.logs-row .logs-cell-time {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: normal;
+  }
+
+  .logs-table tbody tr.logs-row .logs-time {
+    margin-bottom: 0;
+    white-space: normal;
+  }
+
+  .logs-table tbody tr.logs-row .logs-cell-event {
+    grid-area: event;
+    max-width: none;
+  }
+
+  .logs-table tbody tr.logs-row .logs-cell-message {
+    grid-area: message;
+    max-width: none;
+  }
+
+  .logs-table tbody tr.logs-row .logs-cell-actions {
+    grid-area: actions;
+    align-self: start;
+    width: auto;
+    text-align: right;
+  }
+
+  .logs-table tbody tr.ui-table__empty-row {
+    display: block;
   }
 }

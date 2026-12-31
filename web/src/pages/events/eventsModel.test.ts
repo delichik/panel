@@ -8,6 +8,7 @@ import {
   eventLogsPath,
   eventState,
   eventStateLabel,
+  eventSummaryTone,
   filterEvents,
   fromLocalDateTimeInput,
   hasEventFilters,
@@ -104,6 +105,15 @@ describe('events presentation model', () => {
     expect(eventFailed({ hadError: true, state: 'succeeded' })).toBe(true);
     expect(eventFailed({ hadError: false, state: 'failed' })).toBe(true);
     expect(eventFailed({ hadError: false, state: 'succeeded' })).toBe(false);
+  });
+
+  it('keeps the summary tone in step with the outcome: only a real failure is danger', () => {
+    expect(eventSummaryTone({ hadError: false, state: 'failed' })).toBe('danger');
+    expect(eventSummaryTone({ hadError: true, state: 'failed' })).toBe('danger');
+    expect(eventSummaryTone({ hadError: true, state: 'succeeded' })).toBe('warning');
+    expect(eventSummaryTone({ hadError: false, state: 'succeeded' })).toBe('neutral');
+    expect(eventSummaryTone({ hadError: false, state: 'partial' })).toBe('warning');
+    expect(eventSummaryTone({ hadError: true, finishedAt: '2026-01-01T00:00:00Z' })).toBe('warning');
   });
 
   it('uses translated labels for known states and levels, and readable fallbacks for new ones', () => {

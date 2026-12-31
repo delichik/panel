@@ -52,6 +52,12 @@ const messages: ExtraMessageModule = {
     'settingsPage.backupKindSystem': 'System backup',
     'settingsPage.backupKindApplication': 'Application backup',
     'settingsPage.backupKindAll': 'All backup types',
+    'settingsPage.backupScheduleTimezone': 'Browser time zone: {tz}',
+    'settingsPage.backupMoreActions': 'More backup actions',
+    'settingsPage.backupRecordActions': 'Backup actions for {name}',
+    'settingsPage.webdav.passwordNewPlaceholder': 'Enter a new password',
+    'settingsPage.webdav.enableFirst': 'Enable the WebDAV service first',
+    'settingsPage.webdav.mountDisabled': 'Enable this mount directory first',
   },
   'zh-CN': {
     'settingsPage.description': '运行、安全、通知、证书与品牌设置，修改后自动保存。',
@@ -99,6 +105,12 @@ const messages: ExtraMessageModule = {
     'settingsPage.backupKindSystem': '系统备份',
     'settingsPage.backupKindApplication': '应用备份',
     'settingsPage.backupKindAll': '全部备份类型',
+    'settingsPage.backupScheduleTimezone': '浏览器时区：{tz}',
+    'settingsPage.backupMoreActions': '更多备份操作',
+    'settingsPage.backupRecordActions': '{name} 的备份操作',
+    'settingsPage.webdav.passwordNewPlaceholder': '输入新密码',
+    'settingsPage.webdav.enableFirst': '请先启用 WebDAV 服务',
+    'settingsPage.webdav.mountDisabled': '请先启用此挂载目录',
   },
 };
 

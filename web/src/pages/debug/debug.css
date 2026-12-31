@@ -80,11 +80,6 @@
   color: var(--color-text-secondary);
 }
 
-.dbg-card__icon--danger {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-
 .dbg-card__text {
   display: flex;
   flex: 1 1 auto;
@@ -166,7 +161,7 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--color-info-soft);
   color: var(--color-info);
 }
@@ -188,16 +183,11 @@
 .dbg-metric__value {
   margin: 0;
   color: var(--color-text);
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 26px;
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  line-height: var(--leading-title-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-.dbg-metric--plain .dbg-metric__value {
-  font-size: 18px;
-  line-height: 24px;
 }
 
 /* ------------------------------ Definition lists --------------------------- */
@@ -251,7 +241,8 @@
 
 .dbg-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  /* Four runtime metrics pair up (2x2) so no width ever leaves one 3+1 orphan. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
   min-width: 0;
@@ -280,7 +271,7 @@
   margin: 4px 0 0;
   color: var(--color-text);
   font-size: var(--text-group);
-  font-weight: 650;
+  font-weight: 600;
   line-height: var(--leading-group);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -395,10 +386,6 @@
 }
 
 /* -------------------------------- Cleanup ---------------------------------- */
-
-.dbg-clear {
-  border-color: var(--color-danger-border);
-}
 
 .dbg-clear__action {
   display: flex;
@@ -531,6 +518,12 @@
 }
 
 /* ------------------------------- Responsive -------------------------------- */
+
+@media (min-width: 1100px) {
+  .dbg-tiles:not(.dbg-tiles--3) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 
 @media (max-width: 960px) {
   .dbg-two-col {

@@ -13,10 +13,10 @@ import { formatDateTime } from '@/utils/datetime';
 import type { Event } from '@/types/events';
 import { eventTone, operationTone } from '@/pages/activity/model';
 import {
-  eventFailed,
   eventLogsPath,
   eventState,
   eventStateLabel,
+  eventSummaryTone,
   levelLabel,
   originLabel,
   pairedLogKinds,
@@ -61,7 +61,9 @@ export function EventDetailDialog({
     : eventId || t('ops.events.detailTitle');
 
   const state = event ? eventState(event) : '';
-  const failed = event ? eventFailed(event) : false;
+  const summaryTone = event ? eventSummaryTone(event) : 'neutral';
+  const summaryInfoTone =
+    summaryTone === 'danger' ? 'danger' : summaryTone === 'warning' ? 'warning' : 'info';
   const summary = event?.summary ? translateEventSummary(t, event.summary) : '';
   const range = { from: event?.startedAt || null, to: event?.finishedAt || null };
   const pairedKinds = event ? pairedLogKinds(event) : [];
@@ -126,14 +128,16 @@ export function EventDetailDialog({
           <div className="ev-detail__badges">
             <Badge tone={operationTone(event.state)}>{eventStateLabel(t, state)}</Badge>
             {event.hadError ? (
-              <Badge tone="danger">{t('activity.hadError')}</Badge>
+              <Badge tone={summaryTone === 'danger' ? 'danger' : 'warning'}>
+                {t('activity.hadError')}
+              </Badge>
             ) : null}
             {event.level ? (
               <Badge tone={eventTone(event.level)}>{levelLabel(t, event.level)}</Badge>
             ) : null}
           </div>
 
-          <InfoBar tone={failed ? 'danger' : 'info'}>
+          <InfoBar tone={summaryInfoTone}>
             {summary || (
               <span className="ev-detail__muted">{t('eventsPage.noFailureSummary')}</span>
             )}
@@ -154,16 +158,12 @@ export function EventDetailDialog({
                 label: t('eventsPage.time'),
                 value: formatDateTime(startsAt, notAvailable),
               },
-              {
-                label: 'operationId',
-                value: event.operationId || notAvailable,
-                mono: Boolean(event.operationId),
-              },
-              {
-                label: 'executionId',
-                value: event.executionId || notAvailable,
-                mono: Boolean(event.executionId),
-              },
+              ...(event.operationId
+                ? [{ label: 'operationId', value: event.operationId, mono: true }]
+                : []),
+              ...(event.executionId
+                ? [{ label: 'executionId', value: event.executionId, mono: true }]
+                : []),
             ]}
           />
 

@@ -66,8 +66,8 @@
 
 .backup-record {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
@@ -96,7 +96,7 @@
 }
 
 .backup-record__title {
-  font-size: 13px;
+  font-size: var(--text-body);
   font-weight: 600;
   color: var(--color-text);
   overflow-wrap: anywhere;
@@ -108,7 +108,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px var(--space-3);
-  font-size: 12px;
+  font-size: var(--text-caption);
   line-height: 18px;
   color: var(--color-text-secondary);
   min-width: 0;
@@ -122,11 +122,10 @@
 
 .backup-record__actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex: 0 0 auto;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: var(--space-2);
-  flex: 0 1 auto;
 }
 
 .backup-record--skeleton {
@@ -210,11 +209,6 @@
   .backup-record {
     align-items: flex-start;
     padding: var(--space-3) var(--space-4);
-  }
-
-  .backup-record__actions {
-    justify-content: flex-start;
-    width: 100%;
   }
 
   .backup-filter,
