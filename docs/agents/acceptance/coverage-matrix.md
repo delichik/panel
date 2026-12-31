@@ -10,6 +10,19 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- **全站 UI 收尾第二轮（2026-12-31，纯前端 + i18n 文案/规范/验收文档，无 API、数据库、后台任务、权限或路由变化）**：
+  - **核心资源页**：Access 用户/角色、证书/自签/密钥、DNS 域名与记录、镜像仓库、Account 临时凭据在 ≤767px 改为卡片行（身份/状态/操作首屏可见，取消 min-width 横向滚动）；证书类型徽标改 neutral 并独立显示到期/引用/使用状态；DNS 行内删除改 ghost 危险样式；Account 密码表单桌面三列、临时凭据管理提示仅读写时显示；角色弹窗加宽分列；administrator/operator/auditor 内置角色描述本地化。
+  - **事件/日志/备份/调试**：事件与日志筛选器提供可见标签，窄屏事件低频筛选折叠且事件/日志行改卡片行；事件摘要仅失败用 danger；备份记录与仓库操作收进 Menu；WebDAV 直接访问按钮在服务/挂载未启用时禁用、时区说明去重；Debug 运行时指标 2×2/4 列、清空卡降重；清空确认失败保持打开。
+  - **应用**：390px 列表卡片化并去除错误裁切；详情仅同步为 primary，停用/更新镜像/删除收进 More Menu；状态、实例、操作阶段与常见错误本地化并提供原始错误展开。
+  - **设施**：网络探测改为全部服务器卡片 + 每卡两张 24h 图（空历史占位、无横向滚动）；存储重复空态合并、状态改 Badge、范围改 Select 并去重标签/单位、补六项指标警告阈值输入与校验；设施内去卡中卡、设施 tabs 窄屏均衡两行。
+  - **共享**：ConfirmDialog 禁遮罩关闭；服务器摘要瓦片去卡中卡；创建服务器 InfoBar 标题去重；320px 品牌只留图标；服务器子视图提示去重；容器与防火墙原始状态本地化；标题字重统一 600。
+  - **验收与验证**：补充 `ui-pages.md` §22；MetricChart 新增按序列 id 的 `thresholds` 支持，指标四图绘制 CPU/内存/磁盘读写/网络收发全部六项阈值线并保持 2×2 布局；Mock 测试环境补齐 reverse-proxy security events/bans 路由与示例数据；`task build:web` 通过；`task test:web` 80 文件 / 562 用例通过；详见 `ui-pages.md` §22 与 `i18n-translation-status.md`。
+
+- **全站 UI 设计复审与高优先级修正（2026-12-31，纯前端 + i18n 文案/规范/验收文档，无 API、数据库、后台任务、权限或路由变化）**：
+  - **共享层**：`--control-md` 回到规范值 40px；新增 `--text-title-sm`/`--text-brand`/`--focus-ring-width`/`--color-on-brand`，浅色 `--color-success`/`--color-danger` 调深以让状态徽标在 `-soft` 底上达到 4.5:1；删除移动端强制 `.ui-tabs--line` 横滚的媒体查询，恢复 390/320 换行；`@media (pointer: coarse)` 下按钮/输入/分段/Tabs/菜单/开关热区提升至 ≥44px；`xl` Dialog 改为内容高度自适应、上限 920px。
+  - **页面**：应用编辑器移除右侧“检查结果”栏恢复单列全宽（UI-APP-013/021）；登录页恢复 branding 副标题、移除卡内重复品牌与截断的分段标签；设置行去掉 Switch 重复可见标签（保留 aria-label），外观主题改用共享 SegmentedControl；日志消息去除 `.ops-pre` 覆盖产生的代码卡片边框；日志/事件详情仅渲染有值字段；设施目录标题/入口改为“设施/管理设施”（UI-FAC-014），修复 server picker 类名错配与 `.fac-stack` 徽标拉伸；设施/DNS/证书/记录表在窄屏设置最小宽度避免单字竖排；设置系统页在版本未知时显示“无法确认更新状态”；确认弹窗使用具体影响与动作文案。
+  - **验收/规范**：同步 `seamark-web.md` token 说明与 `i18n-translation-status.md`；既有 UI-AUTH-001、UI-APP-013/021、UI-FAC-014、UI-FAC-024 等由实现回归修正，未新增页面/路由；网络探测结果卡片化（UI-FAC-018）等结构性缺口仍为后续项。
+
 - **入口域名平台访问认证（2026-12-29，跨 Agent/protobuf/Panel 后端/SecurityDB/OpenResty 网关渲染/前端 + 验收与 i18n 文档）**：
   - **入口与路由**：新增主 Panel `GET /api/v1/gateway-auth/authorize`、`GET /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/status`、`POST /api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/invalidate`，主 Panel method/path 基线 **243 → 246**；`AgentReportService.Report` 双向流向后兼容增加 `AgentReportControl.gateway_auth`（field 6）、`gateway_auth_response`（field 7）与 `AgentReport.gateway_auth`（field 14），Agent contract hash 重新生成；Health 新增可选能力 `gateway-auth`，不进入 RequiredCapabilities。
   - **数据与安全**：`reverse_proxy_routes` 追加 `auth_enabled/auth_ver/auth_strict_offline`（默认 0/1/0）；app.db 新增 `gateway_auth_tokens` 与 `gateway_auth_signing_keys`，ORM 表总数 **54 → 56**（AppDB **46 → 48**、LogDB 3、CoordDB 0、MetricsDB 1、SecurityDB **4**）；凭证索引/RS256 密钥与 app.db 一起随系统热备保留（2026-12-30 产品决策，不放 security.db），短期事务/授权码仅内存。登录常规会话写仅限授权路径的 `__Host-Panel-SSO`；退出、改密、重置密码、强制登出、禁用账号与重置 `jwt-secret` 触发用户/全量 jti 吊销；网关凭证使用独立 RS256，不含平台 HS256 密钥。

@@ -38,11 +38,11 @@
 | 强调 | `--accent-seed`、`--accent-strong`（实心/白字）、`--accent-strong-hover`、`--accent-strong-active`、`--accent-on-strong`、`--color-accent`（链接/选中）、`--color-accent-hover`、`--color-accent-soft`、`--color-accent-soft-hover`、`--color-accent-border`、`--color-focus` | 主按钮用 `--accent-strong` 底 + `--accent-on-strong`；深色下 `--color-accent` 自动提亮（如 `#7ebaff`），不得直接作白字按钮底色 |
 | 圆角 | `--radius-xs` 4、`--radius-sm` 6、`--radius-control` 8、`--radius-panel` 12、`--radius-auth` 16、`--radius-pill` 999 | 控件 8，内容面板 12，登录卡 16，徽标胶囊 |
 | 间距 | `--space-1..8` = 4/8/12/16/20/24/32/40 | 4px 基线；优先 4/8/12/16/20/24/32 |
-| 控件/外壳 | `--control-sm` 32、`--control-md` 40、`--control-lg` 44、`--control-touch` 44；`--header-height` / `--panel-shell-header` 52；`--sidebar-width` / `--panel-nav-width` 174；`--sidebar-compact` / `--panel-nav-width-compact` 62 | 触控热区至少 44；侧栏展开 174 / 紧凑 62 |
+| 控件/外壳 | `--control-sm` 32、`--control-md` 40、`--control-lg` 44、`--control-touch` 44；`--header-height` / `--panel-shell-header` 52；`--sidebar-width` / `--panel-nav-width` 174；`--sidebar-compact` / `--panel-nav-width-compact` 62 | 输入与默认按钮统一 40（`--control-md`，`tokens.css` 为唯一真源）；`@media (pointer: coarse)` 下按钮、输入、分段、标签页、菜单项等热区提升到至少 44；侧栏展开 174 / 紧凑 62 |
 | 动效 | `--duration-fade` 83ms、`--duration-fast`/`--duration-base` 167ms、`--duration-normal` 250ms、`--duration-slow` 333ms；`--ease-standard`、`--ease-enter`、`--ease-exit`、`--ease-move` | 只用这些档位；页面进入 3px + 250ms；`prefers-reduced-motion` 下关闭 |
 | 渐变/投影 | `--gradient-hero`、`--gradient-auth`、`--hero-text`、`--hero-text-muted`；`--shadow-overlay`、`--shadow-auth` | 仅概览摘要/登录背景与浮层/登录卡使用 |
 
-> 与设计包的已记录差异（SM-01 允许"小字对比度不足时加深/提亮对应语义变量并记录修订"）：浅色 `--color-warning` 取 `#99510a`（设计包 `#b6620b` 在 12px 白底上不足 4.5:1，见 `tokens.css` 注释），`--color-text-tertiary` 取 `#58697e`；设计包 28/36 标题映射为 `--text-title-lg`。新增/违反这些值的改动必须同步本文并在变更说明记录。
+> 与设计包的已记录差异（SM-01 允许"小字对比度不足时加深/提亮对应语义变量并记录修订"）：浅色 `--color-warning` 取 `#99510a`（设计包 `#b6620b` 在 12px 白底上不足 4.5:1，见 `tokens.css` 注释），`--color-success` 取 `#06775b`、`--color-danger` 取 `#b83b3b`（状态徽标在 `-soft` 背景上达到 4.5:1），`--color-text-tertiary` 取 `#58697e`；设计包 28/36 标题映射为 `--text-title-lg`；`--color-on-brand` 固定为 `#ffffff`，用于品牌色/强调色底上的反白图标。新增/违反这些值的改动必须同步本文并在变更说明记录。
 
 ### 2.1 强调色（9 个，`[data-accent]`）
 
@@ -61,7 +61,7 @@
 ## 3. 字体、字阶与图标
 
 - 字体族：`--font-sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif`（`@fontsource/inter/latin.css`）；等宽 `--font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace`。中文回退不打包受版权字体。
-- 字阶：`--text-caption` 12/18、`--text-body` 13/20、`--text-group` 15/22、`--text-title` 23/34、`--text-title-lg` 28/36、`--text-display` 40/52；标题字重 600–650，正文 400–500；正文数字等宽对齐（`body` 已设 `font-variant-numeric: tabular-nums`）。
+- 字阶：`--text-caption` 12/18、`--text-body` 13/20、`--text-group` 15/22、`--text-title` 23/34、`--text-title-sm` 20/28（窄屏页标题）、`--text-title-lg` 28/36、`--text-display` 40/52、`--text-brand` 19（品牌字）；标题字重 600–650，正文 400–500；正文数字等宽对齐（`body` 已设 `font-variant-numeric: tabular-nums`）。页面族样式不再写裸字号；10/11px 的辅助文字与全大写小标签统一并入 12px 字阶。
 - 层级：`PageHeader` 标题 `--text-title`（窄屏 20px）；Dialog 标题约 15–16px 加粗；分区标题用 15/22 或 13/20 semibold；12px 辅助/状态文字优先 `--color-text-tertiary`。
 - 图标：Lucide 轮廓同一套；指标 14px、导航 16px、分组/标题 17–18px；默认 `currentColor` 描边（`strokeWidth` 约 1.8）；装饰图标 `aria-hidden`，纯图标按钮必须有可访问名称（`aria-label` + 可选 `title`）。新增图标在 `@/icons` 导出并更新 `web/src/icons/README.md`。
 
@@ -87,6 +87,7 @@
 ```
 
 - `Page` / `PageHeader` / `PageBody` / `PageToolbar` 从 `@/components/layout/Page` 导入；`Page` 提供 `data-page-frame`。旧模板的页头/工具条/正文语义分别由 `PageHeader`、`PageToolbar`、`PageBody` 承接。
+- 窄屏数据表（`<768px`）：宽表优先改为卡片行，每行保留身份、状态与主操作，不得用横向滚动隐藏操作；仅对合同明确允许保留表格的表（如入口代理配置记录表）设置最小宽度并在表格容器内滚动，避免单字竖排。
 - 实体工作台不再强制统一 `TableDetailLayout`：服务器用 `ServerDetailDialog`（`Dialog size="xl"`，`?server=` 驱动，`.srv-detail-body` 内滚动）；事件/日志/应用容器日志/容器文件预览/服务器容器日志的只读浮窗统一为 `Dialog size="xl"`（1280×920 上限、四周 16px 安全边距，`EventDetailDialog`/`LogDetailDialog`/`ApplicationLogsDialog`/`ContainerFileBrowser` 等；表单与确认仍用 `md/lg/sm`）；证书/DNS 用页内详情层（列表 `inert` + `aria-hidden`，详情层 `inert` 反向，`?selected=`/`?domain=`）；应用用路由详情（`/applications/apps/:applicationId`，列表与详情切换）；注册表用 `Drawer`；访问页用 `AccessDialogs`。
 - 设置页单路由 `/settings/:section` + 顶部 `Tabs`；分区由 `SettingsPrimitives.tsx`（`SettingsSection`/`SettingsCard`/`AutoSaveStatus` 的新实现）与 `useDebouncedAutoSave.ts`（500ms 防抖、分区串行、保存中、成功确认、就地失败重试）承担；外观分区在 `AppearanceSection.tsx`（明暗、9 色板、背景纯色/4 预设/上传，无 Mica 开关）。危险操作与显式动作仍保留独立确认。
 - 页签换行：页面级 `line` Tabs 对齐 Seamark 设计稿 `.tabs { flex-wrap: wrap }`，窄屏与长本地化文案不再把页签藏进横向滚动（390px 下 9 个设置分区折成两行，320px 折成三行，无页签溢出）。`Tabs.tsx` 同时测量 `offsetTop` 并经 `--ui-tab-top` 下发，选中指示条跟随选中页签所在行（不在换行后留在首行）；`variant="pill"` 与弹层/抽屉/详情卡内（`.ui-dialog`、`.ui-drawer`、`.apps-tab-panel`、`.srv-detail-topbar__actions`）的 `line` Tabs 仍保持单行、容器内横向滚动，避免顶栏高度跳动；这些容器内指示条贴 `bottom`。
