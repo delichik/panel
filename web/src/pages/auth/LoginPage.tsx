@@ -5,7 +5,7 @@ import { defaultLandingPath } from '@/components/layout/navModel';
 import { Button, FormField, InfoBar, Input, SegmentedControl, useErrorDialog } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
-import AuthLayout, { AuthBrand } from './AuthLayout';
+import AuthLayout from './AuthLayout';
 import { redirectAfterLogin } from './loginRedirect';
 import './auth.css';
 
@@ -82,7 +82,7 @@ export default function LoginPage() {
 
   const query = new URLSearchParams(location.search);
   const title = branding.loginTitle || t('app.name');
-  const subtitle = branding.loginSubtitle || t('app.subtitle');
+  const subtitle = branding.loginSubtitle || t('auth.defaultSubtitle');
   const changingPassword = session.authenticated && session.mustChangePassword;
   const pageTitle = changingPassword ? t('routes.changePassword.title') : t('routes.login.title');
   const notice =
@@ -255,9 +255,12 @@ export default function LoginPage() {
 
   return (
     <AuthLayout>
-      <AuthBrand />
       <h1 className="auth-title">{changingPassword ? pageTitle : title}</h1>
-      {changingPassword ? <p className="auth-hint">{t('auth.passwordChangeRequired')}</p> : null}
+      {changingPassword ? (
+        <p className="auth-hint">{t('auth.passwordChangeRequired')}</p>
+      ) : subtitle ? (
+        <p className="auth-subtitle">{subtitle}</p>
+      ) : null}
       {notice ? (
         <InfoBar className="auth-notice" tone="success" role="status">
           {notice}

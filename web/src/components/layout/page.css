@@ -61,7 +61,7 @@
 .page-header__title {
   margin: 0;
   font-size: var(--text-title);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.45;
   letter-spacing: -0.015em;
   color: var(--color-text);
@@ -144,7 +144,7 @@
   }
 
   .page-header__title {
-    font-size: 20px;
-    line-height: 1.4;
+    font-size: var(--text-title-sm);
+    line-height: var(--leading-title-sm);
   }
 }

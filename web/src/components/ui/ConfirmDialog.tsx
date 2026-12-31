@@ -75,7 +75,7 @@ export function ConfirmDialog({
       className="ui-confirm-dialog"
       hideCloseButton
       dismissible={!busy}
-      closeOnBackdrop={!busy}
+      closeOnBackdrop={false}
       initialFocusRef={tone === 'danger' ? cancelRef : confirmRef}
       footer={
         <div className="ui-confirm-dialog__actions">

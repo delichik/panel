@@ -15,7 +15,7 @@
   min-height: 100dvh;
   padding: 30px 14px;
   overflow: hidden;
-  background: linear-gradient(145deg, #0a2542, #126084);
+  background: var(--gradient-auth);
   color: var(--color-text);
 }
 
@@ -37,9 +37,10 @@
   width: min(100%, 358px);
   padding: 30px;
   border: 1px solid color-mix(in srgb, var(--color-border) 62%, transparent);
-  border-radius: var(--radius-login, 16px);
+  border-radius: var(--radius-auth);
   background: var(--color-surface);
   color: var(--color-text);
+  box-shadow: var(--shadow-auth);
 }
 
 .auth-card--wide {
@@ -56,12 +57,12 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding-bottom: 21px;
+  padding-bottom: var(--space-5);
   color: var(--color-text);
-  font-size: 19px;
+  font-size: var(--text-brand);
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.7px;
+  letter-spacing: -0.03em;
 }
 
 .auth-brand svg {
@@ -73,17 +74,24 @@
 .auth-title {
   margin: 0;
   color: var(--color-text);
-  font-size: 23px;
-  font-weight: 650;
-  line-height: 34px;
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: var(--leading-title);
   letter-spacing: -0.03em;
+}
+
+.auth-subtitle {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .auth-hint {
   margin: 8px 0 0;
   color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 
 .auth-notice {
@@ -100,7 +108,7 @@
   width: 100%;
   padding: 4px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--color-surface-muted);
   overflow: hidden;
 }
@@ -110,8 +118,8 @@
   height: 30px;
   min-width: 0;
   padding: 0 4px;
-  border-radius: 7px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-caption);
 }
 
 .auth-mode .ui-segmented__item.is-selected {
@@ -144,8 +152,8 @@
 
 .auth-form .ui-field__hint {
   color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .auth-submit {
@@ -169,8 +177,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #e8f4f8;
-  font-size: 12px;
+  color: var(--hero-text);
+  font-size: var(--text-caption);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.02em;

@@ -138,7 +138,7 @@ h1,
 h2,
 h3 {
   color: var(--color-text);
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
