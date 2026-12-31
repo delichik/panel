@@ -37,6 +37,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { useErrorDialog } from '@/components/ui/errorDialog';
+import { AppErrorInfoBar } from './AppErrorNotice';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import type { ReverseProxyConfig } from '@/types/facilityApps';
@@ -750,13 +751,6 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
   const storageConfigured = Boolean(storageConfig?.enabled && storageServers.length > 0);
   const variables = catalog?.variables ?? [];
 
-  const stageLabel: Record<SaveStage, string> = {
-    idle: t('applicationsPage.saveStage.idle'),
-    validate: t('applicationsPage.saveStage.validate'),
-    preview: t('applicationsPage.saveStage.preview'),
-    commit: t('applicationsPage.saveStage.commit'),
-  };
-
   const saveActions = (
     <div className="apps-editor-actions">
       <Badge tone={dirty ? 'warning' : 'neutral'}>{dirty ? t('applicationsPage.dirty') : t('applicationsPage.clean')}</Badge>
@@ -808,9 +802,7 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
             </div>
           ) : loadState === 'error' ? (
             <div className="apps-editor-error">
-              <InfoBar tone="danger" title={t('appsUi.editor.loadFailed')}>
-                {loadError || t('applicationsPage.editorStartFailed')}
-              </InfoBar>
+              <AppErrorInfoBar title={t('appsUi.editor.loadFailed')} error={loadError || t('applicationsPage.editorStartFailed')} />
               <div className="apps-editor-error-actions">
                 <Button variant="secondary" icon={<RefreshCcw size={14} />} onClick={() => setReloadKey((key) => key + 1)}>
                   {t('common.retry')}
@@ -1366,37 +1358,6 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
             </fieldset>
           </div>
 
-          <aside className="apps-editor-side" aria-label={t('applicationsPage.diagnostics')}>
-            <div className="apps-card apps-editor-status">
-              <div className="apps-section-head">
-                <h2>{t('applicationsPage.diagnostics')}</h2>
-              </div>
-              <p className="apps-muted-text" role="status" aria-live="polite">
-                {saving
-                  ? stageLabel[stage]
-                  : diagnostics.length > 0
-                    ? t('applicationsPage.validationFoundDialog')
-                    : dirty
-                      ? t('applicationsPage.readyToCommit')
-                      : t('applicationsPage.saveStage.idle')}
-              </p>
-              <ApplicationsDiagnosticsList items={diagnostics} emptyText={t('applicationsPage.noDiagnostics')} />
-              <div className="apps-editor-side-actions">
-                <Button
-                  variant="primary"
-                  icon={<Save size={14} />}
-                  loading={saving}
-                  disabled={saving || !canEdit}
-                  onClick={() => void runSave()}
-                >
-                  {t('applicationsPage.commit')}
-                </Button>
-                <Button variant="ghost" disabled={saving} onClick={() => requestLeave({ type: 'cancel' })}>
-                  {t('common.cancel')}
-                </Button>
-              </div>
-            </div>
-              </aside>
             </form>
             </>
           )}

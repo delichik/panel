@@ -190,7 +190,7 @@ export function statusTone(status: string) {
   if (status === 'result_unknown') return 'warning';
   if (status === 'planning_failed') return 'danger';
   if (['deployed', 'enabled', 'running'].includes(status)) return 'success';
-  if (['deploying', 'failed_retryable', 'partial', 'warning', 'pending', 'attention'].includes(status)) return 'warning';
+  if (['deploying', 'partially_deployed', 'failed_retryable', 'partial', 'warning', 'pending', 'waiting', 'attention'].includes(status)) return 'warning';
   if (['failed', 'disabled', 'error'].includes(status)) return 'danger';
   return 'neutral';
 }

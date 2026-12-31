@@ -158,6 +158,17 @@ const messages: ExtraMessageModule = {
     'appsUi.env.value': 'Value',
     'appsUi.env.valuePlaceholder': 'Value',
 
+    'appsUi.error.agentReportStale': 'Agent report is stale',
+    'appsUi.error.details': 'Original error',
+    'appsUi.error.exitCode': 'The app exited with code {code}',
+    'appsUi.error.healthCheckTimedOut': 'Health check timed out',
+    'appsUi.error.network': 'Network request failed. Check the connection and try again.',
+    'appsUi.error.probeFailed': 'Probe {path} returned {status} {count} times in a row',
+    'appsUi.error.probeFailedShort': 'Health probe failed',
+    'appsUi.error.readinessProbeFailed': 'Readiness probe failed',
+    'appsUi.error.retryBudgetExhausted': 'The app exited after retries were exhausted',
+    'appsUi.error.timedOut': 'The request timed out',
+
     'appsUi.files.download': 'Download',
     'appsUi.files.downloadFailed': 'Could not download the application file.',
     'appsUi.files.size': 'Size',
@@ -343,6 +354,11 @@ const messages: ExtraMessageModule = {
     'appsUi.stop.acceptedNoop': 'Stop request accepted.',
     'appsUi.stop.description': 'Stop application “{name}”? Its running instances will be stopped.',
 
+    'appsUi.stage.cleanupLegacyWorkspace': 'Clean legacy workspace',
+
+    'appsUi.status.partiallyDeployed': 'Partially deployed',
+    'appsUi.status.waiting': 'Waiting',
+
     'appsUi.validation.clientMaxBodySize': 'Enter a positive size such as 10m or 512k.',
     'appsUi.validation.domain': 'Enter a valid domain name without scheme or path.',
     'appsUi.validation.envKey': 'Enter a key without whitespace.',
@@ -513,6 +529,17 @@ const messages: ExtraMessageModule = {
     'appsUi.env.noInsertableVariables': '暂无可插入的占位符',
     'appsUi.env.value': '值',
     'appsUi.env.valuePlaceholder': '值',
+
+    'appsUi.error.agentReportStale': 'Agent 上报已过期',
+    'appsUi.error.details': '原始错误',
+    'appsUi.error.exitCode': '应用进程已退出，退出码 {code}',
+    'appsUi.error.healthCheckTimedOut': '健康检查超时',
+    'appsUi.error.network': '网络请求失败，请检查网络连接后重试。',
+    'appsUi.error.probeFailed': '探测 {path} 连续 {count} 次返回 {status}',
+    'appsUi.error.probeFailedShort': '健康探测失败',
+    'appsUi.error.readinessProbeFailed': '就绪检查失败',
+    'appsUi.error.retryBudgetExhausted': '重试次数用尽，应用已退出',
+    'appsUi.error.timedOut': '请求超时',
 
     'appsUi.files.download': '下载',
     'appsUi.files.downloadFailed': '应用文件下载失败。',
@@ -694,6 +721,11 @@ const messages: ExtraMessageModule = {
     'appsUi.stop.acceptedNoId': '停止请求已接受。',
     'appsUi.stop.acceptedNoop': '停止请求已接受。',
     'appsUi.stop.description': '停止应用“{name}”？其运行中的实例将被停止。',
+
+    'appsUi.stage.cleanupLegacyWorkspace': '清理旧版工作区',
+
+    'appsUi.status.partiallyDeployed': '部分部署',
+    'appsUi.status.waiting': '等待中',
 
     'appsUi.validation.clientMaxBodySize': '请输入正数大小，例如 10m 或 512k。',
     'appsUi.validation.domain': '请输入有效的域名，不含协议和路径。',

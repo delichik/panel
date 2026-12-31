@@ -146,7 +146,8 @@ describe('ApplicationsPage', () => {
 
     const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
     expect(await within(detailDialog).findByText('edge-sgp-01')).toBeTruthy();
-    await user.click(within(detailDialog).getByRole('button', { name: translate('applicationsPage.disable') }));
+    await user.click(within(detailDialog).getByRole('button', { name: `${translate('ui.moreActions')} ${app.name}` }));
+    await user.click(await screen.findByRole('menuitem', { name: translate('applicationsPage.disable') }));
 
     const dialog = await screen.findByRole('dialog', { name: translate('applicationsPage.disable') });
     expect(mocks.applications.stop).not.toHaveBeenCalled();
@@ -157,18 +158,135 @@ describe('ApplicationsPage', () => {
     });
   });
 
+  it('keeps sync as the only primary action and folds lifecycle actions into the more menu', async () => {
+    const user = userEvent.setup();
+    renderPage('/applications/apps/app-storefront');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    await within(detailDialog).findByText('edge-sgp-01');
+
+    const sync = within(detailDialog).getByRole('button', { name: translate('applicationsPage.sync') });
+    expect(sync.className).toContain('ui-btn--primary');
+    for (const name of [
+      translate('v3.common.refresh'),
+      translate('applicationsPage.logs'),
+      translate('appsUi.detail.records'),
+      translate('v3.common.edit'),
+    ]) {
+      const button = within(detailDialog).getByRole('button', { name });
+      expect(button.className).toContain('ui-btn--secondary');
+    }
+    expect(within(detailDialog).queryByRole('button', { name: translate('applicationsPage.disable') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: translate('applicationsPage.updateImage') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: translate('v3.common.delete') })).toBeNull();
+
+    await user.click(within(detailDialog).getByRole('button', { name: `${translate('ui.moreActions')} ${app.name}` }));
+    expect(await screen.findByRole('menuitem', { name: translate('applicationsPage.disable') })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: translate('applicationsPage.updateImage') })).toBeEnabled();
+    const deleteItem = screen.getByRole('menuitem', { name: translate('v3.common.delete') });
+    expect(deleteItem.className).toContain('ui-menu__item--danger');
+  });
+
+  it('runs update image from the more menu and keeps the trigger busy until it settles', async () => {
+    const user = userEvent.setup();
+    let resolveUpdate: (value: unknown) => void = () => {};
+    mocks.applications.updateImage.mockImplementationOnce(() => new Promise((resolve) => { resolveUpdate = resolve; }));
+    renderPage('/applications/apps/app-storefront');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    const triggerName = `${translate('ui.moreActions')} ${app.name}`;
+    await user.click(await within(detailDialog).findByRole('button', { name: triggerName }));
+    await user.click(await screen.findByRole('menuitem', { name: translate('applicationsPage.updateImage') }));
+
+    await waitFor(() => {
+      expect(mocks.applications.updateImage).toHaveBeenCalledWith('app-storefront');
+    });
+    await waitFor(() => {
+      expect(within(detailDialog).getByRole('button', { name: triggerName })).toBeDisabled();
+    });
+    resolveUpdate({ operationId: 'op-image-1' });
+    await waitFor(() => {
+      expect(within(detailDialog).getByRole('button', { name: triggerName })).toBeEnabled();
+    });
+  });
+
+  it('opens the delete confirmation from the detail more menu', async () => {
+    const user = userEvent.setup();
+    renderPage('/applications/apps/app-storefront');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    await user.click(await within(detailDialog).findByRole('button', { name: `${translate('ui.moreActions')} ${app.name}` }));
+    await user.click(await screen.findByRole('menuitem', { name: translate('v3.common.delete') }));
+
+    expect(await screen.findByRole('dialog', { name: translate('appsUi.delete.persistentTitle') })).toBeTruthy();
+    expect(mocks.applications.delete).not.toHaveBeenCalled();
+  });
+
+  it('disables disable and update image items for an already disabled application', async () => {
+    const user = userEvent.setup();
+    const disabledApp = mockApplications.find((item) => item.id === 'app-disabled')!;
+    mocks.applications.get.mockResolvedValue(disabledApp);
+    mocks.applications.runtime.mockResolvedValue(appRuntime('app-disabled'));
+    renderPage('/applications/apps/app-disabled');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(disabledApp.name) });
+    await user.click(await within(detailDialog).findByRole('button', { name: `${translate('ui.moreActions')} ${disabledApp.name}` }));
+    expect(await screen.findByRole('menuitem', { name: translate('applicationsPage.disable') })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: translate('applicationsPage.updateImage') })).toBeDisabled();
+  });
+
   it('hides edit, deploy and delete actions without the matching permissions', async () => {
     useSessionStore.setState({ permissions: ['applications.view'] });
     renderPage('/applications/apps/app-storefront');
 
     expect(await screen.findByText('edge-sgp-01')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: translate('v3.common.edit') })).toBeNull();
-    expect(screen.queryByRole('button', { name: translate('applicationsPage.disable') })).toBeNull();
-    expect(screen.queryByRole('button', { name: translate('applicationsPage.sync') })).toBeNull();
-    expect(screen.queryByRole('button', { name: translate('v3.common.delete') })).toBeNull();
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    expect(within(detailDialog).queryByRole('button', { name: translate('v3.common.edit') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: translate('applicationsPage.disable') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: translate('applicationsPage.sync') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: translate('v3.common.delete') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: `${translate('ui.moreActions')} ${app.name}` })).toBeNull();
     // Read-only visitors can still inspect logs and records.
-    expect(screen.getByRole('button', { name: translate('applicationsPage.logs') })).toBeTruthy();
-    expect(screen.getByRole('button', { name: translate('appsUi.detail.records') })).toBeTruthy();
+    expect(within(detailDialog).getByRole('button', { name: translate('applicationsPage.logs') })).toBeTruthy();
+    expect(within(detailDialog).getByRole('button', { name: translate('appsUi.detail.records') })).toBeTruthy();
+  });
+
+  it('exposes only deploy lifecycle items in the more menu with deploy permission', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ permissions: ['applications.view', 'applications.deploy'] });
+    renderPage('/applications/apps/app-storefront');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    await user.click(await within(detailDialog).findByRole('button', { name: `${translate('ui.moreActions')} ${app.name}` }));
+    expect(await screen.findByRole('menuitem', { name: translate('applicationsPage.disable') })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: translate('applicationsPage.updateImage') })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: translate('v3.common.delete') })).toBeNull();
+    expect(within(detailDialog).queryByRole('button', { name: translate('v3.common.edit') })).toBeNull();
+  });
+
+  it('exposes only delete in the more menu with edit permission', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ permissions: ['applications.view', 'applications.edit'] });
+    renderPage('/applications/apps/app-storefront');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    await user.click(await within(detailDialog).findByRole('button', { name: `${translate('ui.moreActions')} ${app.name}` }));
+    const deleteItem = await screen.findByRole('menuitem', { name: translate('v3.common.delete') });
+    expect(deleteItem.className).toContain('ui-menu__item--danger');
+    expect(screen.queryByRole('menuitem', { name: translate('applicationsPage.disable') })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: translate('applicationsPage.updateImage') })).toBeNull();
+    expect(within(detailDialog).getByRole('button', { name: translate('v3.common.edit') })).toBeTruthy();
+    expect(within(detailDialog).queryByRole('button', { name: translate('applicationsPage.sync') })).toBeNull();
+  });
+
+  it('localizes runtime statuses and keeps the raw runtime error behind a disclosure', async () => {
+    renderPage('/applications/apps/app-storefront');
+
+    const detailDialog = await screen.findByRole('dialog', { name: new RegExp(app.name) });
+    expect(await within(detailDialog).findByText(translate('appsUi.status.partiallyDeployed'))).toBeTruthy();
+    expect(within(detailDialog).queryByText('partially_deployed')).toBeNull();
+    expect(within(detailDialog).getByText(translate('appsUi.error.healthCheckTimedOut'))).toBeTruthy();
+    expect(within(detailDialog).getByText('health check timed out')).toBeTruthy();
   });
 
   it('opens the create editor and accepts typing into the application name', async () => {

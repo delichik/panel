@@ -4,6 +4,8 @@ import { applicationsApi } from '@/api/applications';
 import type { ApplicationRuntimeInstance } from '@/types/applications';
 import { Button, Dialog, EmptyState, FormField, InfoBar, Select, Skeleton } from '@/components/ui';
 import { useI18n } from '@/i18n';
+import { AppErrorText } from './AppErrorNotice';
+import { instanceStatusLabel, type TranslateFn } from './statusText';
 
 export interface ApplicationLogsDialogProps {
   open: boolean;
@@ -21,10 +23,10 @@ function instanceReadable(instance: ApplicationRuntimeInstance): boolean {
   return Boolean(instanceIdOf(instance)) && !['missing', 'purged', 'deleted', 'removed'].includes(status);
 }
 
-function instanceLabel(instance: ApplicationRuntimeInstance): string {
+function instanceLabel(instance: ApplicationRuntimeInstance, t: TranslateFn): string {
   const node = instance.serverName || instance.serverId || '—';
   const container = instance.containerName || instance.containerId || instance.instanceId || instance.id || '—';
-  const status = instance.status || instance.state || '';
+  const status = instanceStatusLabel(instance.status || instance.state || '', t);
   return status ? `${node} - ${container} - ${status}` : `${node} - ${container}`;
 }
 
@@ -50,7 +52,7 @@ export function ApplicationLogsDialog({ open, applicationId, applicationName, on
   const instanceSeq = useRef(0);
 
   const readable = useMemo(() => instances.filter(instanceReadable), [instances]);
-  const options = useMemo(() => readable.map((instance) => ({ value: instanceIdOf(instance), label: instanceLabel(instance) })), [readable]);
+  const options = useMemo(() => readable.map((instance) => ({ value: instanceIdOf(instance), label: instanceLabel(instance, t) })), [readable, t]);
 
   const loadInstances = useCallback(async () => {
     const seq = ++instanceSeq.current;
@@ -164,7 +166,7 @@ export function ApplicationLogsDialog({ open, applicationId, applicationName, on
         {instancesError ? (
           <InfoBar tone="danger" title={t('appsUi.logs.instancesFailed')}>
             <div className="apps-inline-error">
-              <span>{instancesError}</span>
+              <AppErrorText error={instancesError} />
               <Button size="sm" variant="secondary" onClick={() => void loadInstances()}>{t('v3.common.retry')}</Button>
             </div>
           </InfoBar>
@@ -203,7 +205,7 @@ export function ApplicationLogsDialog({ open, applicationId, applicationName, on
             {logsError ? (
               <InfoBar tone="danger" title={t('applicationsPage.logsFailed')}>
                 <div className="apps-inline-error">
-                  <span>{logsError}</span>
+                  <AppErrorText error={logsError} />
                   <Button size="sm" variant="secondary" onClick={() => void readLogs(selected)}>{t('v3.common.retry')}</Button>
                 </div>
               </InfoBar>

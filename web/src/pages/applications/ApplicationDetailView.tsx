@@ -5,6 +5,7 @@ import {
   Download,
   FileText,
   History,
+  Menu as MenuIcon,
   Pencil,
   Play,
   RefreshCcw,
@@ -26,7 +27,9 @@ import {
   Dialog,
   EmptyState,
   FormField,
+  IconButton,
   InfoBar,
+  Menu,
   PropertyList,
   Select,
   Skeleton,
@@ -35,8 +38,17 @@ import {
   Table,
   Tabs,
   useToast,
+  type MenuItem,
 } from '@/components/ui';
 import { useErrorDialog } from '@/components/ui/errorDialog';
+import { AppErrorInfoBar, AppErrorText } from './AppErrorNotice';
+import {
+  instanceStatusLabel,
+  operationStageLabel,
+  operationStatusLabel,
+  operationTypeLabel,
+  runtimeStatusLabel,
+} from './statusText';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import { formatDateTime } from '@/utils/datetime';
@@ -117,14 +129,19 @@ function OperationSummary({ appId, operation }: { appId: string; operation: Life
   const { t } = useI18n();
   const monitoring = operation.status === 'execution_monitoring';
   const verifying = !operation.stage && ACTIVE_OPERATION_STATUSES.has(operation.status);
+  const statusText = monitoring
+    ? t('appsUi.runtime.monitoring')
+    : verifying
+      ? t('appsUi.runtime.verifying')
+      : operationStatusLabel(operation.status, t) || '—';
   return (
     <div className="apps-operation">
       <div className="apps-operation__head">
         <Badge tone={monitoring ? 'info' : statusTone(instanceOperationStatus({ operation }))}>
-          {monitoring ? t('appsUi.runtime.monitoring') : verifying ? t('appsUi.runtime.verifying') : operation.status || '—'}
+          {statusText}
         </Badge>
-        {operation.type ? <span className="apps-operation__type">{operation.type}</span> : null}
-        {operation.stage ? <span className="apps-mono-text">{operation.stage}</span> : null}
+        {operation.type ? <span className="apps-operation__type">{operationTypeLabel(operation.type, t)}</span> : null}
+        {operation.stage ? <span className="apps-mono-text">{operationStageLabel(operation.stage, t)}</span> : null}
         <Link className="apps-link" to={dashboardOperationLink(appId, operation)}>
           <Activity size={13} aria-hidden="true" /> {t('appsUi.detail.viewOperation')}
         </Link>
@@ -146,7 +163,7 @@ function OperationSummary({ appId, operation }: { appId: string; operation: Life
         {operation.graceDeadlineAt ? <div><dt>{t('appsUi.runtime.graceDeadline')}</dt><dd>{formatDateTime(operation.graceDeadlineAt, '—')}</dd></div> : null}
       </dl>
       {operation.error || operation.errorDetail ? (
-        <p className="apps-operation__error">{operation.error || operation.errorDetail}</p>
+        <AppErrorInfoBar error={[operation.error, operation.errorDetail]} />
       ) : null}
     </div>
   );
@@ -155,8 +172,12 @@ function OperationSummary({ appId, operation }: { appId: string; operation: Life
 function RuntimeInstanceCard({ appId, instance }: { appId: string; instance: ApplicationRuntimeInstance }) {
   const { t } = useI18n();
   const operation = instance.operation;
-  const status = instanceOperationStatus(instance) || instance.status || instance.state || '';
-  const displayStatus = operation ? (operation.status === 'execution_monitoring' ? t('appsUi.runtime.monitoring') : status || '—') : (instance.status || instance.state || '—');
+  const instanceStatus = instance.status || instance.state || '';
+  const operationStatus = operation ? instanceOperationStatus(instance) : '';
+  const statusKey = operationStatus || instanceStatus;
+  const displayStatus = operation
+    ? (operation.status === 'execution_monitoring' ? t('appsUi.runtime.monitoring') : operationStatusLabel(operationStatus || instanceStatus, t) || '—')
+    : instanceStatusLabel(instanceStatus, t) || '—';
   return (
     <article className="apps-instance-card" data-testid="runtime-instance-card">
       <header className="apps-instance-card__head">
@@ -166,7 +187,7 @@ function RuntimeInstanceCard({ appId, instance }: { appId: string; instance: App
             {instance.containerName || instance.containerId || instance.instanceId || instance.id || '—'}
           </span>
         </div>
-        <Badge tone={operation?.status === 'execution_monitoring' ? 'info' : statusTone(status)}>{displayStatus}</Badge>
+        <Badge tone={operation?.status === 'execution_monitoring' ? 'info' : statusTone(statusKey)}>{displayStatus}</Badge>
       </header>
       <dl className="apps-instance-card__meta">
         <div><dt>{t('appsUi.runtime.container')}</dt><dd className="apps-mono-text">{instance.containerName || instance.containerId || '—'}</dd></div>
@@ -174,7 +195,7 @@ function RuntimeInstanceCard({ appId, instance }: { appId: string; instance: App
         <div><dt>{t('appsUi.runtime.image')}</dt><dd className="apps-mono-text" title={instance.image || ''}>{instance.image || '—'}</dd></div>
         <div><dt>{t('appsUi.runtime.updatedAt')}</dt><dd>{instance.updatedAt ? formatDateTime(instance.updatedAt, '—') : '—'}</dd></div>
       </dl>
-      {instance.lastError ? <InfoBar tone="danger">{instance.lastError}</InfoBar> : null}
+      {instance.lastError ? <AppErrorInfoBar error={instance.lastError} /> : null}
       {operation ? <OperationSummary appId={appId} operation={operation} /> : null}
     </article>
   );
@@ -588,6 +609,35 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
   const dataNodes = app?.persistentServers ?? [];
   const persistent = Boolean(app?.hasPersistentData || app?.persistentPath);
 
+  const detailMoreItems: MenuItem[] = [];
+  if (app && canDeploy) {
+    detailMoreItems.push(
+      {
+        label: t('applicationsPage.disable'),
+        icon: <Square size={15} aria-hidden="true" />,
+        disabled: !app.enabled || busy !== '',
+        onSelect: () => setStopOpen(true),
+      },
+      {
+        label: t('applicationsPage.updateImage'),
+        icon: <UploadCloud size={15} aria-hidden="true" />,
+        disabled: !app.imageUpdateAvailable || busy !== '',
+        onSelect: () => void runOperation('image', () => applicationsApi.updateImage(applicationId), 'appsUi.image.accepted'),
+      },
+    );
+  }
+  if (app && canEdit) {
+    detailMoreItems.push({
+      label: t('v3.common.delete'),
+      icon: <Trash2 size={15} aria-hidden="true" />,
+      danger: true,
+      separatorBefore: canDeploy,
+      disabled: busy !== '',
+      onSelect: () => void requestDelete(),
+    });
+  }
+  const detailMoreLoading = busy === 'stop' || busy === 'image' || busy === 'delete-prepare';
+
   const detailActions = app ? (
     <div className="apps-detail-actions">
       <Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading || runtimeLoading} onClick={() => void reloadAll()}>{t('v3.common.refresh')}</Button>
@@ -599,14 +649,24 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
         <Button size="sm" variant="secondary" icon={<Pencil size={14} />} disabled={!canEdit} onClick={() => onOpenEdit(applicationId)}>{t('v3.common.edit')}</Button>
       ) : null}
       {canDeploy ? (
-        <>
-          <Button size="sm" variant="primary" icon={<Play size={14} />} loading={busy === 'deploy'} disabled={!canDeploy || busy !== ''} onClick={() => void runOperation('deploy', () => applicationsApi.deploy(applicationId), 'appsUi.deploy.accepted')}>{t('applicationsPage.sync')}</Button>
-          <Button size="sm" variant="secondary" icon={<Square size={14} />} loading={busy === 'stop'} disabled={!canDeploy || !app.enabled || busy !== ''} onClick={() => setStopOpen(true)}>{t('applicationsPage.disable')}</Button>
-          <Button size="sm" variant="secondary" icon={<UploadCloud size={14} />} loading={busy === 'image'} disabled={!canDeploy || !app.imageUpdateAvailable || busy !== ''} onClick={() => void runOperation('image', () => applicationsApi.updateImage(applicationId), 'appsUi.image.accepted')}>{t('applicationsPage.updateImage')}</Button>
-        </>
+        <Button size="sm" variant="primary" icon={<Play size={14} />} loading={busy === 'deploy'} disabled={!canDeploy || busy !== ''} onClick={() => void runOperation('deploy', () => applicationsApi.deploy(applicationId), 'appsUi.deploy.accepted')}>{t('applicationsPage.sync')}</Button>
       ) : null}
-      {canEdit ? (
-        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} loading={busy === 'delete-prepare'} disabled={!canEdit || busy !== ''} onClick={() => void requestDelete()}>{t('v3.common.delete')}</Button>
+      {detailMoreItems.length ? (
+        <Menu
+          trigger={
+            <IconButton
+              label={`${t('ui.moreActions')} ${app.name}`}
+              icon={<MenuIcon size={16} aria-hidden="true" />}
+              variant="secondary"
+              size="sm"
+              disabled={busy !== ''}
+              loading={detailMoreLoading}
+            />
+          }
+          items={detailMoreItems}
+          align="end"
+          ariaLabel={`${t('ui.moreActions')} ${app.name}`}
+        />
       ) : null}
     </div>
   ) : null;
@@ -673,7 +733,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
               <div className="apps-stack">
                 {detailError ? (
                   <InfoBar tone="warning" closable onClose={() => setDetailError('')}>
-                    {detailError}
+                    <AppErrorText error={detailError} />
                   </InfoBar>
                 ) : null}
                 {planningError ? (
@@ -695,7 +755,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
                   <InfoBar tone="warning" title={t('appsUi.detail.reconcileStopped')}>{t('applicationsPage.reconcileStoppedHint')}</InfoBar>
                 ) : null}
                 {app.lastError && !planningError ? (
-                  <InfoBar tone="danger" title={t('appsUi.detail.lastError')}>{app.lastError}</InfoBar>
+                  <AppErrorInfoBar error={app.lastError} title={t('appsUi.detail.lastError')} />
                 ) : null}
 
                 <section className="apps-card apps-overview">
@@ -741,10 +801,10 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
                     <header className="apps-card__head">
                       <div className="apps-card__title">
                         <h2 className="apps-card__title-text">{t('appsUi.detail.runtimeSummary')}</h2>
-                        {runtime?.status ? <Badge tone={runtime.status === 'running' ? 'success' : 'neutral'}>{runtime.status}</Badge> : null}
+                        {runtime?.status ? <Badge tone={statusTone(runtime.status)}>{runtimeStatusLabel(runtime.status, t)}</Badge> : null}
                         {runtime?.operation ? (
                           <Badge tone={runtime.operation.status === 'execution_monitoring' ? 'info' : statusTone(applicationOperationStatus(runtime))}>
-                            {runtime.operation.status === 'execution_monitoring' ? t('appsUi.runtime.monitoring') : applicationOperationStatus(runtime) || '—'}
+                            {operationStatusLabel(applicationOperationStatus(runtime), t) || '—'}
                           </Badge>
                         ) : null}
                       </div>

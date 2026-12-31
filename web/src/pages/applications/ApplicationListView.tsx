@@ -37,6 +37,7 @@ import { useI18n } from '@/i18n';
 import { formatDateTime } from '@/utils/datetime';
 import { applicationNodeCounts, applicationStatus, statusTone } from './model';
 import { ApplicationLogsDialog } from './ApplicationLogsDialog';
+import { AppErrorText } from './AppErrorNotice';
 
 const PAGE_SIZE = 10;
 
@@ -323,7 +324,7 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
           {error && items.length > 0 ? (
             <InfoBar tone="warning" closable onClose={() => setError('')}>
               <span className="apps-inline-error">
-                <span>{error}</span>
+                <AppErrorText error={error} />
                 <Button size="sm" variant="secondary" onClick={() => void load(true)}>{t('v3.common.retry')}</Button>
               </span>
             </InfoBar>
@@ -453,7 +454,7 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
                             ) : null}
                             {item.reconcileStopped ? <Badge tone="warning">{t('appsUi.list.reconcileStopped')}</Badge> : null}
                             {item.lastError && !planning ? (
-                              <span className="apps-error-text apps-ellipsis" title={item.lastError}>{item.lastError}</span>
+                              <AppErrorText error={item.lastError} className="apps-error-text" />
                             ) : null}
                           </div>
                         </td>
@@ -474,7 +475,7 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
                             )}
                           </div>
                         </td>
-                        <td className="apps-mono-cell">{formatDateTime(item.updatedAt, '—')}</td>
+                        <td className="apps-mono-cell" data-label={t('appsUi.col.updatedAt')}>{formatDateTime(item.updatedAt, '—')}</td>
                         <td>
                           <div className="apps-row-actions">
                             <Button size="sm" variant="secondary" onClick={() => openDetail(item.id)}>{t('v3.common.details')}</Button>
