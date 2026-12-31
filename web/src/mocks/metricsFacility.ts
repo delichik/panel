@@ -24,6 +24,14 @@ export class MockMetricsFacilityError extends Error {
 // 未保存过的设施与后端 GET 一致：默认值 + version 0 + 空 updatedAt。
 let config: MetricsFacilityConfig = {
   ...metricsFacilityDefaults,
+  thresholds: {
+    cpuUsagePercent: 80,
+    memoryUsagePercent: 70,
+    diskReadBytesPerSecond: 2_000_000,
+    diskWriteBytesPerSecond: 600_000,
+    networkRxBytesPerSecond: 500_000,
+    networkTxBytesPerSecond: 100_000,
+  },
   serverIds: [],
   version: 0,
   updatedAt: '',

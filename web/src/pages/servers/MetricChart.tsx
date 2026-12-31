@@ -25,6 +25,8 @@ export interface MetricChartProps {
   label: string;
   /** 警告阈值；达到/超过该值的平均线与最小~最大区间显示红色。 */
   threshold?: MetricThreshold;
+  /** 按序列 id 指定的警告阈值；多序列图（如读/写、下载/上传）为每个序列单独画线。 */
+  thresholds?: Record<string, MetricThreshold>;
   /** 阴影带 tooltip 文案；不传时 tooltip 只显示数值。 */
   bandLabels?: { average: string; minimum: string; maximum: string };
 }
@@ -296,10 +298,11 @@ function buildOption(input: {
   series: MetricSeriesData[];
   valueKind: MetricChartProps['valueKind'];
   threshold?: MetricThreshold;
+  thresholds?: MetricChartProps['thresholds'];
   bandLabels?: MetricChartProps['bandLabels'];
   theme: ChartTheme;
 }): EChartsOption {
-  const { series: seriesData, valueKind, threshold, bandLabels, theme } = input;
+  const { series: seriesData, valueKind, threshold, thresholds, bandLabels, theme } = input;
   const colors = theme.palette.length ? theme.palette : FALLBACK_THEME.palette;
   const hc = theme.highContrast;
   const timeSpanMs = timeSpanOf(seriesData);
@@ -310,13 +313,15 @@ function buildOption(input: {
   const showSymbol = hc || multipleSeries;
   const symbolSize = hc ? 7 : 5;
   const seriesList: Record<string, unknown>[] = [];
+  const hasAnyThreshold = Boolean(threshold || (thresholds && Object.keys(thresholds).length > 0));
 
   seriesData.forEach((item, index) => {
     const color = colors[index % Math.max(colors.length, 1)]!;
-    seriesList.push(...bandSeriesFor(item, index, color, threshold, theme));
-    const split = splitAverageByThreshold(item.points, threshold);
+    const itemThreshold = thresholds?.[item.id] ?? threshold;
+    seriesList.push(...bandSeriesFor(item, index, color, itemThreshold, theme));
+    const split = splitAverageByThreshold(item.points, itemThreshold);
     const hasOver = split.over.some((point) => typeof point[1] === 'number');
-    const markLine = threshold
+    const markLine = itemThreshold
       ? {
           silent: true,
           symbol: 'none',
@@ -327,7 +332,7 @@ function buildOption(input: {
             width: hc ? 2 : 1,
             opacity: hc ? 1 : 0.75,
           },
-          data: [{ yAxis: threshold.value, name: threshold.label, label: { formatter: threshold.label } }],
+          data: [{ yAxis: itemThreshold.value, name: itemThreshold.label, label: { formatter: itemThreshold.label } }],
         }
       : undefined;
     const normalSeries = {
@@ -349,7 +354,7 @@ function buildOption(input: {
       markLine: !hasOver ? markLine : undefined,
     };
     seriesList.push(normalSeries);
-    if (threshold) {
+    if (itemThreshold) {
       seriesList.push({
         id: `${item.id}-over`,
         name: item.name,
@@ -421,7 +426,7 @@ function buildOption(input: {
         const time = typeof rawTime === 'number' ? formatMetricDateTime(rawTime) : (rendered[0]?.name ?? '');
         // 有 band 时按时间点从原始序列取平均/最小/最大；堆叠序列的值只是差值，
         // 不能直接展示。tooltip 行数固定为每个实际序列一行。
-        if ((hasBands || threshold) && typeof rawTime === 'number') {
+        if ((hasBands || hasAnyThreshold) && typeof rawTime === 'number') {
           const markers = new Map<string, string>();
           for (const row of rows) {
             if (row.seriesId && row.marker) markers.set(row.seriesId, row.marker);
@@ -579,7 +584,7 @@ const METRIC_CHART_CSS = `
 }
 `;
 
-export function MetricChart({ series, valueKind, label, threshold, bandLabels }: MetricChartProps) {
+export function MetricChart({ series, valueKind, label, threshold, thresholds, bandLabels }: MetricChartProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ReturnType<typeof init> | null>(null);
   const highContrastRef = useRef(false);
@@ -659,8 +664,8 @@ export function MetricChart({ series, valueKind, label, threshold, bandLabels }:
   }, [applyTheme]);
 
   const option = useMemo(
-    () => buildOption({ series, valueKind, threshold, bandLabels, theme }),
-    [series, valueKind, threshold, bandLabels, theme],
+    () => buildOption({ series, valueKind, threshold, thresholds, bandLabels, theme }),
+    [series, valueKind, threshold, thresholds, bandLabels, theme],
   );
 
   useEffect(() => {

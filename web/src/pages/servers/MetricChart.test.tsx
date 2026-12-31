@@ -214,6 +214,33 @@ describe('MetricChart series differentiation', () => {
     expect(html).toContain('metric-chart-tooltip__marker');
   });
 
+  it('draws a separate threshold line for each series from the thresholds map', () => {
+    const time = '2026-08-01T00:00:00.000Z';
+    const read: MetricSeriesData = { id: 'read', name: 'Read', points: [{ time, value: 20 }] };
+    const write: MetricSeriesData = { id: 'write', name: 'Write', points: [{ time, value: 5 }] };
+    render(
+      <MetricChart
+        series={[read, write]}
+        valueKind="bytes"
+        label="Disk throughput"
+        thresholds={{
+          read: { value: 15, label: 'Read ≥ 15' },
+          write: { value: 10, label: 'Write ≥ 10' },
+        }}
+      />,
+    );
+    const items = latestOption().series as Array<{
+      id: string;
+      markLine?: { data: Array<{ yAxis: number; name: string }> };
+    }>;
+    const readOver = items.find((item) => item.id === 'read-over');
+    const writeNormal = items.find((item) => item.id === 'write');
+    const writeOver = items.find((item) => item.id === 'write-over');
+    expect(readOver?.markLine?.data[0]).toMatchObject({ yAxis: 15, name: 'Read ≥ 15' });
+    expect(writeNormal?.markLine?.data[0]).toMatchObject({ yAxis: 10, name: 'Write ≥ 10' });
+    expect(writeOver?.markLine).toBeUndefined();
+  });
+
   it('mounts tooltips inside the enclosing dialog and falls back to document.body', () => {
     const dialog = document.createElement('dialog');
     document.body.appendChild(dialog);
