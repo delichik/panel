@@ -117,6 +117,9 @@ type Service struct {
 	tasks           *tasks.Service
 	imageResolver   ProxyImageResolver
 	proxyImageMu    sync.Mutex
+	// proxyImageLineMigrated records whether startup migrated legacy image-line
+	// states; bootstrap consumes it once to schedule a gateway reconcile.
+	proxyImageLineMigrated bool
 	editCleanupOnce sync.Once
 	editSessionDir  string
 	editCommitMu    sync.Mutex
@@ -223,6 +226,7 @@ func NewService(db *sql.DB, agent AgentRuntimeClient, servers ServerProvider, ap
 	}
 	s.recoverFacilityEditSessions(context.Background())
 	s.backfillFacilityAssetBlobs(context.Background())
+	s.proxyImageLineMigrated = s.migrateLegacyProxyImageStates(logging.With(context.Background(), logging.Context{Module: "facilityapps"}))
 	s.startFacilityEditSessionCleanup()
 	go s.storageReconcileLoop()
 	return s
@@ -236,6 +240,16 @@ func (s *Service) StartPeriodic(ctx context.Context, taskSvc *tasks.Service) {
 		return
 	}
 	tasks.StartSchedulerLoop(ctx, taskSvc, proxyImageCheckTaskType, proxyImageCheckInterval, "facilityapps")
+}
+
+// ConsumeProxyImageLineMigration reports whether startup upgraded legacy image
+// states and returns false thereafter so bootstrap schedules one reconcile.
+func (s *Service) ConsumeProxyImageLineMigration() bool {
+	if s == nil || !s.proxyImageLineMigrated {
+		return false
+	}
+	s.proxyImageLineMigrated = false
+	return true
 }
 
 func (s *Service) GetReverseProxy(ctx context.Context) (ReverseProxyConfig, error) {
@@ -825,6 +839,7 @@ func (s *Service) proxySpecImage(ctx context.Context, serverID string) proxySpec
 	if reference := strings.TrimSpace(state.Reference); reference != "" {
 		identity.reference = reference
 	}
+	identity.reference = managedProxyImageReference(identity.reference)
 	identity.digest = strings.TrimSpace(state.TargetDigest)
 	return identity
 }

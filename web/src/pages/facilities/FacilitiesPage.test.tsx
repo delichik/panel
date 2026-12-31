@@ -8,7 +8,7 @@ import { translate } from '@/i18n';
 import FacilitiesPage from './FacilitiesPage';
 
 const mocks = vi.hoisted(() => ({
-  reverseProxy: { getConfig: vi.fn(), getDiagnostics: vi.fn() },
+  reverseProxy: { getConfig: vi.fn(), getDiagnostics: vi.fn(), listConfigRecords: vi.fn() },
   storage: { get: vi.fn() },
   probe: { config: vi.fn(), results: vi.fn() },
   metrics: { config: vi.fn(), overview: vi.fn() },
@@ -98,5 +98,16 @@ describe('FacilitiesPage', () => {
     expect(await screen.findByRole('dialog', { name: translate('facilitiesPage.kind.metrics.title') })).toBeInTheDocument();
     expect(screen.getByText(translate('facilitiesPage.catalog.kinds.reverseProxy.title'))).toBeInTheDocument();
     expect(screen.getByText(translate('facilitiesPage.catalog.kinds.storageShare.title'))).toBeInTheDocument();
+  });
+
+  it('scrolls gateway tab content inside a bounded panel', async () => {
+    mocks.reverseProxy.listConfigRecords.mockResolvedValue([]);
+    renderPage('/applications/facility-apps/reverse-proxy');
+
+    const dialog = await screen.findByRole('dialog', { name: translate('applicationsPage.gatewayEditor') });
+    const panel = dialog.querySelector('.fac-rp-tab-panel');
+    expect(panel).toBeTruthy();
+    expect(panel).toHaveClass('fac-scroll');
+    expect(panel?.querySelector('.fac-stack')).toBeTruthy();
   });
 });

@@ -451,6 +451,17 @@ func New(cfg config.Config) (*App, error) {
 	sshAccessSvc.Start(periodicCtx)
 	eventWriter.Start(context.Background())
 	reportCollector.Start(context.Background())
+	if facilitySvc.ConsumeProxyImageLineMigration() {
+		// 受管镜像线升级后立刻规划一次网关协调，让存量节点从旧 nginx 镜像
+		// 收敛到 OpenResty，并重新下发包含新增反代记录的配置；异步执行避免
+		// 阻塞 Panel 启动。
+		go func() {
+			reconcileCtx := logging.With(context.Background(), logging.Context{Module: "facilityapps"})
+			if err := facilitySvc.ReconcileReverseProxy(reconcileCtx); err != nil {
+				logging.From(reconcileCtx).Warn("post image-line migration entrance proxy reconcile failed", zap.Error(err))
+			}
+		}()
+	}
 	logging.From(initCtx).Info("background services started")
 	taskHandler := tasks.NewHandler(taskSvc, taskWorker)
 	taskHandler.SetExternalResolver(applicationSvc.ResolveExecutionManually)

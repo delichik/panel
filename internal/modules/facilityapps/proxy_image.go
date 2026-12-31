@@ -13,6 +13,9 @@ import (
 	"panel/internal/platform/database/models"
 	"panel/internal/platform/database/orm"
 	panelerr "panel/internal/platform/errors"
+	"panel/internal/platform/logging"
+
+	"go.uber.org/zap"
 )
 
 // 入口代理镜像检查/更新（FAC-RP-015）的超时与轮询参数。
@@ -53,6 +56,52 @@ func (s *Service) waitUpdateInterval(ctx context.Context, d time.Duration) error
 		return sleepUpdateInterval(ctx, d)
 	}
 	return s.updateIntervalSleeper(ctx, d)
+}
+
+// managedProxyImageReference 把持久化的镜像引用归一化为当前受管镜像线。
+// 只有当前受管仓库的固定 digest（回滚 pinned）会被保留；旧镜像线标签或其
+// digest（例如从 nginx:1.28-alpine 升级到 OpenResty 后的存量行）都必须回到
+// supportedProxyImage，否则会继续用旧镜像执行新的 OpenResty 命令路径。
+func managedProxyImageReference(reference string) string {
+	reference = strings.TrimSpace(reference)
+	repository := supportedProxyImage
+	if index := strings.Index(repository, ":"); index >= 0 {
+		repository = repository[:index]
+	}
+	if digestFromReference(reference) != "" && strings.HasPrefix(reference, repository+"@") {
+		return reference
+	}
+	return supportedProxyImage
+}
+
+// migrateLegacyProxyImageStates 在 Panel 启动时一次性升级旧镜像线的网关镜像
+// 状态：重置旧引用、digest/回滚/失败退避/版本缓存，下一轮检查即可发现更新。
+// 只改写来自其他镜像仓库的引用，保留当前 OpenResty 镜像线及固定回滚 digest。
+func (s *Service) migrateLegacyProxyImageStates(ctx context.Context) bool {
+	if s == nil || s.db == nil {
+		return false
+	}
+	repository := supportedProxyImage
+	if index := strings.Index(repository, ":"); index >= 0 {
+		repository = repository[:index]
+	}
+	now := formatTime(time.Now().UTC())
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE facility_proxy_image_states
+		SET reference = ?, target_digest = '', observed_digest = '', previous_digest = '',
+		    status = ?, pinned = 0, last_error = '', auto_update_failures = 0,
+		    failed_digest = '', image_version = '', checked_at = ?, updated_at = ?
+		WHERE reference <> '' AND reference <> ? AND reference NOT LIKE ?
+	`, supportedProxyImage, ProxyImageStatusUnknown, now, now, supportedProxyImage, repository+"@%")
+	if err != nil {
+		logging.From(ctx).Warn("migrate legacy entrance proxy image states failed", zap.Error(err))
+		return false
+	}
+	changed, _ := result.RowsAffected()
+	if changed > 0 {
+		logging.From(ctx).Info("migrated legacy entrance proxy image states", zap.Int64("count", changed))
+	}
+	return changed > 0
 }
 
 // proxyImageUpdateInterval 把设施设置解析成滚动更新间隔；resolved() 已把越界
@@ -441,7 +490,7 @@ func (s *Service) runProxyImageCheck(ctx context.Context, reporter proxyImageRep
 			if stateErr != nil {
 				continue
 			}
-			state.Reference = reference
+			state.Reference = managedProxyImageReference(state.Reference)
 			state.LastError = resolveErr.Error()
 			state.CheckedAt = now
 			state.UpdatedAt = now
@@ -467,9 +516,7 @@ func (s *Service) runProxyImageCheck(ctx context.Context, reporter proxyImageRep
 			reporter.logf("%s: load image state failed: %v", serverID, stateErr)
 			continue
 		}
-		if strings.TrimSpace(state.Reference) == "" {
-			state.Reference = reference
-		}
+		state.Reference = managedProxyImageReference(state.Reference)
 		state.CheckedAt = now
 		state.UpdatedAt = now
 		observed, observeErr := s.observedProxyImageDigest(ctx, serverID)
@@ -801,11 +848,9 @@ func (s *Service) rolloutProxyImageOnServer(ctx context.Context, serverID string
 		_ = s.saveProxyImageState(context.WithoutCancel(ctx), state)
 		return err
 	}
-	reference := strings.TrimSpace(state.Reference)
-	if reference == "" || digestFromReference(reference) != "" {
-		// 回滚会把引用固定在 digest 上；普通更新/恢复自动更新回到受管标签线。
-		reference = supportedProxyImage
-	}
+	// 回滚会把引用固定在当前镜像线的 digest 上；旧镜像线引用与普通更新都
+	// 回到受管标签线。
+	reference := managedProxyImageReference(state.Reference)
 	endpoint, err := s.agentEndpoint(ctx, serverID)
 	if err != nil {
 		return fail(state, err)

@@ -570,7 +570,8 @@
   - 小版本自动：受管标签线内 digest 变化即自动更新；跨 minor/major 不自动（仅 Panel 发布显式改线）；P1 预检 `/usr/local/openresty/nginx/sbin/nginx -v`（解析 `openresty/x.y.z` 或 `nginx/x.y.z`）版本线不符时拒绝。
   - **回滚/pinned（P1）**：`POST .../image/rollback`（`{serverIds?,confirm:true,digest?}`，digest 缺省取该节点 previous_digest）走同一预拉取→切换→校验流程；成功后节点 `pinned=true`、自动更新暂停；`POST .../image/resume` 清除 pinned 并恢复自动更新；无 previous digest/非网关/缺确认返回稳定错误。
   - **失败退避（P1）**：同一目标 digest 自动更新连续失败达 3 次后暂停该节点自动更新（状态投影含失败次数与失败 digest），手动检查/更新/回滚成功后清零并可再次自动更新。
-  - **实际版本展示（P2）**：检查任务通过 Agent 在运行容器内执行 `/usr/local/openresty/nginx/sbin/nginx -v`（RuntimeStatus 可选版本命令）采集实际网关版本并持久化到 `facility_proxy_image_states.image_version`；GET 的 `image` 投影按网关返回 `imageVersion`（聚合取首个非空），前端在镜像卡片与逐网关行展示；采集失败/旧 Agent 为空显示不可用，不得伪造版本。
+  - **镜像线升级迁移**：受管镜像线（如 `nginx:1.28-alpine` → `openresty/openresty:1.27.1.2-alpine`）切换后，Panel 启动时把 `facility_proxy_image_states` 中来自旧镜像仓库的非空引用统一重置为当前受管标签线，清空旧 target/observed/previous digest、pinned、失败退避与版本缓存并置 `unknown`，不得继续用旧镜像执行新命令路径；仅保留当前 OpenResty 仓库的固定回滚 digest。发生迁移时 Panel 在后台服务启动后自动规划一次入口网关协调，将存量节点收敛到新镜像线并重新下发当前路由配置。已存在的应用反代路由保存/提交仍需按编辑合同调用 follow-up `deploy/stop`，由 `deploy` 同时触发入口网关协调并重载路由。
+  - **实际版本展示（P2）**：检查任务通过 Agent 在运行容器内执行 `<受管 nginx 二进制> -v`（RuntimeStatus 可选版本命令）采集实际网关版本并持久化到 `facility_proxy_image_states.image_version`；GET 的 `image` 投影按网关返回 `imageVersion`（聚合取首个非空），前端在镜像卡片与逐网关行展示；采集失败/旧 Agent 为空显示不可用，不得伪造版本。
 - **失败**：registry 不可达/超时软失败（保留旧状态与错误，不伪造最新）；节点离线/Agent 不兼容/容器缺失为 unknown 并带原因；拉取失败旧容器继续服务；更新失败保留错误与节点容器证据，不把失败显示为最新；不得在 GET 中触发远端调用。Panel 的 digest 解析可按 `SET-RUN-024` 配置仓库/镜像主机（仍走 `/v2/<repo>/manifests/<tag>`，Bearer 流程不变）；该配置只影响 Panel 出口检查，不改写镜像引用，也不改变节点 Docker 拉取。
 - **不变量**：每节点 target digest 只影响该节点 spec hash；不得引入用户可编辑镜像；手动更新不受对象开关限制；自动更新必须同时满足全局设置开关、计划时间与 `imageAutoUpdateEnabled`；成功路径不得形成自我触发循环。
 - **边界**：无网关、无证书/离线、并发检查/更新（互斥或去重）、重复触发幂等、旧库无状态行（首次检查补齐）、P1 回滚到 previous digest 后 pinned 暂停自动更新。

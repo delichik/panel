@@ -40,6 +40,7 @@ import { useErrorDialog } from '@/components/ui/errorDialog';
 import { AppErrorInfoBar } from './AppErrorNotice';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
+import { applyCommittedApplication } from './commitApply';
 import type { ReverseProxyConfig } from '@/types/facilityApps';
 import type { StorageShareConfig } from '@/types/facilityApps';
 import {
@@ -722,11 +723,25 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
       } else {
         baselineRef.current = JSON.stringify(draftRef.current);
       }
+      // edit-session commit only persists configuration. Per the application
+      // edit contract, request runtime convergence (and reverse-proxy reload
+      // for route-only changes) through the follow-up deploy/stop endpoint.
+      let applied = Boolean(result.applyRequested);
+      let applyError: unknown = null;
+      if (committed) {
+        try {
+          applied = await applyCommittedApplication(applicationsApi, committed.id, result);
+        } catch (error) {
+          applyError = error;
+        }
+      }
       setErrors({});
       setPreview(null);
       setStage('idle');
       setSaving(false);
-      const applied = Boolean(result.applyRequested || result.applyAction);
+      if (applyError) {
+        notifyError(t('common.operationFailed'), applyError);
+      }
       toast.success(t(applied ? 'applicationsPage.committedAndApplied' : 'applicationsPage.committed'));
       onDone(committed?.id ?? applicationId);
     } catch (error) {

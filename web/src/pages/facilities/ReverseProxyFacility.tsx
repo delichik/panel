@@ -1752,22 +1752,27 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
               { value: 'settings', label: t(TAB_KEYS.settings), icon: <Settings2 size={15} aria-hidden="true" /> },
             ]}
           />
-          {tab === 'proxy' ? (
-            <ProxyTab key={config.version} config={config} plane={plane} servers={servers} canManage={canManage} onReload={reload} />
-          ) : null}
-          {tab === 'configs' ? (
-            <ConfigsTab
-              config={config}
-              records={records}
-              canManage={canManage}
-              onReload={reload}
-              onEdit={(recordId) => setEditor({ recordId })}
-              onAdd={() => setEditor({ recordId: '' })}
-            />
-          ) : null}
-          {tab === 'dns' ? <DnsTab config={config} canManage={canManage} onReload={reload} /> : null}
-          {tab === 'security' ? <ReverseProxySecurityTab config={config} canManage={canManage} onReload={reload} /> : null}
-          {tab === 'settings' ? <SettingsTab config={config} servers={servers} canManage={canManage} onReload={reload} /> : null}
+          {/* The facility dialog body clips overflow on desktop; each active tab
+              owns its own vertical scroll so tall content (security, settings,
+              many config records) stays reachable while the tab bar stays put. */}
+          <div className="fac-scroll fac-rp-tab-panel">
+            {tab === 'proxy' ? (
+              <ProxyTab key={config.version} config={config} plane={plane} servers={servers} canManage={canManage} onReload={reload} />
+            ) : null}
+            {tab === 'configs' ? (
+              <ConfigsTab
+                config={config}
+                records={records}
+                canManage={canManage}
+                onReload={reload}
+                onEdit={(recordId) => setEditor({ recordId })}
+                onAdd={() => setEditor({ recordId: '' })}
+              />
+            ) : null}
+            {tab === 'dns' ? <DnsTab config={config} canManage={canManage} onReload={reload} /> : null}
+            {tab === 'security' ? <ReverseProxySecurityTab config={config} canManage={canManage} onReload={reload} /> : null}
+            {tab === 'settings' ? <SettingsTab config={config} servers={servers} canManage={canManage} onReload={reload} /> : null}
+          </div>
         </div>
       ) : null}
     </FacilityLayout>
