@@ -877,6 +877,11 @@ export function saveMockFacilitySettings(input: FacilitySettingsSaveInput): Reve
       serverTokens: input.serverTokens === 'on' ? 'on' : 'off',
       clientMaxBodySize: (input.clientMaxBodySize ?? '').trim() || '50m',
       tlsMinVersion: input.tlsMinVersion === '1.3' ? '1.3' : '1.2',
+      securityHeaders: input.securityHeaders ?? current.securityHeaders,
+      rateLimit: input.rateLimit ?? current.rateLimit,
+      realIp: input.realIp ?? current.realIp,
+      ipAccess: input.ipAccess ?? current.ipAccess,
+      threatDetection: input.threatDetection ?? current.threatDetection,
     },
     updatedAt: now,
   };

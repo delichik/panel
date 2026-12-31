@@ -106,7 +106,7 @@ import {
   uploadAppFile,
 } from './applications';
 import type { ApplicationEditSession } from '@/types/applications';
-import type { FacilityRouteDomain, FacilitySettingsSaveInput, ProxyImageRollbackInput, ProxyImageUpdateInput, ProxyPlaneSaveInput } from '@/types/facilityApps';
+import type { CreateProxyIpBanInput, FacilityRouteDomain, FacilitySettingsSaveInput, ProxyImageRollbackInput, ProxyImageUpdateInput, ProxyPlaneSaveInput } from '@/types/facilityApps';
 import type { KeyAssetDto, SystemCertificateDto } from '@/types/keyAssets';
 import type { UfwAllowInput } from '@/types/security';
 import {
@@ -114,6 +114,14 @@ import {
   mockDeleteUfwRule,
   mockUfwState,
 } from './security';
+import {
+  clearMockSecurityEvents,
+  createMockSecurityBan,
+  deleteMockSecurityBan,
+  listMockSecurityBans,
+  listMockSecurityEvents,
+  setMockSecurityEventIgnored,
+} from './proxySecurity';
 import {
   mockContainerAction,
   mockContainerLogs,
@@ -1121,6 +1129,40 @@ export function installMockApi(options: InstallMockApiOptions = {}) {
     }
 
     if (url.pathname === '/api/v1/facility-apps/reverse-proxy' && method(init) === 'GET') return json(mockFacility);
+    if (url.pathname === '/api/v1/facility-apps/reverse-proxy/security/events') {
+      if (method(init) === 'GET') {
+        const limit = Number(url.searchParams.get('limit') ?? '');
+        return json(listMockSecurityEvents({
+          category: url.searchParams.get('category') || undefined,
+          serverId: url.searchParams.get('serverId') || undefined,
+          includeIgnored: url.searchParams.get('includeIgnored') === 'true',
+          ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+        }));
+      }
+      if (method(init) === 'DELETE') {
+        clearMockSecurityEvents(url.searchParams.get('category') || undefined);
+        return json({ ok: true });
+      }
+    }
+    const securityIgnoreMatch = url.pathname.match(/^\/api\/v1\/facility-apps\/reverse-proxy\/security\/events\/([^/]+)\/ignore$/);
+    if (securityIgnoreMatch && method(init) === 'POST') {
+      const input = await body<{ ignored?: boolean }>(init);
+      const updated = setMockSecurityEventIgnored(decodeURIComponent(securityIgnoreMatch[1]), Boolean(input?.ignored));
+      return updated ? json({ ok: true }) : error('proxy_security_event_not_found', 'Security event was not found.', 404);
+    }
+    if (url.pathname === '/api/v1/facility-apps/reverse-proxy/security/bans') {
+      if (method(init) === 'GET') return json(listMockSecurityBans());
+      if (method(init) === 'POST') {
+        const input = await body<CreateProxyIpBanInput>(init);
+        if (!input?.ipCidr?.trim()) return error('proxy_security_ip_invalid', 'IP or CIDR is required.', 422);
+        return json(createMockSecurityBan(input), 201);
+      }
+    }
+    const securityBanMatch = url.pathname.match(/^\/api\/v1\/facility-apps\/reverse-proxy\/security\/bans\/([^/]+)$/);
+    if (securityBanMatch && method(init) === 'DELETE') {
+      const deleted = deleteMockSecurityBan(decodeURIComponent(securityBanMatch[1]));
+      return deleted ? json({ ok: true }) : error('proxy_security_ban_not_found', 'Security ban was not found.', 404);
+    }
     if (url.pathname === '/api/v1/facility-apps/reverse-proxy/settings' && method(init) === 'PUT') {
       const input = await body<FacilitySettingsSaveInput>(init);
       if (input.httpPortMode !== 'serve' && input.httpPortMode !== 'redirect') {
