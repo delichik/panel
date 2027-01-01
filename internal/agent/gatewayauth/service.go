@@ -3,6 +3,8 @@ package gatewayauth
 import (
 	"context"
 	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,14 +18,16 @@ import (
 // parsedConfig is an immutable, validated policy snapshot. ApplyConfig swaps
 // the pointer so in-flight requests can keep using the previous snapshot.
 type parsedConfig struct {
-	policyHash        string
-	routes            map[string]Route
-	keys              map[string]*rsa.PublicKey
-	revoked           map[string]struct{}
-	applied           []AppliedVersion
-	panelAuthorizeURL string
-	panelTimeUnix     int64
-	clockSkewExceeded bool
+	policyHash               string
+	routes                   map[string]Route
+	keys                     map[string]*rsa.PublicKey
+	revoked                  map[string]struct{}
+	applied                  []AppliedVersion
+	panelAuthorizeURL        string
+	panelTimeUnix            int64
+	clockSkewExceeded        bool
+	serviceTokens            map[string]ServiceToken
+	serviceTokenOfflineGrace time.Duration
 }
 
 type pendingResult struct {
@@ -333,6 +337,27 @@ func (s *Service) verifyRequest(r *http.Request) (int, string) {
 	if !ok {
 		return http.StatusServiceUnavailable, ""
 	}
+	now := s.nowTime()
+	if headerToken := strings.TrimSpace(r.Header.Get(ServiceTokenHeader)); headerToken != "" {
+		if !connected {
+			if cfg.serviceTokenOfflineGrace <= 0 || disconnectedAt.IsZero() || now.After(disconnectedAt.Add(cfg.serviceTokenOfflineGrace)) {
+				return http.StatusServiceUnavailable, ""
+			}
+		}
+		sum := sha256.Sum256([]byte(headerToken))
+		pol, ok := cfg.serviceTokens[hex.EncodeToString(sum[:])]
+		if !ok || pol.Domain != domain {
+			return http.StatusForbidden, ""
+		}
+		if pol.ExpiresAtUnix > 0 && now.Unix() >= pol.ExpiresAtUnix {
+			return http.StatusForbidden, ""
+		}
+		cookies := parseRequestCookies(r.Header.Values("Cookie"))
+		if cookies.duplicate || cookies.tooMany {
+			return http.StatusForbidden, ""
+		}
+		return http.StatusNoContent, cookies.upstreamCookie()
+	}
 	if !originAllowedForRequest(r, domain) {
 		return http.StatusUnauthorized, ""
 	}
@@ -344,7 +369,6 @@ func (s *Service) verifyRequest(r *http.Request) (int, string) {
 	if !ok || token == "" {
 		return http.StatusUnauthorized, ""
 	}
-	now := s.nowTime()
 	if !connected {
 		if route.StrictOffline || disconnectedAt.IsZero() {
 			return http.StatusServiceUnavailable, ""
@@ -410,6 +434,26 @@ func parseConfig(input Config) (*parsedConfig, error) {
 	for _, jti := range input.RevokedJTIs {
 		if jti != "" {
 			out.revoked[jti] = struct{}{}
+		}
+	}
+	out.serviceTokens = make(map[string]ServiceToken, len(input.ServiceTokens))
+	if input.ServiceTokenOfflineGraceSeconds > 0 {
+		out.serviceTokenOfflineGrace = time.Duration(input.ServiceTokenOfflineGraceSeconds) * time.Second
+	}
+	for _, item := range input.ServiceTokens {
+		domain := NormalizeDomain(item.Domain)
+		hash := strings.TrimSpace(item.TokenHash)
+		if _, ok := out.routes[domain]; !ok || hash == "" {
+			return nil, fmt.Errorf("invalid gateway auth service token %q", item.ID)
+		}
+		if _, exists := out.serviceTokens[hash]; exists {
+			return nil, fmt.Errorf("duplicate gateway auth service token hash")
+		}
+		out.serviceTokens[hash] = ServiceToken{
+			ID:            strings.TrimSpace(item.ID),
+			Domain:        domain,
+			TokenHash:     hash,
+			ExpiresAtUnix: item.ExpiresAtUnix,
 		}
 	}
 	if out.panelAuthorizeURL != "" {

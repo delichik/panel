@@ -32,6 +32,7 @@ import { useSessionStore } from '@/stores/session';
 import { formatCountdown, formatDateTime, remainingSeconds } from '@/utils/datetime';
 import '@/pages/settings/settings.css';
 import './account.css';
+import ServiceTokensSection from './ServiceTokensSection';
 
 type CredentialScope = 'readonly' | 'readwrite';
 
@@ -503,6 +504,10 @@ export default function AccountPage() {
               </>
             )}
           </SettingsSection>
+
+          {!isTempCredential && session.can('facilities.manage') ? (
+            <ServiceTokensSection />
+          ) : null}
         </div>
       </PageBody>
 

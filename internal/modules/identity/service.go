@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"panel/internal/modules/gatewayauth"
 	"panel/internal/modules/identity/permissioncatalog"
 	"panel/internal/modules/settings"
 	"panel/internal/platform/cache"
@@ -58,6 +59,7 @@ type Service struct {
 	lastUsedSeen         map[string]time.Time
 	lastUsedRunning      bool
 	sessionLifecycleHook SessionLifecycleHook
+	serviceTokenEntries  gatewayauth.ServiceTokenEntrySource
 }
 
 // Option 调整 Service 的可选依赖。

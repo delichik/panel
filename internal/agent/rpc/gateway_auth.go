@@ -14,10 +14,11 @@ func gatewayAuthConfigFromPB(cfg *agentpb.AgentGatewayAuthConfig) agentgatewayau
 		return agentgatewayauth.Config{}
 	}
 	out := agentgatewayauth.Config{
-		PolicyHash:        cfg.PolicyHash,
-		RevokedJTIs:       append([]string(nil), cfg.RevokedJtis...),
-		PanelTimeUnix:     cfg.PanelTimeUnix,
-		PanelAuthorizeURL: cfg.PanelAuthorizeUrl,
+		PolicyHash:                      cfg.PolicyHash,
+		RevokedJTIs:                     append([]string(nil), cfg.RevokedJtis...),
+		PanelTimeUnix:                   cfg.PanelTimeUnix,
+		PanelAuthorizeURL:               cfg.PanelAuthorizeUrl,
+		ServiceTokenOfflineGraceSeconds: cfg.ServiceTokenOfflineGraceSeconds,
 	}
 	for _, route := range cfg.Routes {
 		if route == nil {
@@ -37,6 +38,17 @@ func gatewayAuthConfigFromPB(cfg *agentpb.AgentGatewayAuthConfig) agentgatewayau
 		out.Keys = append(out.Keys, agentgatewayauth.Key{
 			KID:          key.Kid,
 			PublicKeyPEM: key.PublicKeyPem,
+		})
+	}
+	for _, token := range cfg.ServiceTokens {
+		if token == nil {
+			continue
+		}
+		out.ServiceTokens = append(out.ServiceTokens, agentgatewayauth.ServiceToken{
+			ID:            token.Id,
+			Domain:        token.Domain,
+			TokenHash:     token.TokenHash,
+			ExpiresAtUnix: token.ExpiresAtUnix,
 		})
 	}
 	return out

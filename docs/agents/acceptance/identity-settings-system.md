@@ -106,7 +106,7 @@
 - `ID-EVD-001`：除登录、会话、公开品牌与公开外观外，上述 API 未认证均返回 401；强制改密状态的权限矩阵必须由后端集成测试覆盖。
 - `ID-EVD-002`：账户、nonce、JWT secret和 runtime settings 位于 AppDB；进程重启后账户、设置和主动注销效果必须保持，登录失败计数可重置。
 - `ID-EVD-003`：账户修改、JWT secret 更新和设置更新的失败用例必须验证旧值仍可读取；成功用例必须验证旧 token 失效或继续有效的精确边界。
-- `ID-EVD-004`：路由验收必须覆盖 `POST /auth/login|logout|account|jwt-secret`、`GET /auth/session`、`GET /setup/status`、`POST /setup`、`GET /permissions`、`GET/POST /users`、`GET/PATCH/DELETE /users/{id}`、`POST /users/{id}/password|logout`、`GET/POST /roles`、`GET/PATCH/DELETE /roles/{id}`、`GET/POST /access-credentials`、`DELETE /access-credentials/{id}`、`GET /settings/runtime`、`PUT /settings/runtime/general|security|certificates|agent|branding|auto-update|backups|webdav|image-registry|events`、`POST /settings/runtime/auto-update/run`、`GET/PUT /settings/server-variables`、`GET/PUT /settings/appearance`、`POST/DELETE /settings/appearance/background`、`GET /settings/appearance/background/content`、`GET /settings/public-branding`、`GET /settings/public-appearance` 和 `GET /system/version`，且与路由清单（`routes_manifest_test.go` 的 `wantCount=246` 基线）及前端 typed client 一致。`GET /api/v1/gateway-auth/authorize` 作为仅凭路径受限 SSO Cookie 的公开授权入口单列，不纳入 Bearer 鉴权路由但计入 API 路由清单。
+- `ID-EVD-004`：路由验收必须覆盖 `POST /auth/login|logout|account|jwt-secret`、`GET /auth/session`、`GET /setup/status`、`POST /setup`、`GET /permissions`、`GET/POST /users`、`GET/PATCH/DELETE /users/{id}`、`POST /users/{id}/password|logout`、`GET/POST /roles`、`GET/PATCH/DELETE /roles/{id}`、`GET/POST /access-credentials`、`DELETE /access-credentials/{id}`、`GET/POST /gateway-auth/service-tokens`、`GET /gateway-auth/service-tokens/entries`、`DELETE /gateway-auth/service-tokens/{id}`、`GET /settings/runtime`、`PUT /settings/runtime/general|security|certificates|agent|branding|auto-update|backups|webdav|image-registry|events`、`POST /settings/runtime/auto-update/run`、`GET/PUT /settings/server-variables`、`GET/PUT /settings/appearance`、`POST/DELETE /settings/appearance/background`、`GET /settings/appearance/background/content`、`GET /settings/public-branding`、`GET /settings/public-appearance` 和 `GET /system/version`，且与路由清单（`routes_manifest_test.go` 的 `wantCount=250` 基线）及前端 typed client 一致。`GET /api/v1/gateway-auth/authorize` 作为仅凭路径受限 SSO Cookie 的公开授权入口单列，不纳入 Bearer 鉴权路由但计入 API 路由清单。
 
 ## 9. 多用户、角色与权限
 
@@ -130,9 +130,9 @@
 - `ID-PERM-004`：内置管理员隐式拥有目录全部权限；自定义用户只拥有角色并集；权限目录新增权限时内置管理员自动获得。
 - `ID-PERM-005`：每个权限在目录中至少声明一条 UI 映射（page/kind/target/effect），可交互类型（button/menu/field/column/tab/dialog/mask）必须声明稳定 `anchor`；React 源码中的 `data-perm-anchor` 与目录 anchor 必须双向一致，由 `internal/modules/identity/catalog_ui_test.go` 强制。
 
-## 10. 临时访问凭据
+## 10. 令牌管理（临时身份令牌与服务访问令牌）
 
-- `ID-CRED-001`：`GET /api/v1/access-credentials` 返回当前用户的临时访问凭据列表（不含 token 明文，含可选备注 `note`、所属/代替用户 `username`/`displayName`、`allowManagement`、`allowSecrets`、`canRevealToken`、到期时间与状态 active/revoked）；查询时自动删除已过期记录。
+- `ID-CRED-001`：`GET /api/v1/access-credentials` 返回当前用户的临时身份令牌列表（原临时访问凭据，不含 token 明文，含可选备注 `note`、所属/代替用户 `username`/`displayName`、`allowManagement`、`allowSecrets`、`canRevealToken`、到期时间与状态 active/revoked）；查询时自动删除已过期记录。
 - `ID-CRED-002`：`POST /api/v1/access-credentials` 仅接受交互式会话（拒绝临时访问凭据自身调用）；移除必填名称改为可选备注 `note`（最多 200 字符）；`expiresInSeconds` 60..7200（最长 2 小时），默认 900；`scope` 只能 readonly/readwrite，默认 readonly；readonly 时拒绝 `allowManagement=true`；支持 `allowSecrets`（默认 `false`，控制该临时凭据是否继承密码/密钥读取权限）；每人最多 10 个有效凭据；响应 201 返回明文 token，`Cache-Control: no-store`。
 - `ID-CRED-003`：`GET /api/v1/access-credentials/{id}/token` 仅接受交互式会话（拒绝临时访问凭据自身调用），允许本人重复查看活跃且已加密存储的临时访问凭据明文 token（`Cache-Control: no-store`）；`DELETE /api/v1/access-credentials/{id}` 撤销本人凭据，持有 `access.credentials.manage` 可撤销他人凭据，撤销后立即失效且不可再查看 token。
 - `ID-CRED-004`：临时访问凭据使用不透明 `pac_` token，服务端保存 SHA-256（用于鉴权查找）、展示前缀与 `secretstore` XChaCha20-Poly1305 密文（用于本人重复查看）；校验 token、未撤销、未过期、用户 active、用户代数一致；失败统一 401；发现已过期时立即删除记录；后台定时清理任务周期性清理全表过期凭据。
@@ -140,6 +140,7 @@
 - `ID-CRED-006`：凭据硬禁止：创建/续期凭据、查看临时凭据明文（`GET /access-credentials/{id}/token`）、修改密码/用户名、修改 JWT secret、登出；`allowManagement=false` 时另禁止用户/角色管理端点并返回 `403 credential_scope_restricted`；只读凭据调用写权限接口返回 `403 credential_read_only`。
 - `ID-CRED-007`：到期或撤销后 JWT/凭据均不可再用；用户登出、改密、重置密码、禁用等递增用户代数后，该用户已签发凭据一并失效且不再占用有效配额。
 - `ID-CRED-008`：登录界面支持切换「临时访问凭据」登录，提交 `POST /api/v1/auth/login`（`{credential}`）验证并建立临时会话（受登录限流保护，强制改密用户拒绝凭据登录）；使用临时访问凭据登录期间，全局顶栏与个人账户页实时展示代替用户与剩余倒计时，账户页列表同步展示代替用户与剩余倒计时并在到期时自动刷新移除。
+- `ID-CRED-009`：账户页同一「令牌管理」区域区分临时身份令牌与服务访问令牌；服务访问令牌使用 `smk_` 不透明值、绑定一个受保护入口、支持长期或临时（60 秒..30 天）、仅在创建时显示一次、存哈希、可撤销，需 `facilities.manage` 与常规会话，详细网关校验见 [网关统一认证](gateway-auth.md) `GWA-SVC-001..005`。服务令牌不是 Seamark 会话，不能调用本文件任何管理端点；临时身份令牌也不得用于受保护入口。
 
 ## 11. 初始化与首登改密
 

@@ -27,10 +27,18 @@
 - `GWA-GW-005`：离线宽限默认 5 分钟，敏感入口可配置“断连即拒绝”；离线截止取 JWT `exp` 与“最近一次确认连通 + 宽限”较早者；严格模式在双向流断开时立即拒绝。Panel 失联、Agent 重启与流重连期间不得扩大可用窗口；连接恢复后重新取得策略、公钥与撤销列表再放行。Agent 发现时钟偏差 >30 秒必须告警并拒绝验签，不得自行放宽阈值。验证点：普通宽限/严格断连/exp 取早/断连重连/时钟偏差测试。
 - `GWA-GW-006`：签名密钥在缺少活跃密钥时自动生成（旧 app.db 或密钥/凭证索引表被清空/丢失后可自动重签）；新密钥先以 `pending` 发布公钥，待所有在线且具备 `gateway-auth` 能力的网关节点 ACK 携带该公钥的快照后才切为 `active` 开始签名，旧密钥保留到旧凭证 TTL 之后（无在线目标节点时可直接切签）；未完成切换前旧 active 继续签发，节点未收到新公钥导致的新凭证验证失败保持 fail-closed 并由下一次快照收敛。消息重复、乱序或回滚不得产生未授权放行，也不得让 `auth_ver` 回退或已吊销凭证复活；Agent 对旧/重复策略必须按单调版本与当前快照处理，不能把旧 `ver` 重新写回。验证点：密钥自动重建/轮换确认顺序、乱序重复消息、失效版本回退测试。
 
-## 4. 数据与迁移
+## 4. 单入口服务访问令牌
 
-- `GWA-DATA-001`：`reverse_proxy_routes` 追加 `auth_enabled`（NOT NULL DEFAULT 0）、`auth_ver`（NOT NULL DEFAULT 1）、`auth_strict_offline`（NOT NULL DEFAULT 0）；app.db 新增 `gateway_auth_tokens` 与 `gateway_auth_signing_keys` 两表（产品决策：随 app.db 与现有系统热备一起保留，不放入 security.db）。两模型进入 AppModels；旧 alpha 库通过 ORM AutoMigrate 增列/建表，旧行默认关闭认证且 `auth_ver=1`，不要求重建库，不改写既有路由字段。若中间开发库曾在 security.db 创建同名表，则由“只保留已知表”裁剪清理，新表为空并自动重建密钥、用户重访重签。密钥密文使用既有秘密存储主密钥，密文/私钥/原始 JWT 永不进入 API 响应、日志或普通导出；短期事务与授权码只在内存，不因 app.db 热备而持久化。验证点：models 表清单/表数、旧 schema 升级测试、迁移默认值、无秘密泄漏测试。
+- `GWA-SVC-001`：令牌管理提供长期/临时服务访问令牌。创建时必须选择一个当前开启平台访问认证的入口域名（设施域名或应用反代），令牌只绑定该入口，不限制入口内路径与 HTTP 方法；不能登录 Seamark、不能访问管理 API、不能访问其他入口。`POST /api/v1/gateway-auth/service-tokens` 仅接受拥有 `facilities.manage` 的常规会话（拒绝临时身份令牌自身调用），长期令牌不过期，临时令牌有效期 60 秒..30 天；每人最多 50 个有效令牌；原始令牌仅在创建响应显示一次，列表不回显。
+- `GWA-SVC-002`：服务令牌使用不透明 `smk_` 前缀 + 32 字节随机值；数据库只保存 SHA-256 哈希与展示前缀，不保存可还原明文。`GET /api/v1/gateway-auth/service-tokens` 只返回本人令牌（备注、绑定入口、前缀、长期/临时、到期/撤销状态、入口是否仍受保护）；`GET .../entries` 返回可选受保护入口；`DELETE .../{id}` 仅可撤销本人令牌，重复撤销幂等。创建者账号被禁用/删除、入口关闭认证或移除后令牌不得继续生效。
+- `GWA-SVC-003`：应用端通过 `X-Seamark-Service-Token: smk_...` 访问绑定入口；任意路径和方法均可，不要求浏览器 SSO Cookie、不触发登录跳转。Agent 仅在策略快照包含该令牌哈希、域名与入口匹配、未撤销、未过期且创建者 active 时返回 204；Header 必须被业务代理 location 在转发给源站前清除，不得进入业务容器或日志。令牌无效、过期或跨入口使用时返回 403，不得回退到 SSO 登录；Agent 仍过滤客户端携带的 `__Host-PGW-*` Cookie 并过滤上游同名 `Set-Cookie`。
+- `GWA-SVC-004`：Panel 快照按网关实际 serve 的受保护入口裁剪携带服务令牌哈希与到期时间，并携带全局 `serviceTokenOfflineGraceSeconds`；策略哈希必须包含服务令牌集合、到期时间与离线宽限，撤销/过期/修改宽限后下一份快照生效。入口代理全局设置 `serviceTokenOfflineGraceSeconds`（0..3600，默认 0）持久化在 `facility_app_configs.settings_json`：0 表示 Panel 报告流断开后立即拒绝全部服务令牌请求（503 fail-closed）；大于 0 时仅在断连起该宽限内允许缓存令牌，超时或重连重新取快照前仍拒绝。该设置不影响浏览器 SSO 的入口级离线策略。
+- `GWA-SVC-005`：账户页令牌管理同时展示「服务访问令牌」和「临时身份令牌」。服务访问令牌区仅对拥有 `facilities.manage` 的常规会话显示，支持选择受保护入口、长期/临时有效期、创建后一次性复制（X-Seamark-Service-Token Header 提示）与确认撤销；入口选择只包含当前开启平台认证的入口，历史令牌的入口不可用时标注。临时身份令牌保留现有 `pac_` 行为、最长 2 小时、默认只读、不获得 SSO Cookie；复制/创建/撤销失败使用既有就地或全局错误反馈。验证点：服务令牌服务/处理器测试、Agent 合法/跨入口/过期/撤销/离线宽限测试、Nginx 去头渲染断言、前端组件测试。
 
-## 5. 管理界面
+## 5. 数据与迁移
+
+- `GWA-DATA-001`：`reverse_proxy_routes` 追加 `auth_enabled`（NOT NULL DEFAULT 0）、`auth_ver`（NOT NULL DEFAULT 1）、`auth_strict_offline`（NOT NULL DEFAULT 0）；app.db 新增 `gateway_auth_tokens`、`gateway_auth_signing_keys` 与 `gateway_auth_service_tokens` 三表（产品决策：随 app.db 与现有系统热备一起保留，不放入 security.db），总表数 57（AppDB 49）。三模型进入 AppModels；旧 alpha 库通过 ORM AutoMigrate 增列/建表，旧行默认关闭认证且 `auth_ver=1`，不要求重建库，不改写既有路由字段。若中间开发库曾在 security.db 创建同名表，则由“只保留已知表”裁剪清理，新表为空并自动重建密钥、用户重访重签。服务令牌表只存哈希/前缀/入口/有效期与撤销状态，不存可还原明文。密钥密文使用既有秘密存储主密钥，密文/私钥/原始 JWT 永不进入 API 响应、日志或普通导出；短期事务与授权码只在内存，不因 app.db 热备而持久化。验证点：models 表清单/表数、旧 schema 升级测试、迁移默认值、无秘密泄漏测试。
+
+## 6. 管理界面
 
 - `GWA-UI-001`：入口代理设施域名记录编辑器与应用程序反代编辑器提供简洁「平台访问认证」区块：`要求平台认证` Switch（默认关；`effectiveHttps=false` 时禁用并提示先启用 HTTPS）、离线策略（默认 5 分钟 / 断连即拒绝）、`使当前域名全部已签发凭证失效`（已有已保存域名才可用，需显式确认；成功后回显递增的 `authVer`）。节点状态列表展示每个网关的已生效/同步中/节点能力不足/离线或落后/失败及原因，仅据本地状态读取，不在 GET 中触发远端调用。普通保存/取消不得意外递增 `authVer`。网关授权被引导到登录页时，已有常规登录会话应自动续接并整页返回授权地址，不重复展示登录表单；临时访问凭证登录在授权目标下明确提示改用账号密码且不得发起授权循环。验证点：前后端字段往返、HTTPS 禁用、失效确认与回显、状态枚举/i18n 渲染、已有会话自动续接与临时凭证提示。

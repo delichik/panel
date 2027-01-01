@@ -244,6 +244,8 @@ export interface FacilitySettings {
   imageAutoUpdateEnabled: boolean;
   /** Seconds to wait between adjacent gateways during a rolling image update (0 = no wait). */
   imageUpdateIntervalSeconds: number;
+  /** Global service-token offline grace in seconds (0 = reject all while Panel is unreachable). */
+  serviceTokenOfflineGraceSeconds?: number;
   /** Advanced single-line nginx directives for the main `http {}` block. */
   customHttpDirectives: string[];
   /** P1 safety parameter: nginx `server_tokens` (default off). */
@@ -267,6 +269,7 @@ export interface FacilitySettingsSaveInput {
   imageAutoUpdateEnabled: boolean;
   /** Seconds to wait between adjacent gateways during a rolling image update (0 = no wait). */
   imageUpdateIntervalSeconds: number;
+  serviceTokenOfflineGraceSeconds: number;
   customHttpDirectives: string[];
   /** P1 safety parameters; always submitted with the settings partition. */
   serverTokens: ProxyServerTokens;

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -195,6 +196,68 @@ func TestVerifyAcceptsValidTokenAndStripsGatewayCookies(t *testing.T) {
 	_, present := recorder.Header()[http.CanonicalHeaderKey(ResponseHeaderUpstreamCookie)]
 	if !present {
 		t.Fatal("X-PGW-Upstream-Cookie header must be present on success")
+	}
+}
+
+func TestVerifyAcceptsServiceTokenForBoundDomainAndRejectsOtherDomains(t *testing.T) {
+	signer := newTestSigner(t)
+	route := defaultRoute()
+	rawToken := "smk_service_token_secret"
+	sum := sha256.Sum256([]byte(rawToken))
+	cfg := configFor(signer, route)
+	otherRoute := route
+	otherRoute.Domain = "other.example.test"
+	otherRoute.CookieName = "__Host-PGW-other0000001"
+	cfg.Routes = append(cfg.Routes, otherRoute)
+	cfg.ServiceTokens = []ServiceToken{{ID: "svc_1", Domain: testDomain, TokenHash: hex.EncodeToString(sum[:])}}
+	service, _, _ := newReadyService(t, cfg)
+	request := gatewayHTTPRequest(http.MethodPost, "http://"+testDomain+"/verify", testDomain,
+		map[string]string{ServiceTokenHeader: rawToken, "Origin": "https://untrusted.example"},
+		"sid=abc; __Host-PGW-noise=drop")
+	recorder := serveHandler(service, request)
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("service token status = %d, want 204", recorder.Code)
+	}
+	if got := recorder.Header().Get(ResponseHeaderUpstreamCookie); got != "sid=abc" {
+		t.Fatalf("upstream cookie = %q, want sid=abc", got)
+	}
+	bad := gatewayHTTPRequest(http.MethodGet, "http://other.example.test/verify", "other.example.test",
+		map[string]string{ServiceTokenHeader: rawToken}, "")
+	if recorder := serveHandler(service, bad); recorder.Code != http.StatusForbidden {
+		t.Fatalf("wrong-domain service token status = %d, want 403", recorder.Code)
+	}
+}
+
+func TestVerifyServiceTokenHasNoOfflineGraceByDefaultAndHonorsConfiguredGrace(t *testing.T) {
+	signer := newTestSigner(t)
+	route := defaultRoute()
+	rawToken := "smk_service_token_offline"
+	sum := sha256.Sum256([]byte(rawToken))
+	cfg := configFor(signer, route)
+	cfg.ServiceTokens = []ServiceToken{{ID: "svc_1", Domain: testDomain, TokenHash: hex.EncodeToString(sum[:])}}
+	service, _, clock := newReadyService(t, cfg)
+	service.mu.Lock()
+	service.connected = false
+	service.disconnectedAt = clock.Now()
+	service.mu.Unlock()
+	request := gatewayHTTPRequest(http.MethodGet, "http://"+testDomain+"/verify", testDomain,
+		map[string]string{ServiceTokenHeader: rawToken}, "")
+	if recorder := serveHandler(service, request); recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("default offline service token status = %d, want 503", recorder.Code)
+	}
+
+	cfg.ServiceTokenOfflineGraceSeconds = 60
+	service, _, clock = newReadyService(t, cfg)
+	service.mu.Lock()
+	service.connected = false
+	service.disconnectedAt = clock.Now()
+	service.mu.Unlock()
+	if recorder := serveHandler(service, request); recorder.Code != http.StatusNoContent {
+		t.Fatalf("within offline grace status = %d, want 204", recorder.Code)
+	}
+	clock.Set(clock.Now().Add(61 * time.Second))
+	if recorder := serveHandler(service, request); recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("after offline grace status = %d, want 503", recorder.Code)
 	}
 }
 

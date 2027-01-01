@@ -49,6 +49,9 @@ func TestFacilityProxySettingsP1DefaultsAndValidation(t *testing.T) {
 	if defaults.ServerTokens != ServerTokensOff || defaults.ClientMaxBodySize != "50m" || defaults.TLSMinVersion != TLSMinVersion12 {
 		t.Fatalf("P1 defaults = %#v", defaults)
 	}
+	if defaults.ServiceTokenOfflineGraceSeconds != 0 {
+		t.Fatalf("service token offline grace default = %d, want 0", defaults.ServiceTokenOfflineGraceSeconds)
+	}
 	// 零值设置（旧配置/测试直接构造）必须解析为默认值。
 	resolved := FacilityProxySettings{}.resolved()
 	if resolved.ServerTokens != ServerTokensOff || resolved.ClientMaxBodySize != "50m" || resolved.TLSMinVersion != TLSMinVersion12 {
@@ -72,6 +75,8 @@ func TestFacilityProxySettingsP1DefaultsAndValidation(t *testing.T) {
 		{FacilityProxySettings{ClientMaxBodySize: "50mb"}, "facility_client_max_body_size_invalid"},
 		{FacilityProxySettings{ClientMaxBodySize: "-1m"}, "facility_client_max_body_size_invalid"},
 		{FacilityProxySettings{TLSMinVersion: "1.1"}, "facility_tls_min_version_invalid"},
+		{FacilityProxySettings{ServiceTokenOfflineGraceSeconds: -1}, "facility_service_token_offline_grace_invalid"},
+		{FacilityProxySettings{ServiceTokenOfflineGraceSeconds: maxServiceTokenOfflineGraceSeconds + 1}, "facility_service_token_offline_grace_invalid"},
 	}
 	for _, tc := range cases {
 		if _, err := normalizeFacilityProxySettings(tc.settings); err == nil {

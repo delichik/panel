@@ -23,7 +23,7 @@ func AppModels() []any {
 		&KeyAsset{}, &RuntimeSetting{}, &AppearanceSetting{}, &AuthState{},
 		&BackupRecord{},
 		&User{}, &Role{}, &RolePermission{}, &UserRole{}, &AccessCredential{}, &Task{}, &TaskStep{},
-		&GatewayAuthSigningKey{}, &GatewayAuthToken{},
+		&GatewayAuthSigningKey{}, &GatewayAuthToken{}, &GatewayAuthServiceToken{},
 	}
 }
 

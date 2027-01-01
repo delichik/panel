@@ -10,6 +10,8 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- **单入口服务访问令牌（2027-01-01，跨后端 API/AppDB/Agent protobuf/OpenResty 渲染/前端/设置 + 验收与 i18n 文档）**：账户「令牌管理」新增单入口服务访问令牌（长期/临时，绑定一个受平台认证保护的入口，`smk_` 不透明值只存哈希并只显示一次），保留原 `pac_` 临时访问凭据并改称临时身份令牌。新增 4 条 `GET/POST /api/v1/gateway-auth/service-tokens`、`GET .../entries`、`DELETE .../{id}`（主 Panel method/path **246 → 250**），新增 AppDB 表 `gateway_auth_service_tokens`（ORM **56 → 57**，AppDB **48 → 49**），`FacilityProxySettings` 新增 `serviceTokenOfflineGraceSeconds`（0..3600，默认 0=失联立即拒绝全部服务令牌请求）。网关 Agent 校验 `X-Seamark-Service-Token`（绑定入口、未过期/未撤销、创建者 active；任意方法/路径；无 SSO 跳转），转发前删除 Header；快照携带服务令牌哈希与全局离线宽限，策略哈希包含二者。Agent protobuf 增加 `AgentGatewayAuthServiceToken`、`service_tokens` 与 `service_token_offline_grace_seconds`（兼容旧 Agent）。验证：服务令牌服务/Agent/快照/路由清单/models/渲染/前端组件测试，`task build` 与相关 `task test:*`。见 [网关统一认证](gateway-auth.md) `GWA-SVC-001..005`、`GWA-DATA-001`、[身份、设置与系统](identity-settings-system.md) `ID-CRED-009`、[逐页面验收](ui-pages.md) `UI-ACC-006` 与 [多语言翻译状态](../i18n-translation-status.md)。
+
 - **网关 SSO 无感续接（2027-01-01，跨后端会话恢复 + 前端路由 + i18n/验收文档，无新增 API 路由、数据库、后台任务或权限）**：已有常规 Seamark 会话调用 `GET /api/v1/auth/session` 恢复时同步刷新 `__Secure-Panel-SSO` Cookie；网关授权缺少该 Cookie 跳回登录页后，前端识别可用的常规会话并自动整页返回授权地址，不再要求二次输入账号密码。临时访问凭证不获发 SSO Cookie，也不再被送进授权循环，登录页明确提示改用账号密码。补充会话恢复 Cookie、临时凭证不写、自动续接条件与凭据登录处理的回归测试，更新 `GWA-AUTH-001/002`、`ID-SES-010`、`GWA-UI-001` 及前端 i18n 状态。
 
 - **网关 SSO Cookie 前缀修复（2027-01-01，仅后端 Cookie 名 + 验收文档，无 API 路由、数据库、后台任务、权限或前端路由变化）**：`__Host-Panel-SSO` 使用 `Path=/api/v1/gateway-auth/authorize`，违反 `__Host-` 前缀必须 `Path=/` 的浏览器规则，浏览器会拒收 Cookie，导致登录后授权接口反复跳回登录页。改为允许子路径的 `__Secure-Panel-SSO`，保持 host-only、Secure、HttpOnly、SameSite=Lax 与仅授权路径可见；补充前缀/路径兼容断言，更新 `GWA-AUTH-001/002`、`ID-SES-010` 及路由清单。该问题无法由 Go 单元测试发现，需按实际浏览器 Set-Cookie 规则验收。
@@ -309,11 +311,11 @@
 
 ## 4. 持久化基线
 
-当前 ORM 模型按五库隔离声明（AppDB 48 + LogDB 3 + CoordDB 0 + MetricsDB 1 + SecurityDB 4 = **56** 张表）；`Store.Migrate` 在全部迁移步骤末尾执行 `orm.PruneUnknownTables`，仅保留各库已知模型表、`orm_meta`/`orm_migrations`、`sqlite_*` 与统一前缀临时表（`__tmp_*`）。
+当前 ORM 模型按五库隔离声明（AppDB 49 + LogDB 3 + CoordDB 0 + MetricsDB 1 + SecurityDB 4 = **57** 张表）；`Store.Migrate` 在全部迁移步骤末尾执行 `orm.PruneUnknownTables`，仅保留各库已知模型表、`orm_meta`/`orm_migrations`、`sqlite_*` 与统一前缀临时表（`__tmp_*`）。
 
 | 数据库 | 在管表 |
 | --- | --- |
-| app | `credentials`、`servers`、`package_updates`、`package_refreshes`、`image_updates`、`image_refreshes`、`applications`、`application_persistent_locations`、`application_reconcile_states`、`container_observations`、`docker_resource_snapshots`、`application_revisions`、`dns_domains`、`dns_record_snapshots`、`application_edit_sessions`、`application_edit_session_files`、`application_edit_session_operations`、`application_files`、`application_instances`、`facility_app_configs`、`facility_static_assets`、`reverse_proxy_routes`、`facility_proxy_image_states`、`facility_edit_sessions`、`facility_edit_session_assets`、`facility_edit_session_operations`、`storage_share_configs`、`storage_share_partitions`、`network_probe_configs`、`network_probe_results`、`metrics_facility_configs`、`appearance_settings`、`certificates`、`self_signed_certificates`、`key_assets`、`runtime_settings`、`auth_state`、`backup_records`、`users`、`roles`、`role_permissions`、`user_roles`、`access_credentials`、`event_runs`、`event_run_steps`、`gateway_auth_signing_keys`、`gateway_auth_tokens` |
+| app | `credentials`、`servers`、`package_updates`、`package_refreshes`、`image_updates`、`image_refreshes`、`applications`、`application_persistent_locations`、`application_reconcile_states`、`container_observations`、`docker_resource_snapshots`、`application_revisions`、`dns_domains`、`dns_record_snapshots`、`application_edit_sessions`、`application_edit_session_files`、`application_edit_session_operations`、`application_files`、`application_instances`、`facility_app_configs`、`facility_static_assets`、`reverse_proxy_routes`、`facility_proxy_image_states`、`facility_edit_sessions`、`facility_edit_session_assets`、`facility_edit_session_operations`、`storage_share_configs`、`storage_share_partitions`、`network_probe_configs`、`network_probe_results`、`metrics_facility_configs`、`appearance_settings`、`certificates`、`self_signed_certificates`、`key_assets`、`runtime_settings`、`auth_state`、`backup_records`、`users`、`roles`、`role_permissions`、`user_roles`、`access_credentials`、`event_runs`、`event_run_steps`、`gateway_auth_signing_keys`、`gateway_auth_tokens`、`gateway_auth_service_tokens` |
 | log | `events`、`runtime_events`、`key_asset_exports` |
 | coordination | 无业务表 |
 | metrics | `metrics_snapshots` |

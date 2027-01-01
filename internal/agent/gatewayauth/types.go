@@ -44,9 +44,10 @@ const (
 	// DecisionHeader marks responses produced by the gateway-auth login flow.
 	// Nginx logs it via $upstream_http_x_pgw_auth_result so proxy-security can
 	// avoid classifying ordinary 401/login responses as brute-force probing.
-	DecisionHeader               = "X-PGW-Auth-Result"
-	OriginalURIHeader            = "X-Original-URI"
-	OriginalMethodHeader         = "X-Original-Method"
+	DecisionHeader       = "X-PGW-Auth-Result"
+	OriginalURIHeader    = "X-Original-URI"
+	OriginalMethodHeader = "X-Original-Method"
+	ServiceTokenHeader   = "X-Seamark-Service-Token"
 
 	requestKindCreateTransaction = "create_transaction"
 	requestKindRedeemCode        = "redeem_code"
@@ -64,12 +65,22 @@ var (
 // Config is the gateway auth policy snapshot delivered by Panel. It mirrors
 // AgentGatewayAuthConfig.
 type Config struct {
-	PolicyHash        string
-	Routes            []Route
-	Keys              []Key
-	RevokedJTIs       []string
-	PanelTimeUnix     int64
-	PanelAuthorizeURL string
+	PolicyHash                      string
+	Routes                          []Route
+	Keys                            []Key
+	RevokedJTIs                     []string
+	PanelTimeUnix                   int64
+	PanelAuthorizeURL               string
+	ServiceTokens                   []ServiceToken
+	ServiceTokenOfflineGraceSeconds int64
+}
+
+// ServiceToken mirrors AgentGatewayAuthServiceToken (hash only, never the raw token).
+type ServiceToken struct {
+	ID            string
+	Domain        string
+	TokenHash     string
+	ExpiresAtUnix int64
 }
 
 // Route mirrors AgentGatewayAuthRoute.

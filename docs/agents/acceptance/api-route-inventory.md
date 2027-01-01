@@ -253,3 +253,7 @@
 | 232 | `GET` | `/api/v1/gateway-auth/authorize` | [身份、设置与系统](identity-settings-system.md) `ID-SES-010`；[网关统一认证](gateway-auth.md) `GWA-AUTH-002`（仅读取 `__Secure-Panel-SSO`，无 Bearer 鉴权中间件，响应 `no-store`/`no-referrer`） |
 | 233 | `GET` | `/api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/status` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-023`；[网关统一认证](gateway-auth.md) `GWA-UI-001` |
 | 234 | `POST` | `/api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/invalidate` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-023`；[网关统一认证](gateway-auth.md) `GWA-AUTH-006` |
+| 235 | `GET` | `/api/v1/gateway-auth/service-tokens` | [网关统一认证](gateway-auth.md) `GWA-SVC-002`；[身份、设置与系统](identity-settings-system.md) `ID-CRED-009` |
+| 236 | `GET` | `/api/v1/gateway-auth/service-tokens/entries` | [网关统一认证](gateway-auth.md) `GWA-SVC-001/002` |
+| 237 | `POST` | `/api/v1/gateway-auth/service-tokens` | [网关统一认证](gateway-auth.md) `GWA-SVC-001/002` |
+| 238 | `DELETE` | `/api/v1/gateway-auth/service-tokens/{id}` | [网关统一认证](gateway-auth.md) `GWA-SVC-002` |

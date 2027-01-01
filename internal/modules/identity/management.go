@@ -249,6 +249,9 @@ func (s *Service) DeleteUser(ctx context.Context, actorID, userID string) error 
 		if _, err := orm.RawExec(ctx, tx, `DELETE FROM access_credentials WHERE user_id = ?`, userID); err != nil {
 			return err
 		}
+		if _, err := orm.RawExec(ctx, tx, `DELETE FROM gateway_auth_service_tokens WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
 		if err := orm.New(tx).From("user_roles").Where("user_id = ?", userID).Delete(ctx); err != nil {
 			return err
 		}

@@ -102,12 +102,14 @@ type RoutePolicy struct {
 
 // GatewaySnapshot is the complete policy sent to one gateway node.
 type GatewaySnapshot struct {
-	PolicyHash        string        `json:"policyHash"`
-	Routes            []RoutePolicy `json:"routes"`
-	PublicKeys        []PublicKey   `json:"publicKeys"`
-	RevokedJTIs       []string      `json:"revokedJtis"`
-	PanelAuthorizeURL string        `json:"panelAuthorizeUrl"`
-	PanelTimeUnix     int64         `json:"panelTimeUnix"`
+	PolicyHash                      string               `json:"policyHash"`
+	Routes                          []RoutePolicy        `json:"routes"`
+	PublicKeys                      []PublicKey          `json:"publicKeys"`
+	RevokedJTIs                     []string             `json:"revokedJtis"`
+	PanelAuthorizeURL               string               `json:"panelAuthorizeUrl"`
+	PanelTimeUnix                   int64                `json:"panelTimeUnix"`
+	ServiceTokens                   []ServiceTokenPolicy `json:"serviceTokens"`
+	ServiceTokenOfflineGraceSeconds int64                `json:"serviceTokenOfflineGraceSeconds"`
 }
 
 // GatewayMembership supplies route ownership from the facility/application
@@ -135,6 +137,34 @@ type GatewayNodeSource interface {
 // 确认新公钥）。未实现时轮换方法按无在线节点处理并立即切签。
 type GatewayClusterSource interface {
 	GatewayClusterNodes(ctx context.Context) ([]GatewayNode, error)
+}
+
+// ServiceTokenEntrySource lists the protected gateway entries available for
+// binding a single-entry service token.
+type ServiceTokenEntrySource interface {
+	GatewayServiceTokenEntries(ctx context.Context) ([]ServiceTokenEntry, error)
+}
+
+// ServiceTokenEntry is one selectable protected entrance.
+type ServiceTokenEntry struct {
+	Domain string `json:"domain"`
+	Kind   string `json:"kind"`
+	Label  string `json:"label,omitempty"`
+}
+
+// ServiceTokenOfflineGraceSource supplies the global offline grace for service
+// tokens. Zero (the default and safe value) means no request is allowed after
+// the Panel report stream disconnects.
+type ServiceTokenOfflineGraceSource interface {
+	GatewayServiceTokenOfflineGraceSeconds(ctx context.Context) (int, error)
+}
+
+// ServiceTokenPolicy is one gateway service-token verifier entry (hash only).
+type ServiceTokenPolicy struct {
+	ID            string `json:"id"`
+	Domain        string `json:"domain"`
+	TokenHash     string `json:"tokenHash"`
+	ExpiresAtUnix int64  `json:"expiresAtUnix,omitempty"`
 }
 
 // SessionInfo is the subset of a validated Panel session needed to mint a

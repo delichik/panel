@@ -307,6 +307,7 @@ func New(cfg config.Config) (*App, error) {
 	// 后双向注入，避免模块构造期循环依赖。
 	gatewayAuthSvc.SetMembership(facilitySvc)
 	gatewayAuthSvc.SetNodeSource(facilitySvc)
+	authSvc.SetServiceTokenEntries(facilitySvc)
 	facilitySvc.SetGatewayAuthStatusProvider(gatewayAuthSvc)
 	serverSvc.SetDNSSyncTrigger(facilitySvc.SyncServersDNSEntries)
 	// 节点删除后入口代理与存储共享必须按修剪后的配置重新渲染。

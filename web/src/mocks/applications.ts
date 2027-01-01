@@ -851,10 +851,15 @@ function normalizeMockImageUpdateIntervalSeconds(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 600 ? value : 0;
 }
 
+function normalizeMockServiceTokenOfflineGraceSeconds(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 3600 ? value : 0;
+}
+
 const defaultFacilitySettings: FacilitySettings = {
   httpPortMode: 'serve',
   imageAutoUpdateEnabled: true,
   imageUpdateIntervalSeconds: 0,
+  serviceTokenOfflineGraceSeconds: 0,
   customHttpDirectives: [],
   hsts: { enabled: false, maxAgeSeconds: 31536000, includeSubDomains: false },
   serverTokens: 'off',
@@ -872,6 +877,7 @@ export function saveMockFacilitySettings(input: FacilitySettingsSaveInput): Reve
       httpPortMode: input.httpPortMode === 'redirect' ? 'redirect' : 'serve',
       imageAutoUpdateEnabled: input.imageAutoUpdateEnabled !== false,
       imageUpdateIntervalSeconds: normalizeMockImageUpdateIntervalSeconds(input.imageUpdateIntervalSeconds),
+      serviceTokenOfflineGraceSeconds: normalizeMockServiceTokenOfflineGraceSeconds(input.serviceTokenOfflineGraceSeconds),
       customHttpDirectives: [...(input.customHttpDirectives ?? [])],
       hsts: { ...current.hsts, ...(input.hsts ?? {}) },
       serverTokens: input.serverTokens === 'on' ? 'on' : 'off',

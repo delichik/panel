@@ -820,6 +820,7 @@ interface SettingsDraft {
   hstsPreload: boolean;
   imageAutoUpdateEnabled: boolean;
   imageUpdateIntervalSeconds: string;
+  serviceTokenOfflineGraceSeconds: string;
   serverTokens: 'on' | 'off';
   clientMaxBodySize: string;
   tlsMinVersion: '1.2' | '1.3';
@@ -858,6 +859,7 @@ function settingsFromConfig(settings?: FacilitySettings): SettingsDraft {
     hstsPreload: settings?.hsts?.preload === true,
     imageAutoUpdateEnabled: settings?.imageAutoUpdateEnabled !== false,
     imageUpdateIntervalSeconds: String(settings?.imageUpdateIntervalSeconds ?? 0),
+    serviceTokenOfflineGraceSeconds: String(settings?.serviceTokenOfflineGraceSeconds ?? 0),
     serverTokens: settings?.serverTokens === 'on' ? 'on' : 'off',
     clientMaxBodySize: (settings?.clientMaxBodySize ?? '50m').trim() || '50m',
     tlsMinVersion: settings?.tlsMinVersion === '1.3' ? '1.3' : '1.2',
@@ -932,6 +934,11 @@ function SettingsTab({
     if (!Number.isInteger(interval) || interval < 0 || interval > 600) {
       next.imageUpdateIntervalSeconds = 'applicationsPage.facilitySettings.imageUpdateIntervalSecondsInvalid';
     }
+    const serviceGraceRaw = value.serviceTokenOfflineGraceSeconds.trim();
+    const serviceGrace = /^\d+$/.test(serviceGraceRaw) ? Number(serviceGraceRaw) : NaN;
+    if (!Number.isInteger(serviceGrace) || serviceGrace < 0 || serviceGrace > 3600) {
+      next.serviceTokenOfflineGraceSeconds = 'applicationsPage.facilitySettings.serviceTokenOfflineGraceSecondsInvalid';
+    }
     const maxAgeRaw = value.hstsMaxAge.trim();
     if (!/^\d+$/.test(maxAgeRaw)) next.hstsMaxAge = 'applicationsPage.facilitySettings.hstsMaxAgeInvalid';
     if (!isValidNginxClientMaxBodySize(value.clientMaxBodySize.trim())) {
@@ -963,6 +970,7 @@ function SettingsTab({
       },
       imageAutoUpdateEnabled: draft.imageAutoUpdateEnabled,
       imageUpdateIntervalSeconds: Number(draft.imageUpdateIntervalSeconds.trim()),
+      serviceTokenOfflineGraceSeconds: Number(draft.serviceTokenOfflineGraceSeconds.trim()),
       customHttpDirectives: directives.normalized,
       serverTokens: draft.serverTokens,
       clientMaxBodySize: draft.clientMaxBodySize.trim(),
@@ -1270,6 +1278,23 @@ function SettingsTab({
                 invalid={Boolean(errors.imageUpdateIntervalSeconds)}
                 disabled={!canManage || saving}
                 onChange={(event) => patch({ imageUpdateIntervalSeconds: event.target.value })}
+                inputMode="numeric"
+              />
+            </FormField>
+            <FormField
+              label={t('applicationsPage.facilitySettings.serviceTokenOfflineGraceSeconds')}
+              hint={t('applicationsPage.facilitySettings.serviceTokenOfflineGraceSecondsHint')}
+              error={errorOf('serviceTokenOfflineGraceSeconds')}
+            >
+              <Input
+                type="number"
+                min={0}
+                max={3600}
+                step={1}
+                value={draft.serviceTokenOfflineGraceSeconds}
+                invalid={Boolean(errors.serviceTokenOfflineGraceSeconds)}
+                disabled={!canManage || saving}
+                onChange={(event) => patch({ serviceTokenOfflineGraceSeconds: event.target.value })}
                 inputMode="numeric"
               />
             </FormField>

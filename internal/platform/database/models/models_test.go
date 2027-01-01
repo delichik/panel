@@ -26,7 +26,7 @@ var appTables = []string{
 	"storage_share_partitions", "network_probe_configs", "network_probe_results", "metrics_facility_configs", "dns_domains",
 	"certificates", "self_signed_certificates", "key_assets",
 	"runtime_settings", "appearance_settings", "auth_state", "backup_records", "users", "roles", "role_permissions", "user_roles",
-	"access_credentials", "event_runs", "event_run_steps", "gateway_auth_signing_keys", "gateway_auth_tokens",
+	"access_credentials", "event_runs", "event_run_steps", "gateway_auth_signing_keys", "gateway_auth_tokens", "gateway_auth_service_tokens",
 }
 
 var logTables = []string{

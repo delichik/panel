@@ -54,6 +54,7 @@ func writeGatewayAuthVerifyOnly(b *strings.Builder, indent string) {
 // __Host-PGW-* 凭据，保留其余多条业务 Set-Cookie。
 func writeGatewayAuthCookieIsolation(b *strings.Builder, indent string) {
 	b.WriteString(indent + "proxy_set_header Cookie $pgw_upstream_cookie;\n")
+	b.WriteString(indent + "proxy_set_header " + gatewayServiceTokenHeader + " \"\";\n")
 	writeGatewayAuthCookieFilter(b, indent)
 }
 

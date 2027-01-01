@@ -22,8 +22,9 @@ const (
 
 	// 入口代理镜像滚动更新在相邻网关之间的等待秒数（FAC-RP-015）。默认 0
 	// 表示不等待；上限 600 秒，避免误配置把滚动任务拖成小时级。
-	defaultImageUpdateIntervalSeconds = 0
-	maxImageUpdateIntervalSeconds     = 600
+	defaultImageUpdateIntervalSeconds  = 0
+	maxImageUpdateIntervalSeconds      = 600
+	maxServiceTokenOfflineGraceSeconds = 3600
 
 	// P1 全局安全参数（FAC-RP-016）：server_tokens 默认关闭，避免泄露 nginx
 	// 版本；client_max_body_size 默认 50m；TLS 最低版本默认 1.2。
@@ -65,6 +66,9 @@ type FacilityProxySettings struct {
 	// ImageUpdateIntervalSeconds 是滚动更新在相邻网关之间的等待秒数
 	// （0..600，默认 0=不等待），用于人工观察/灰度。
 	ImageUpdateIntervalSeconds int `json:"imageUpdateIntervalSeconds"`
+	// ServiceTokenOfflineGraceSeconds 是服务访问令牌在 Panel 失联后允许网关
+	// 继续放行的全局宽限（0..3600，默认 0=立即拒绝全部服务令牌请求）。
+	ServiceTokenOfflineGraceSeconds int `json:"serviceTokenOfflineGraceSeconds"`
 	// CustomHTTPDirectives 是 http 块顶层自定义 nginx 单行指令（FAC-RP-018）。
 	CustomHTTPDirectives []string   `json:"customHttpDirectives"`
 	HSTS                 HSTSConfig `json:"hsts"`
@@ -88,17 +92,18 @@ type proxySettingsDocument struct {
 	ImageAutoUpdateEnabled *bool  `json:"imageAutoUpdateEnabled,omitempty"`
 	// ImageUpdateIntervalSeconds 用指针区分"未写入过"与显式 0：旧库缺失该
 	// 字段时必须回退默认 0，而不是被解析成其他值。
-	ImageUpdateIntervalSeconds *int                                `json:"imageUpdateIntervalSeconds,omitempty"`
-	CustomHTTPDirectives       []string                            `json:"customHttpDirectives,omitempty"`
-	HSTS                       *hstsDocument                       `json:"hsts,omitempty"`
-	ServerTokens               string                              `json:"serverTokens,omitempty"`
-	ClientMaxBodySize          string                              `json:"clientMaxBodySize,omitempty"`
-	TLSMinVersion              string                              `json:"tlsMinVersion,omitempty"`
-	SecurityHeaders            *applications.SecurityHeadersConfig `json:"securityHeaders,omitempty"`
-	RateLimit                  *applications.RateLimitConfig       `json:"rateLimit,omitempty"`
-	RealIP                     *applications.RealIPConfig          `json:"realIp,omitempty"`
-	IPAccess                   *applications.IPAccessConfig        `json:"ipAccess,omitempty"`
-	ThreatDetection            *applications.ThreatDetectionConfig `json:"threatDetection,omitempty"`
+	ImageUpdateIntervalSeconds      *int                                `json:"imageUpdateIntervalSeconds,omitempty"`
+	ServiceTokenOfflineGraceSeconds *int                                `json:"serviceTokenOfflineGraceSeconds,omitempty"`
+	CustomHTTPDirectives            []string                            `json:"customHttpDirectives,omitempty"`
+	HSTS                            *hstsDocument                       `json:"hsts,omitempty"`
+	ServerTokens                    string                              `json:"serverTokens,omitempty"`
+	ClientMaxBodySize               string                              `json:"clientMaxBodySize,omitempty"`
+	TLSMinVersion                   string                              `json:"tlsMinVersion,omitempty"`
+	SecurityHeaders                 *applications.SecurityHeadersConfig `json:"securityHeaders,omitempty"`
+	RateLimit                       *applications.RateLimitConfig       `json:"rateLimit,omitempty"`
+	RealIP                          *applications.RealIPConfig          `json:"realIp,omitempty"`
+	IPAccess                        *applications.IPAccessConfig        `json:"ipAccess,omitempty"`
+	ThreatDetection                 *applications.ThreatDetectionConfig `json:"threatDetection,omitempty"`
 }
 
 type hstsDocument struct {
@@ -111,29 +116,31 @@ type hstsDocument struct {
 // ProxySettingsSaveInput 是 PUT /facility-apps/reverse-proxy/settings 的负载。
 // 指针字段表达"未提交则保留现值"，兼容只提交旧字段的客户端。
 type ProxySettingsSaveInput struct {
-	Version                    int                                 `json:"version,omitempty"`
-	HTTPPortMode               string                              `json:"httpPortMode"`
-	ImageAutoUpdateEnabled     *bool                               `json:"imageAutoUpdateEnabled,omitempty"`
-	ImageUpdateIntervalSeconds *int                                `json:"imageUpdateIntervalSeconds,omitempty"`
-	CustomHTTPDirectives       []string                            `json:"customHttpDirectives"`
-	CustomHTTPDirectivesSet    bool                                `json:"-"`
-	HSTS                       *HSTSConfig                         `json:"hsts,omitempty"`
-	ServerTokens               string                              `json:"serverTokens,omitempty"`
-	ClientMaxBodySize          string                              `json:"clientMaxBodySize,omitempty"`
-	TLSMinVersion              string                              `json:"tlsMinVersion,omitempty"`
-	SecurityHeaders            *applications.SecurityHeadersConfig `json:"securityHeaders,omitempty"`
-	RateLimit                  *applications.RateLimitConfig       `json:"rateLimit,omitempty"`
-	RealIP                     *applications.RealIPConfig          `json:"realIp,omitempty"`
-	IPAccess                   *applications.IPAccessConfig        `json:"ipAccess,omitempty"`
-	ThreatDetection            *applications.ThreatDetectionConfig `json:"threatDetection,omitempty"`
+	Version                         int                                 `json:"version,omitempty"`
+	HTTPPortMode                    string                              `json:"httpPortMode"`
+	ImageAutoUpdateEnabled          *bool                               `json:"imageAutoUpdateEnabled,omitempty"`
+	ImageUpdateIntervalSeconds      *int                                `json:"imageUpdateIntervalSeconds,omitempty"`
+	ServiceTokenOfflineGraceSeconds *int                                `json:"serviceTokenOfflineGraceSeconds,omitempty"`
+	CustomHTTPDirectives            []string                            `json:"customHttpDirectives"`
+	CustomHTTPDirectivesSet         bool                                `json:"-"`
+	HSTS                            *HSTSConfig                         `json:"hsts,omitempty"`
+	ServerTokens                    string                              `json:"serverTokens,omitempty"`
+	ClientMaxBodySize               string                              `json:"clientMaxBodySize,omitempty"`
+	TLSMinVersion                   string                              `json:"tlsMinVersion,omitempty"`
+	SecurityHeaders                 *applications.SecurityHeadersConfig `json:"securityHeaders,omitempty"`
+	RateLimit                       *applications.RateLimitConfig       `json:"rateLimit,omitempty"`
+	RealIP                          *applications.RealIPConfig          `json:"realIp,omitempty"`
+	IPAccess                        *applications.IPAccessConfig        `json:"ipAccess,omitempty"`
+	ThreatDetection                 *applications.ThreatDetectionConfig `json:"threatDetection,omitempty"`
 }
 
 func defaultFacilityProxySettings() FacilityProxySettings {
 	return FacilityProxySettings{
-		HTTPPortMode:               HTTPPortModeServe,
-		ImageAutoUpdateEnabled:     true,
-		ImageUpdateIntervalSeconds: defaultImageUpdateIntervalSeconds,
-		CustomHTTPDirectives:       []string{},
+		HTTPPortMode:                    HTTPPortModeServe,
+		ImageAutoUpdateEnabled:          true,
+		ImageUpdateIntervalSeconds:      defaultImageUpdateIntervalSeconds,
+		ServiceTokenOfflineGraceSeconds: 0,
+		CustomHTTPDirectives:            []string{},
 		HSTS: HSTSConfig{
 			Enabled:           false,
 			MaxAgeSeconds:     defaultHSTSMaxAgeSeconds,
@@ -239,6 +246,13 @@ func normalizeFacilityProxySettings(in FacilityProxySettings) (FacilityProxySett
 		)
 	}
 	out.ImageUpdateIntervalSeconds = in.ImageUpdateIntervalSeconds
+	if in.ServiceTokenOfflineGraceSeconds < 0 || in.ServiceTokenOfflineGraceSeconds > maxServiceTokenOfflineGraceSeconds {
+		return FacilityProxySettings{}, panelerr.WithDetails(
+			panelerr.Validation("facility_service_token_offline_grace_invalid", "Service token offline grace must be between 0 and 3600 seconds"),
+			map[string]any{"value": in.ServiceTokenOfflineGraceSeconds},
+		)
+	}
+	out.ServiceTokenOfflineGraceSeconds = in.ServiceTokenOfflineGraceSeconds
 	out.ServerTokens = strings.ToLower(strings.TrimSpace(out.ServerTokens))
 	switch out.ServerTokens {
 	case ServerTokensOn, ServerTokensOff:
@@ -359,6 +373,15 @@ func parseFacilityProxySettings(raw string) FacilityProxySettings {
 	if doc.ImageUpdateIntervalSeconds != nil {
 		out.ImageUpdateIntervalSeconds = clampImageUpdateInterval(*doc.ImageUpdateIntervalSeconds)
 	}
+	if doc.ServiceTokenOfflineGraceSeconds != nil {
+		value := *doc.ServiceTokenOfflineGraceSeconds
+		if value < 0 {
+			value = 0
+		} else if value > maxServiceTokenOfflineGraceSeconds {
+			value = maxServiceTokenOfflineGraceSeconds
+		}
+		out.ServiceTokenOfflineGraceSeconds = value
+	}
 	if doc.CustomHTTPDirectives != nil {
 		out.CustomHTTPDirectives = append([]string{}, doc.CustomHTTPDirectives...)
 	}
@@ -414,16 +437,18 @@ func facilityProxySettingsJSON(settings FacilityProxySettings) (string, error) {
 	settings = settings.resolved()
 	enabled := settings.ImageAutoUpdateEnabled
 	interval := settings.ImageUpdateIntervalSeconds
+	offlineGrace := settings.ServiceTokenOfflineGraceSeconds
 	secHeaders := settings.SecurityHeaders
 	rateLimit := settings.RateLimit
 	realIP := settings.RealIP
 	ipAccess := settings.IPAccess
 	threatDetection := settings.ThreatDetection
 	doc := proxySettingsDocument{
-		HTTPPortMode:               settings.HTTPPortMode,
-		ImageAutoUpdateEnabled:     &enabled,
-		ImageUpdateIntervalSeconds: &interval,
-		CustomHTTPDirectives:       settings.CustomHTTPDirectives,
+		HTTPPortMode:                    settings.HTTPPortMode,
+		ImageAutoUpdateEnabled:          &enabled,
+		ImageUpdateIntervalSeconds:      &interval,
+		ServiceTokenOfflineGraceSeconds: &offlineGrace,
+		CustomHTTPDirectives:            settings.CustomHTTPDirectives,
 		HSTS: &hstsDocument{
 			Enabled:           settings.HSTS.Enabled,
 			MaxAgeSeconds:     settings.HSTS.MaxAgeSeconds,
@@ -476,6 +501,9 @@ func (s *Service) SaveProxySettings(ctx context.Context, in ProxySettingsSaveInp
 	}
 	if in.ImageUpdateIntervalSeconds != nil {
 		settings.ImageUpdateIntervalSeconds = *in.ImageUpdateIntervalSeconds
+	}
+	if in.ServiceTokenOfflineGraceSeconds != nil {
+		settings.ServiceTokenOfflineGraceSeconds = *in.ServiceTokenOfflineGraceSeconds
 	}
 	if in.CustomHTTPDirectives != nil || in.CustomHTTPDirectivesSet {
 		settings.CustomHTTPDirectives = append([]string{}, in.CustomHTTPDirectives...)

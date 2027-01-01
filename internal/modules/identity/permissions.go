@@ -34,6 +34,9 @@ func RequiredPermission(method, path string) (string, bool) {
 	if strings.HasPrefix(path, "/api/v1/access-credentials") {
 		return "", true
 	}
+	if strings.HasPrefix(path, "/api/v1/gateway-auth/service-tokens") {
+		return "facilities.manage", true
+	}
 	if strings.HasPrefix(path, "/api/v1/setup/") || path == "/api/v1/setup" {
 		return "", true
 	}

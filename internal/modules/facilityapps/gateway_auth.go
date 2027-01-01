@@ -298,6 +298,62 @@ func (s *Service) GatewayAuthRoutes(ctx context.Context, serverID string) ([]gat
 	return out, nil
 }
 
+// GatewayServiceTokenEntries 实现 gatewayauth.ServiceTokenEntrySource：返回
+// 所有开启平台访问认证的入口域名（设施域名 + 应用反代路由），供服务令牌创建
+// 时选择。服务令牌只绑定一个域名，不限制该入口下的路径或 HTTP 方法。
+func (s *Service) GatewayServiceTokenEntries(ctx context.Context) ([]gatewayauth.ServiceTokenEntry, error) {
+	cfg, err := s.loadConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]gatewayauth.ServiceTokenEntry{}
+	for _, domain := range cfg.Domains {
+		if !domain.AuthEnabled {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSpace(domain.Domain))
+		if name == "" {
+			continue
+		}
+		seen[name] = gatewayauth.ServiceTokenEntry{Domain: name, Kind: "facility", Label: name}
+	}
+	apps, err := s.gatewayAuthApplicationRoutes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, app := range apps {
+		for _, route := range app.Routes {
+			if !route.AuthEnabled {
+				continue
+			}
+			name := strings.ToLower(strings.TrimSpace(route.Domain))
+			if name == "" {
+				continue
+			}
+			label := strings.TrimSpace(app.ApplicationName)
+			if label == "" {
+				label = name
+			}
+			seen[name] = gatewayauth.ServiceTokenEntry{Domain: name, Kind: "application", Label: label}
+		}
+	}
+	out := make([]gatewayauth.ServiceTokenEntry, 0, len(seen))
+	for _, entry := range seen {
+		out = append(out, entry)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
+	return out, nil
+}
+
+// GatewayServiceTokenOfflineGraceSeconds 实现全局服务令牌离线宽限来源。
+func (s *Service) GatewayServiceTokenOfflineGraceSeconds(ctx context.Context) (int, error) {
+	cfg, err := s.loadConfig(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return cfg.Settings.ServiceTokenOfflineGraceSeconds, nil
+}
+
 // IsGatewayForDomain 判断 serverID 是否为该域名实际提供入口服务的网关节点。
 func (s *Service) IsGatewayForDomain(ctx context.Context, serverID, domain string) (bool, error) {
 	serverID = strings.TrimSpace(serverID)

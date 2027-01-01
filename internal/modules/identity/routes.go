@@ -29,4 +29,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, auth httpx.Middleware) {
 	mux.Handle("POST /api/v1/access-credentials", auth(http.HandlerFunc(h.CreateAccessCredential)))
 	mux.Handle("GET /api/v1/access-credentials/{id}/token", auth(http.HandlerFunc(h.RevealAccessCredentialToken)))
 	mux.Handle("DELETE /api/v1/access-credentials/{id}", auth(http.HandlerFunc(h.RevokeAccessCredential)))
+
+	mux.Handle("GET /api/v1/gateway-auth/service-tokens/entries", auth(http.HandlerFunc(h.ListServiceTokenEntries)))
+	mux.Handle("GET /api/v1/gateway-auth/service-tokens", auth(http.HandlerFunc(h.ListServiceTokens)))
+	mux.Handle("POST /api/v1/gateway-auth/service-tokens", auth(http.HandlerFunc(h.CreateServiceToken)))
+	mux.Handle("DELETE /api/v1/gateway-auth/service-tokens/{id}", auth(http.HandlerFunc(h.RevokeServiceToken)))
 }

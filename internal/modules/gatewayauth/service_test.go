@@ -30,6 +30,11 @@ type fakeMembership struct {
 	routes          map[string][]ProtectedRoute
 	served          map[string]map[string]bool
 	serversByDomain map[string][]string
+	offlineGrace    int
+}
+
+func (f *fakeMembership) GatewayServiceTokenOfflineGraceSeconds(context.Context) (int, error) {
+	return f.offlineGrace, nil
 }
 
 func (f *fakeMembership) GatewayAuthRoutes(_ context.Context, serverID string) ([]ProtectedRoute, error) {
@@ -927,5 +932,54 @@ func TestPanelAuthorizeBaseURLIncludesNonDefaultPort(t *testing.T) {
 		if got := PanelAuthorizeBaseURL(tc.domain, tc.listen); got != tc.want {
 			t.Fatalf("PanelAuthorizeBaseURL(%q, %q) = %q, want %q", tc.domain, tc.listen, got, tc.want)
 		}
+	}
+}
+
+func TestGatewaySnapshotIncludesActiveServiceTokensAndOfflineGrace(t *testing.T) {
+	env := newGatewayTestEnv(t)
+	ctx := context.Background()
+	now := env.clock.Now()
+	env.ms.offlineGrace = 45
+	if _, err := env.svc.appDB.ExecContext(ctx, `INSERT INTO users(id,username,display_name,password_hash,status,builtin,generation,must_change_password,created_at,updated_at)
+		VALUES('usr_svc','svc','Service','hash','active',0,1,0,?,?)`, formatDBTime(now), formatDBTime(now)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.appDB.ExecContext(ctx, `INSERT INTO gateway_auth_service_tokens(id,user_id,note,domain,token_hash,token_prefix,expires_at,revoked_at,revoked_by,last_used_at,created_at,updated_at)
+		VALUES('svc_1','usr_svc','app','app.example.test','hash-1','smk_abc',NULL,NULL,'',NULL,?,?)`, formatDBTime(now), formatDBTime(now)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.appDB.ExecContext(ctx, `INSERT INTO gateway_auth_service_tokens(id,user_id,note,domain,token_hash,token_prefix,expires_at,revoked_at,revoked_by,last_used_at,created_at,updated_at)
+		VALUES('svc_2','usr_svc','temp','app.example.test','hash-2','smk_def',NULL,NULL,'',NULL,?,?)`, formatDBTime(now), formatDBTime(now)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.appDB.ExecContext(ctx, `INSERT INTO gateway_auth_service_tokens(id,user_id,note,domain,token_hash,token_prefix,expires_at,revoked_at,revoked_by,last_used_at,created_at,updated_at)
+		VALUES('svc_3','usr_svc','other','other.example.test','hash-3','smk_ghi',NULL,NULL,'',NULL,?,?)`, formatDBTime(now), formatDBTime(now)); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := env.svc.SnapshotForGateway(ctx, "srv-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.ServiceTokenOfflineGraceSeconds != 45 {
+		t.Fatalf("offline grace = %d, want 45", snapshot.ServiceTokenOfflineGraceSeconds)
+	}
+	if len(snapshot.ServiceTokens) != 2 {
+		t.Fatalf("service tokens = %#v, want only app.example.test tokens", snapshot.ServiceTokens)
+	}
+	for _, token := range snapshot.ServiceTokens {
+		if token.Domain != "app.example.test" || token.ExpiresAtUnix != 0 {
+			t.Fatalf("unexpected service token policy %#v", token)
+		}
+	}
+	if snapshot.PolicyHash == "" {
+		t.Fatal("policy hash must include service tokens and offline grace")
+	}
+	env.ms.offlineGrace = 0
+	changed, err := env.svc.SnapshotForGateway(ctx, "srv-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed.PolicyHash == snapshot.PolicyHash {
+		t.Fatal("changing service token offline grace must change the policy hash")
 	}
 }

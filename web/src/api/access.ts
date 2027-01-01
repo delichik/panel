@@ -77,6 +77,32 @@ export interface AccessCredentialCreated extends AccessCredential {
   token: string;
 }
 
+export interface ServiceTokenEntry {
+  domain: string;
+  kind: 'facility' | 'application' | string;
+  label?: string;
+}
+
+export interface ServiceToken {
+  id: string;
+  note: string;
+  domain: string;
+  tokenPrefix: string;
+  username?: string;
+  displayName?: string;
+  status: 'active' | 'expired' | 'revoked';
+  longTerm: boolean;
+  entryAvailable: boolean;
+  expiresAt?: string;
+  revokedAt?: string;
+  lastUsedAt?: string;
+  createdAt: string;
+}
+
+export interface ServiceTokenCreated extends ServiceToken {
+  token: string;
+}
+
 export interface ListPage<T> {
   items: T[];
   total: number;
@@ -144,5 +170,20 @@ export const accessCredentialsApi = {
   },
   revoke(id: string) {
     return apiClient.delete<void>(`/access-credentials/${id}`);
+  },
+};
+
+export const gatewayServiceTokensApi = {
+  list() {
+    return apiClient.get<{ items: ServiceToken[] }>('/gateway-auth/service-tokens');
+  },
+  entries() {
+    return apiClient.get<{ items: ServiceTokenEntry[] }>('/gateway-auth/service-tokens/entries');
+  },
+  create(input: { note?: string; domain: string; longTerm: boolean; expiresInSeconds?: number }) {
+    return apiClient.post<ServiceTokenCreated>('/gateway-auth/service-tokens', input);
+  },
+  revoke(id: string) {
+    return apiClient.delete<{ revoked: boolean }>(`/gateway-auth/service-tokens/${id}`);
   },
 };

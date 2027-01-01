@@ -119,6 +119,8 @@ message AgentGatewayAuthConfig {
   repeated string revoked_jtis = 4;
   int64 panel_time_unix = 5;
   string panel_authorize_url = 6;
+  repeated AgentGatewayAuthServiceToken service_tokens = 7;
+  int64 service_token_offline_grace_seconds = 8;
 }
 
 message AgentGatewayAuthRoute {
@@ -131,6 +133,13 @@ message AgentGatewayAuthRoute {
 message AgentGatewayAuthKey {
   string kid = 1;
   string public_key_pem = 2;
+}
+
+message AgentGatewayAuthServiceToken {
+  string id = 1;
+  string domain = 2;
+  string token_hash = 3;
+  int64 expires_at_unix = 4;
 }
 
 message AgentGatewayAuthRequest {

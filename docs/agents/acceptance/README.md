@@ -63,6 +63,8 @@
 
 ## 5. 变更影响矩阵
 
+新增单入口服务访问令牌（2027-01-01，跨后端/AppDB/Agent protobuf/OpenResty 渲染/前端/入口代理设置 + 验收与 i18n 文档）：账户「令牌管理」增加服务访问令牌（长期或临时，选择单个受保护入口，`X-Seamark-Service-Token` Header，只显示一次、只存哈希、可撤销），原 `pac_` 保留为「临时身份令牌」。Agent 快照下发单入口令牌哈希与全局离线宽限；默认 Panel 失联立即拒绝全部服务令牌请求，可在「入口代理 → 设置」调整 `serviceTokenOfflineGraceSeconds`（0..3600 秒）。新增 4 条路由（method/path 250）、AppDB 表 `gateway_auth_service_tokens`（ORM 57），协议兼容扩展；见 [网关统一认证](gateway-auth.md) `GWA-SVC-001..005`、`GWA-DATA-001`、[身份、设置与系统](identity-settings-system.md) `ID-CRED-009`、[逐页面验收](ui-pages.md) `UI-ACC-006` 与 [覆盖基线](coverage-matrix.md)。
+
 修复网关 SSO 已登录仍要求再次登录（2027-01-01，跨后端会话恢复 + 前端路由 + i18n/验收文档）：`GET /api/v1/auth/session` 恢复有效常规会话时同步刷新 `__Secure-Panel-SSO` Cookie；网关授权因缺少该 Cookie 跳到登录页后，前端若发现已有常规会话就自动整页返回授权地址，不再显示登录表单。临时访问凭证不获发 SSO Cookie，登录页提示改用账号密码并停留在登录页，避免授权循环。见 [网关统一认证](gateway-auth.md) `GWA-AUTH-001/002`、[身份、设置与系统](identity-settings-system.md) `ID-SES-010`、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
 
 修复网关登录 SSO Cookie 前缀（2027-01-01，仅后端 Cookie 名 + 验收文档）：`__Host-Panel-SSO` 配合子路径 `Path=/api/v1/gateway-auth/authorize` 会被浏览器按 `__Host-` 规则拒收，导致登录成功后又跳回登录页；改为 `__Secure-Panel-SSO`，保持 Secure、HttpOnly、host-only、SameSite=Lax 与仅授权路径可见。见 [网关统一认证](gateway-auth.md) `GWA-AUTH-001/002`、[身份、设置与系统](identity-settings-system.md) `ID-SES-010` 与 [覆盖基线](coverage-matrix.md)。

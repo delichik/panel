@@ -471,9 +471,10 @@ func (c *agentReportCollector) reportGatewayAuthConfig(ctx context.Context, serv
 		return &agentclient.GatewayAuthReportConfig{}
 	}
 	cfg := &agentclient.GatewayAuthReportConfig{
-		PolicyHash:        snapshot.PolicyHash,
-		PanelAuthorizeURL: snapshot.PanelAuthorizeURL,
-		RevokedJTIs:       append([]string(nil), snapshot.RevokedJTIs...),
+		PolicyHash:                      snapshot.PolicyHash,
+		PanelAuthorizeURL:               snapshot.PanelAuthorizeURL,
+		RevokedJTIs:                     append([]string(nil), snapshot.RevokedJTIs...),
+		ServiceTokenOfflineGraceSeconds: snapshot.ServiceTokenOfflineGraceSeconds,
 	}
 	for _, route := range snapshot.Routes {
 		cfg.Routes = append(cfg.Routes, agentclient.GatewayAuthRouteConfig{
@@ -485,6 +486,14 @@ func (c *agentReportCollector) reportGatewayAuthConfig(ctx context.Context, serv
 	}
 	for _, key := range snapshot.PublicKeys {
 		cfg.Keys = append(cfg.Keys, agentclient.GatewayAuthKey{KID: key.KID, PublicKeyPEM: key.PublicKeyPEM})
+	}
+	for _, token := range snapshot.ServiceTokens {
+		cfg.ServiceTokens = append(cfg.ServiceTokens, agentclient.GatewayAuthServiceTokenConfig{
+			ID:            token.ID,
+			Domain:        token.Domain,
+			TokenHash:     token.TokenHash,
+			ExpiresAtUnix: token.ExpiresAtUnix,
+		})
 	}
 	return cfg
 }

@@ -190,3 +190,34 @@ func (*GatewayAuthToken) ExtraIndexDDL() map[string][]string {
 		},
 	}
 }
+
+// GatewayAuthServiceToken 对应 gateway_auth_service_tokens：绑定单个受保护
+// 入口的机器访问令牌。只保存令牌哈希/前缀；expires_at 为空表示长期有效，
+// revoked_at 非空表示已撤销；不得用于 Seamark 登录或管理 API。
+type GatewayAuthServiceToken struct {
+	ID          string     `orm:"primary_key"`
+	UserID      string     `orm:"not_null;column:user_id"`
+	Note        string     `orm:"not_null;default:''"`
+	Domain      string     `orm:"not_null;column:domain"`
+	TokenHash   string     `orm:"not_null;column:token_hash"`
+	TokenPrefix string     `orm:"not_null;column:token_prefix"`
+	ExpiresAt   *time.Time `orm:"column:expires_at"`
+	RevokedAt   *time.Time `orm:"column:revoked_at"`
+	RevokedBy   string     `orm:"not_null;default:'';column:revoked_by"`
+	LastUsedAt  *time.Time `orm:"column:last_used_at"`
+	CreatedAt   time.Time  `orm:"not_null;column:created_at"`
+	UpdatedAt   time.Time  `orm:"not_null;column:updated_at"`
+}
+
+func (*GatewayAuthServiceToken) TableName() string { return "gateway_auth_service_tokens" }
+
+// ExtraIndexDDL 返回服务令牌的哈希、用户与入口索引。
+func (*GatewayAuthServiceToken) ExtraIndexDDL() map[string][]string {
+	return map[string][]string{
+		"gateway_auth_service_tokens": {
+			"CREATE UNIQUE INDEX IF NOT EXISTS idx_gateway_auth_service_tokens_hash ON gateway_auth_service_tokens(token_hash)",
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_service_tokens_user ON gateway_auth_service_tokens(user_id, revoked_at)",
+			"CREATE INDEX IF NOT EXISTS idx_gateway_auth_service_tokens_domain ON gateway_auth_service_tokens(domain, revoked_at, expires_at)",
+		},
+	}
+}

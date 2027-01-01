@@ -76,11 +76,13 @@ type ReportConfig struct {
 // GatewayAuthReportConfig mirrors AgentGatewayAuthConfig. PanelTimeUnix 由
 // StreamReportsWithGatewayAuth 在真正发送时填入，不参与配置变更比较。
 type GatewayAuthReportConfig struct {
-	PolicyHash        string
-	Routes            []GatewayAuthRouteConfig
-	Keys              []GatewayAuthKey
-	RevokedJTIs       []string
-	PanelAuthorizeURL string
+	PolicyHash                      string
+	Routes                          []GatewayAuthRouteConfig
+	Keys                            []GatewayAuthKey
+	RevokedJTIs                     []string
+	PanelAuthorizeURL               string
+	ServiceTokens                   []GatewayAuthServiceTokenConfig
+	ServiceTokenOfflineGraceSeconds int64
 }
 
 // GatewayAuthRouteConfig mirrors AgentGatewayAuthRoute.
@@ -95,6 +97,14 @@ type GatewayAuthRouteConfig struct {
 type GatewayAuthKey struct {
 	KID          string
 	PublicKeyPEM string
+}
+
+// GatewayAuthServiceTokenConfig mirrors AgentGatewayAuthServiceToken.
+type GatewayAuthServiceTokenConfig struct {
+	ID            string
+	Domain        string
+	TokenHash     string
+	ExpiresAtUnix int64
 }
 
 // GatewayAuthRequest is an Agent-initiated login transaction or code redemption

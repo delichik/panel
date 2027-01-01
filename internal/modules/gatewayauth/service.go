@@ -493,17 +493,21 @@ func routePolicies(routes []ProtectedRoute) []RoutePolicy {
 	return out
 }
 
-func computePolicyHash(routes []RoutePolicy, keys []PublicKey, revoked []string, panelAuthorizeURL string) string {
+func computePolicyHash(routes []RoutePolicy, keys []PublicKey, revoked []string, panelAuthorizeURL string, serviceTokens []ServiceTokenPolicy, offlineGraceSeconds int64) string {
 	canonical := struct {
-		Routes            []RoutePolicy `json:"routes"`
-		PublicKeys        []PublicKey   `json:"publicKeys"`
-		RevokedJTIs       []string      `json:"revokedJtis"`
-		PanelAuthorizeURL string        `json:"panelAuthorizeUrl"`
+		Routes                          []RoutePolicy        `json:"routes"`
+		PublicKeys                      []PublicKey          `json:"publicKeys"`
+		RevokedJTIs                     []string             `json:"revokedJtis"`
+		PanelAuthorizeURL               string               `json:"panelAuthorizeUrl"`
+		ServiceTokens                   []ServiceTokenPolicy `json:"serviceTokens"`
+		ServiceTokenOfflineGraceSeconds int64                `json:"serviceTokenOfflineGraceSeconds"`
 	}{
-		Routes:            routes,
-		PublicKeys:        keys,
-		RevokedJTIs:       revoked,
-		PanelAuthorizeURL: panelAuthorizeURL,
+		Routes:                          routes,
+		PublicKeys:                      keys,
+		RevokedJTIs:                     revoked,
+		PanelAuthorizeURL:               panelAuthorizeURL,
+		ServiceTokens:                   serviceTokens,
+		ServiceTokenOfflineGraceSeconds: offlineGraceSeconds,
 	}
 	raw, err := json.Marshal(canonical)
 	if err != nil {
@@ -612,14 +616,76 @@ func (s *Service) SnapshotForGateway(ctx context.Context, serverID string) (Gate
 	if err != nil {
 		return GatewaySnapshot{}, err
 	}
+	serviceTokens, err := s.serviceTokenPolicies(ctx, policies, now)
+	if err != nil {
+		return GatewaySnapshot{}, err
+	}
+	offlineGrace := int64(0)
+	if provider, ok := membership.(ServiceTokenOfflineGraceSource); ok {
+		seconds, err := provider.GatewayServiceTokenOfflineGraceSeconds(ctx)
+		if err != nil {
+			return GatewaySnapshot{}, err
+		}
+		if seconds < 0 {
+			seconds = 0
+		}
+		offlineGrace = int64(seconds)
+	}
 	return GatewaySnapshot{
-		PolicyHash:        computePolicyHash(policies, keys, revoked, authorizeURL),
-		Routes:            policies,
-		PublicKeys:        keys,
-		RevokedJTIs:       revoked,
-		PanelAuthorizeURL: authorizeURL,
-		PanelTimeUnix:     formatUnix(now),
+		PolicyHash:                      computePolicyHash(policies, keys, revoked, authorizeURL, serviceTokens, offlineGrace),
+		Routes:                          policies,
+		PublicKeys:                      keys,
+		RevokedJTIs:                     revoked,
+		PanelAuthorizeURL:               authorizeURL,
+		PanelTimeUnix:                   formatUnix(now),
+		ServiceTokens:                   serviceTokens,
+		ServiceTokenOfflineGraceSeconds: offlineGrace,
 	}, nil
+}
+
+func (s *Service) serviceTokenPolicies(ctx context.Context, routes []RoutePolicy, now time.Time) ([]ServiceTokenPolicy, error) {
+	domains := make(map[string]struct{}, len(routes))
+	for _, route := range routes {
+		domains[route.Domain] = struct{}{}
+	}
+	rows, err := s.appDB.QueryContext(ctx, `
+		SELECT t.id, t.domain, t.token_hash, t.expires_at
+		FROM gateway_auth_service_tokens t
+		JOIN users u ON u.id = t.user_id
+		WHERE t.revoked_at IS NULL
+		  AND u.status = 'active'
+		  AND (t.expires_at IS NULL OR t.expires_at > ?)
+		ORDER BY t.id ASC
+	`, formatDBTime(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]ServiceTokenPolicy, 0)
+	for rows.Next() {
+		var id, domain, hash string
+		var expires sql.NullString
+		if err := rows.Scan(&id, &domain, &hash, &expires); err != nil {
+			return nil, err
+		}
+		domain = normalizeDomain(domain)
+		if _, ok := domains[domain]; !ok || strings.TrimSpace(hash) == "" {
+			continue
+		}
+		policy := ServiceTokenPolicy{ID: id, Domain: domain, TokenHash: strings.TrimSpace(hash)}
+		if expires.Valid && strings.TrimSpace(expires.String) != "" {
+			parsed, parseErr := parseDBTime(expires.String)
+			if parseErr != nil || !now.Before(parsed) {
+				continue
+			}
+			policy.ExpiresAtUnix = formatUnix(parsed)
+		}
+		out = append(out, policy)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // ---- ack / node status ----------------------------------------------------

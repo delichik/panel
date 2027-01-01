@@ -272,6 +272,7 @@ export function ReverseProxySecurityTab({
       },
       imageAutoUpdateEnabled: base?.imageAutoUpdateEnabled !== false,
       imageUpdateIntervalSeconds: base?.imageUpdateIntervalSeconds ?? 0,
+      serviceTokenOfflineGraceSeconds: base?.serviceTokenOfflineGraceSeconds ?? 0,
       customHttpDirectives: base?.customHttpDirectives ?? [],
       serverTokens: base?.serverTokens === 'on' ? 'on' : 'off',
       clientMaxBodySize: (base?.clientMaxBodySize ?? '50m').trim() || '50m',

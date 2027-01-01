@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮单入口服务访问令牌（2027-01-01）：账户令牌管理新增 `account.serviceTokens.*` 中英文词条（约 30 对），覆盖服务令牌列表、创建长期/临时、入口选择、一次性复制与撤销；原 `account.credentials.title/description` 改为「临时身份令牌」口径，并新增 `applicationsPage.facilitySettings.serviceTokenOfflineGraceSeconds*` 3 对入口代理设置词条。en / zh-CN 同键且非空，由 `i18n.test.ts`/`keyCoverage.test.ts` 校验；无后端错误码新增。
+
 - 本轮网关 SSO 自动续接（2027-01-01）：新增 `auth.gatewayRequiresPassword` en/zh-CN 词条，用于临时访问凭证无法换取网关 SSO 时提示改用 Seamark 账号密码；其余复用既有 `auth.*` 词条，无后端错误码变化。
 
 - 本轮网关自动同步暂停原因可见性（2026-12-31）：前端新增 `facilityDiagnostics.stoppedHint`、`facilityDiagnostics.stoppedNoDetail`、`facilityDiagnostics.readOnlyConfigHint` 与 `applicationOperationsPage.stage.image_preflight` 共 4 对 en/zh-CN 词条，更新 `facilityDiagnostics.stopped` 与首页 `overviewPage.facilityReconcileStoppedTitle/Action` 为更直接的“自动同步已暂停 / 查看并重试”措辞；复用既有阶段/节点/错误字段，无后端错误码变化。en / zh-CN 同键且非空，由 `i18n.test.ts` 与 `keyCoverage.test.ts` 校验。
