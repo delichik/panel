@@ -917,8 +917,8 @@ func TestPanelAuthorizeBaseURLIncludesNonDefaultPort(t *testing.T) {
 		listen string
 		want   string
 	}{
-		{"panel.imiku.moe", "0.0.0.0:8443", "https://panel.imiku.moe:8443"},
-		{"panel.imiku.moe", "127.0.0.1:8443", "https://panel.imiku.moe:8443"},
+		{"seamark.imiku.moe", "0.0.0.0:8443", "https://seamark.imiku.moe:8443"},
+		{"seamark.imiku.moe", "127.0.0.1:8443", "https://seamark.imiku.moe:8443"},
 		{"panel.example.test", ":443", "https://panel.example.test"},
 		{"panel.example.test", "", "https://panel.example.test"},
 		{"", ":8443", ""},
