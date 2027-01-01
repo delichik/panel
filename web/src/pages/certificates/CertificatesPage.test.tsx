@@ -255,14 +255,13 @@ describe('CertificatesPage – self-signed certificates', () => {
 
     await user.click(screen.getByRole('button', { name: 'Generate CA' }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
-
-    expect(await within(dialog).findByText('Name is required.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Common name is required.')).toBeInTheDocument();
+    // Required fields keep the primary action disabled until the form is valid (UI-CERT-005).
+    expect(within(dialog).getByRole('button', { name: 'Create' })).toBeDisabled();
     expect(mocks.certificates.createSelfSignedCa).not.toHaveBeenCalled();
 
     await user.type(within(dialog).getByLabelText(/^Name\b/), 'New Root');
     await user.type(within(dialog).getByLabelText(/^Common name\b/), 'New Root CN');
+    expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled();
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(mocks.certificates.createSelfSignedCa).toHaveBeenCalledTimes(1));
@@ -273,6 +272,68 @@ describe('CertificatesPage – self-signed certificates', () => {
     });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?selected=s2'));
     expect(await screen.findByRole('dialog', { name: 'New Root' })).toBeInTheDocument();
+  });
+});
+
+describe('CertificatesPage – detail actions and expiry semantics', () => {
+  it('keeps issue disabled until required fields are filled (UI-CERT-003)', async () => {
+    const user = userEvent.setup();
+    mocks.certificates.list.mockResolvedValue(page([makeCert()]));
+    mocks.dns.listDomains.mockResolvedValue([domain]);
+
+    renderPage('/certificates/domains');
+
+    await user.click(await screen.findByRole('button', { name: 'Issue certificate' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Issue certificate' });
+    const submit = within(dialog).getAllByRole('button', { name: 'Issue certificate' }).at(-1)!;
+    expect(submit).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/^Name\b/), 'Web app');
+    expect(submit).toBeEnabled();
+  });
+
+  it('offers renew, reissue and delete in the certificate detail header and disables renew while issuing (UI-CERT-004/007)', async () => {
+    const user = userEvent.setup();
+    mocks.certificates.list.mockResolvedValue(page([
+      makeCert({ id: 'c1', name: 'app.example.com' }),
+      makeCert({ id: 'c2', name: 'issuing.example.com', status: 'issuing', notAfter: undefined }),
+    ]));
+    mocks.dns.listDomains.mockResolvedValue([domain]);
+    mocks.certificates.renew.mockResolvedValue({});
+
+    renderPage('/certificates/domains?selected=c1');
+
+    const dialog = await screen.findByRole('dialog', { name: 'app.example.com' });
+    expect(within(dialog).getByRole('button', { name: 'Renew' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Adjust and reissue' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Renew' }));
+    await waitFor(() => expect(mocks.certificates.renew).toHaveBeenCalledWith('c1'));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.click(await screen.findByRole('button', { name: 'issuing.example.com' }));
+    const issuing = await screen.findByRole('dialog', { name: 'issuing.example.com' });
+    const renew = within(issuing).getByRole('button', { name: 'Renew' });
+    expect(renew).toBeDisabled();
+    expect(renew).toHaveAttribute('title');
+    // Missing expiry on an issuing certificate reads as its state, not "Not available" (F-12).
+    expect(within(issuing).getAllByText('Issuing').length).toBeGreaterThan(0);
+    expect(within(issuing).queryByText('Not available')).not.toBeInTheDocument();
+  });
+
+  it('shows an SSH key without expiry as never expiring and exposes regenerate/delete in its detail (FAC F-11/F-12)', async () => {
+    const user = userEvent.setup();
+    mocks.keyAssets.listPage.mockResolvedValue(page([
+      makeAsset({ id: 'k1', type: 'ssh_key_pair', name: 'deploy-ssh', notAfter: undefined, canReissue: true, canRegenerate: true, canDelete: true }),
+    ]));
+
+    renderPage('/certificates/keys?selected=k1');
+
+    const dialog = await screen.findByRole('dialog', { name: 'deploy-ssh' });
+    expect(within(dialog).getAllByText('Never expires').length).toBeGreaterThan(0);
+    expect(within(dialog).queryByText('Not available')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Regenerate' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 });
 

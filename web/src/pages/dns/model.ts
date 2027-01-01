@@ -4,7 +4,9 @@ export type FieldErrors = Record<string, string>;
 
 export function domainTone(domain: DnsDomainDto, errorDomainId?: string) {
   if (domain.id === errorDomainId) return 'danger';
-  return domain.provider === 'cloudflare' ? 'success' : 'warning';
+  // The provider name is an identity label, not a health status (FAC F-13).
+  void domain;
+  return 'neutral';
 }
 
 export function normalizeRecordName(value: string) {

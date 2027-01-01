@@ -33,13 +33,15 @@ export function probeHistorySeries(
     }
     const low = field === 'latency' ? (point.latencyMsMin ?? point.latencyMs) : (point.packetLossPercentMin ?? point.packetLossPercent);
     const high = field === 'latency' ? (point.latencyMsMax ?? point.latencyMs) : (point.packetLossPercentMax ?? point.packetLossPercent);
-    // 延迟 0 表示失败/缺测而不是真实最小值，不进入区间；丢包 0 是有效值。
-    const validRange = field === 'latency'
-      ? typeof low === 'number' && low > 0 && typeof high === 'number' && high > 0
-      : typeof low === 'number' && Number.isFinite(low) && typeof high === 'number' && Number.isFinite(high);
-    if (validRange) {
-      minimum.push({ time: point.time, value: Math.min(low, high) });
-      maximum.push({ time: point.time, value: Math.max(low, high) });
+    // 延迟 0 表示失败/缺测样本而不是真实最小值：只剔除该端样本，回退到桶均值，
+    // 不再因为 min=0 就把整个 min~max 区间清空（FAC F-08）。丢包 0 是有效值。
+    const lowValid = typeof low === 'number' && Number.isFinite(low) && (field !== 'latency' || low > 0);
+    const highValid = typeof high === 'number' && Number.isFinite(high) && (field !== 'latency' || high > 0);
+    const lowValue = lowValid ? low : average;
+    const highValue = highValid ? high : average;
+    if (typeof lowValue === 'number' && typeof highValue === 'number') {
+      minimum.push({ time: point.time, value: Math.min(lowValue, highValue) });
+      maximum.push({ time: point.time, value: Math.max(lowValue, highValue) });
       hasRange = true;
     } else {
       minimum.push({ time: point.time, value: null });

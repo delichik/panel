@@ -2976,11 +2976,15 @@
   }
 
   .ui-dialog--page .ui-dialog__heading {
-    flex: 1 1 calc(100% - 44px);
+    /* Shrink to the space left of the close button so X stays pinned to the
+       top-right corner instead of wrapping onto its own row. */
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .ui-dialog--page .ui-dialog__close {
     order: 2;
+    align-self: flex-start;
   }
 
   .ui-dialog--page .ui-dialog__header-actions {
@@ -3001,12 +3005,14 @@
   }
 
   .ui-dialog.ui-dialog--page .ui-tabs--line {
-    flex-wrap: wrap;
-    overflow-x: visible;
+    /* UI-SHELL-041: tabs inside floating panels stay on a single row and
+       scroll inside the container; only page-level line tabs wrap. */
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
 
   .ui-dialog.ui-dialog--page .ui-tabs--line::after {
-    top: var(--ui-tab-top, auto);
+    top: auto;
   }
 }
 

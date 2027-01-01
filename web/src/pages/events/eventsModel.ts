@@ -232,11 +232,12 @@ export function pairedLogsPath(
   kind: PairedLogKind,
   range: { from?: string | null; to?: string | null } = {},
 ): string {
-  const streamId = kind === 'operation' ? item.operationId : item.executionId;
+  // Only the correlation dimension is forwarded. The logs page resolves it
+  // to the matching event id itself; writing an operation/execution id into
+  // `eventId` would filter JSONL by a stream that does not exist.
   return logsPath({
-    eventId: streamId,
-    operationId: item.operationId,
-    executionId: item.executionId,
+    operationId: kind === 'operation' ? item.operationId : undefined,
+    executionId: kind === 'execution' ? item.executionId : undefined,
     level: DIAGNOSE_LOG_LEVELS,
     from: range.from || undefined,
     to: range.to || undefined,

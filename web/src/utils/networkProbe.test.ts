@@ -170,4 +170,25 @@ describe('network probe target aggregation helpers', () => {
     });
     expect(probeHistorySeries(undefined, 'latency', 'latency', 'Latency').points).toEqual([]);
   });
+
+  it('keeps the latency min-max band continuous when one end of a bucket is a zero sample (FAC F-08)', () => {
+    const historyPoints = [
+      { time: '2026-11-17T10:00:00.000Z', latencyMs: 10.6, latencyMsMin: 0, latencyMsMax: 26, packetLossPercent: 0, packetLossPercentMin: 0, packetLossPercentMax: 0.5 },
+      { time: '2026-11-17T10:30:00.000Z', latencyMs: 0, latencyMsMin: 0, latencyMsMax: 0, packetLossPercent: 0 },
+      { time: '2026-11-17T11:00:00.000Z', latencyMs: 12, latencyMsMin: 30, latencyMsMax: 0, packetLossPercent: 0 },
+    ];
+    const latency = probeHistorySeries(historyPoints, 'latency', 'latency', 'Latency');
+    expect(latency.band).toEqual({
+      min: [
+        { time: '2026-11-17T10:00:00.000Z', value: 10.6 },
+        { time: '2026-11-17T10:30:00.000Z', value: null },
+        { time: '2026-11-17T11:00:00.000Z', value: 12 },
+      ],
+      max: [
+        { time: '2026-11-17T10:00:00.000Z', value: 26 },
+        { time: '2026-11-17T10:30:00.000Z', value: null },
+        { time: '2026-11-17T11:00:00.000Z', value: 30 },
+      ],
+    });
+  });
 });

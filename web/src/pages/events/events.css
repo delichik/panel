@@ -234,6 +234,50 @@
   color: var(--color-text-secondary);
 }
 
+
+/* Wide screens lay out every event filter on a single row (UI-EVT-004). */
+@media (min-width: 1280px) {
+  /* Qualified by .ops-filterbar so the shared column rule cannot win on
+     import/HMR order in dev. */
+  .ops-filterbar.ev-filterbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .ev-filterbar__row {
+    display: contents;
+  }
+
+  .ev-field--search {
+    flex: 1 1 130px;
+    min-width: 130px;
+    max-width: none;
+  }
+
+  .ev-field--select {
+    flex: 0 0 auto;
+    width: 116px;
+  }
+
+  .ev-field--text {
+    flex: 0 0 104px;
+    width: 104px;
+  }
+
+  .ev-date-input {
+    width: 152px;
+  }
+
+  .ev-filterbar__actions {
+    margin-left: auto;
+  }
+
+  .ev-correlation {
+    flex: 1 1 100%;
+  }
+}
+
 @media (max-width: 1023px) {
   .ev-field--search {
     max-width: none;

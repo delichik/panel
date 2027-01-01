@@ -67,7 +67,7 @@ export function NetworksTab({ server }: NetworksTabProps) {
       </div>
 
       {blockReason ? <InfoBar tone="warning" title={t('serversPage.tab.networks')}>{t(blockReason)}</InfoBar> : null}
-      <InfoBar tone="info" title={t('resourcesPage.networkReadonly')}>{t('resourcesPage.networkDeleteUnavailable')}</InfoBar>
+      <InfoBar tone="info" title={t('resourcesPage.networkReadonly')}>{t('resourcesPage.networkReadonlyHint')}</InfoBar>
       {error ? (
         <InfoBar tone={snapshot ? 'warning' : 'danger'} title={t('resourcesPage.loadResourceFailed')}>
           <div className="srv-inline-error">
@@ -120,7 +120,7 @@ export function NetworksTab({ server }: NetworksTabProps) {
                 </td>
                 <td className="srv-col-actions">
                   <div className="srv-row-actions">
-                    <span title={t('resourcesPage.networkDeleteUnavailable')}>
+                    <span title={t('resourcesPage.networkReadonlyHint')}>
                       <IconButton
                         label={t('common.delete')}
                         icon={<Trash2 size={15} />}

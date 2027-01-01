@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { isValidDnsDomainName, validateDnsDomainForm, validateDnsRecordForm } from './model';
+import { domainTone, isValidDnsDomainName, validateDnsDomainForm, validateDnsRecordForm } from './model';
+
+describe('dns provider badge tone', () => {
+  it('uses the neutral identity tone for cloudflare and danger only for the failed domain', () => {
+    const domain = { id: 'd1', name: 'example.com', provider: 'cloudflare', createdAt: '', updatedAt: '' } as const;
+    expect(domainTone(domain)).toBe('neutral');
+    expect(domainTone(domain, 'other')).toBe('neutral');
+    expect(domainTone(domain, 'd1')).toBe('danger');
+    expect(domainTone({ ...domain, provider: 'route53' })).toBe('neutral');
+  });
+});
 
 describe('dns form validation', () => {
   it('accepts basic domain shapes and rejects empty or invalid names', () => {

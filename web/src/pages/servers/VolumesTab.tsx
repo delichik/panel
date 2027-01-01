@@ -220,6 +220,7 @@ export function VolumesTab({ server }: VolumesTabProps) {
         cancelLabel={t('common.cancel')}
         tone="danger"
         loading={deleting}
+        confirmDisabled={!deleteChecked}
         onConfirm={removeVolume}
       >
         <p className="srv-confirm-impact">{t('resourcesPage.volumeSafety')}</p>

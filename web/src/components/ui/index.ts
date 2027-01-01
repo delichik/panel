@@ -17,6 +17,7 @@ export * from './statusTone';
 // Primitives.
 export * from './Button';
 export * from './CopyButton';
+export * from './DownloadButton';
 export * from './Badge';
 export * from './FormField';
 export * from './Input';

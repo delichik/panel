@@ -404,6 +404,17 @@ export default function DnsPage() {
 
   const recordHeaderActions = (
     <>
+      {canManage ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<Pencil aria-hidden="true" />}
+          disabled={!activeDomain}
+          onClick={() => activeDomain && setDomainDialog({ mode: 'edit', domain: activeDomain })}
+        >
+          {t('common.edit')}
+        </Button>
+      ) : null}
       <Button
         variant="secondary"
         size="sm"

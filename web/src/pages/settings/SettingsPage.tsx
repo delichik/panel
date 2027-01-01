@@ -175,6 +175,9 @@ const SECTION_FIELDS: Record<EditableSection, FieldKey[]> = {
   system: ['loginTitle', 'loginSubtitle'],
 };
 
+/** Certificate-section fields whose errors stay hidden until the section is touched. */
+const CERTIFICATE_FIELDS: FieldKey[] = ['panelDomain', 'panelTlsCertificateId', 'certificateEmail', 'dnsPropagationDelaySeconds'];
+
 function fieldsFromRuntime(settings: RuntimeSettings): FormState {
   const autoUpdate = settings.autoUpdate;
   return {
@@ -312,6 +315,7 @@ export default function SettingsPage() {
   const [runWatch, setRunWatch] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [revision, setRevision] = useState(0);
+  const [certTouched, setCertTouched] = useState(false);
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const formRef = useRef<FormState>(EMPTY_FORM);
@@ -640,6 +644,7 @@ export default function SettingsPage() {
   function updateField<K extends FieldKey>(section: SectionKey, key: K, value: FormState[K]) {
     const next: FormState = { ...formRef.current, [key]: value };
     commitForm(next);
+    if (section === 'certificates') setCertTouched(true);
     if (key === 'language') {
       const nextLocale: Locale = value === 'zh-CN' ? 'zh-CN' : 'en';
       if (nextLocale !== localeRef.current) setLocale(nextLocale);
@@ -930,7 +935,11 @@ export default function SettingsPage() {
   const logOptions = ['debug', 'info', 'warn', 'error'].map((value) => ({ value, label: value }));
   const tlsOptions = [
     { value: 'panel-tls', label: t('settingsPage.panelBuiltInCertificate') },
-    ...tlsCertificates.map((item) => ({ value: item.id, label: item.name })),
+    // The built-in entry is added above; drop it from the list to avoid a
+    // duplicate option value/key when the API also returns `panel-tls`.
+    ...tlsCertificates
+      .filter((item) => item.id !== 'panel-tls')
+      .map((item) => ({ value: item.id, label: item.name })),
   ];
   const packagesModeOptions = [
     { value: 'security', label: t('settingsPage.autoUpdate.packagesMode.security') },
@@ -955,10 +964,11 @@ export default function SettingsPage() {
 
   const certResetTarget = systemCertificates.find((row) => row.id === confirm?.certificateId);
   const certName = confirm?.certificateName ?? certResetTarget?.name ?? '';
+  const certOwner = certResetTarget?.serverName || certResetTarget?.commonName || t('common.notAvailable');
 
   // Field binding helpers (label via SettingsCard htmlFor, error via aria-describedby).
   function bind(key: FieldKey) {
-    const err = errors[key];
+    const err = fieldError(key);
     const id = `settings-${key}`;
     return {
       id,
@@ -968,8 +978,17 @@ export default function SettingsPage() {
     } as const;
   }
   function hintFor(key: FieldKey): ReactNode {
-    const message = errors[key];
+    const message = fieldError(key);
     return message ? <FieldError id={`settings-${key}-err`}>{message}</FieldError> : undefined;
+  }
+  // Errors in the certificates section stay hidden until the user touches one
+  // of its fields, so an old invalid value loaded from the server does not
+  // greet the user with red fields before they changed anything.
+  function fieldError(key: FieldKey): string | undefined {
+    const message = errors[key];
+    if (!message) return undefined;
+    if (CERTIFICATE_FIELDS.includes(key) && !certTouched) return undefined;
+    return message;
   }
 
   // ---- Rendering ------------------------------------------------------------
@@ -1185,6 +1204,18 @@ export default function SettingsPage() {
   }
 
   function renderCertificates() {
+    const invalidField = CERTIFICATE_FIELDS.find((key) => errors[key]);
+    const invalidFieldLabel =
+      invalidField === 'panelDomain'
+        ? t('settingsPage.panelDomain')
+        : invalidField === 'certificateEmail'
+          ? t('settingsPage.certificateEmail')
+          : invalidField === 'dnsPropagationDelaySeconds'
+            ? t('settingsPage.dnsDelay')
+            : '';
+    const certLabels = invalidFieldLabel
+      ? { ...labels, invalid: t('settingsPage.autoSave.invalidField', { field: invalidFieldLabel }) }
+      : labels;
     return (
       <SettingsSection
         title={t('settingsPage.section.certificates')}
@@ -1192,7 +1223,7 @@ export default function SettingsPage() {
         actions={
           <AutoSaveStatus
             status={certificatesSave.status}
-            labels={labels}
+            labels={certLabels}
             onRetry={() => void certificatesSave.flush()}
           />
         }
@@ -1212,7 +1243,7 @@ export default function SettingsPage() {
         <SettingsCard
           title={t('settingsPage.panelDomain')}
           htmlFor="settings-panelDomain"
-          invalid={Boolean(errors.panelDomain)}
+          invalid={Boolean(fieldError('panelDomain'))}
           hint={hintFor('panelDomain')}
           control={
             <Input
@@ -1241,7 +1272,7 @@ export default function SettingsPage() {
         <SettingsCard
           title={t('settingsPage.certificateEmail')}
           htmlFor="settings-certificateEmail"
-          invalid={Boolean(errors.certificateEmail)}
+          invalid={Boolean(fieldError('certificateEmail'))}
           hint={hintFor('certificateEmail')}
           control={
             <Input
@@ -1259,7 +1290,7 @@ export default function SettingsPage() {
         <SettingsCard
           title={t('settingsPage.dnsDelay')}
           htmlFor="settings-dnsPropagationDelaySeconds"
-          invalid={Boolean(errors.dnsPropagationDelaySeconds)}
+          invalid={Boolean(fieldError('dnsPropagationDelaySeconds'))}
           hint={hintFor('dnsPropagationDelaySeconds')}
           control={
             <Input
@@ -1363,17 +1394,25 @@ export default function SettingsPage() {
                 labels={labels}
                 onRetry={() => void autoUpdateSave.flush()}
               />
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Play size={14} aria-hidden="true" />}
-                loading={pending === 'run'}
-                disabled={runNowDisabled || Boolean(pending) || busy}
-                title={runNowHint || undefined}
-                onClick={() => setConfirm({ kind: 'run' })}
-              >
-                {t('settingsPage.autoUpdate.runNow')}
-              </Button>
+              <div className="settings-run-now">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={<Play size={14} aria-hidden="true" />}
+                  loading={pending === 'run'}
+                  disabled={runNowDisabled || Boolean(pending) || busy}
+                  title={runNowHint || undefined}
+                  aria-describedby={runNowHint ? 'settings-run-now-hint' : undefined}
+                  onClick={() => setConfirm({ kind: 'run' })}
+                >
+                  {t('settingsPage.autoUpdate.runNow')}
+                </Button>
+                {runNowHint ? (
+                  <span id="settings-run-now-hint" className="settings-caption settings-run-hint">
+                    {runNowHint}
+                  </span>
+                ) : null}
+              </div>
             </div>
           }
         >
@@ -1438,7 +1477,6 @@ export default function SettingsPage() {
                   onChange={(event) => updateField('auto-update', 'autoUpdateScheduleTime', event.target.value)}
                   {...bind('autoUpdateScheduleTime')}
                 />
-                {runNowHint ? <span className="settings-caption settings-run-hint">{runNowHint}</span> : null}
               </div>
             }
           />
@@ -1573,7 +1611,7 @@ export default function SettingsPage() {
                           ) : null}
                         </div>
                       </td>
-                      <td>
+                      <td data-label={t('common.type')}>
                         <Badge tone="info">
                           {row.type === 'ca_certificate'
                             ? t('certificatesPage.assetCa')
@@ -1582,10 +1620,10 @@ export default function SettingsPage() {
                               : row.type}
                         </Badge>
                       </td>
-                      <td>
+                      <td data-label={t('common.status')}>
                         <Badge tone={certStatusTone(row.status)}>{statusLabel}</Badge>
                       </td>
-                      <td className="settings-cell-nowrap">{formatDateTime(row.notAfter, t('common.notAvailable'))}</td>
+                      <td className="settings-cell-nowrap" data-label={t('settingsPage.systemCertificateNotAfter')}>{formatDateTime(row.notAfter, t('common.notAvailable'))}</td>
                       <td className="settings-cell-right">
                         <Button
                           size="sm"
@@ -1932,7 +1970,7 @@ export default function SettingsPage() {
         <ConfirmDialogShell
           open
           title={t('settingsPage.confirm.system-certificate.title')}
-          description={t('settingsPage.confirm.system-certificate.description', { name: certName })}
+          description={t('settingsPage.confirm.system-certificate.description', { name: certName, owner: certOwner })}
           impact={t('settingsPage.confirm.system-certificate.impact')}
           confirmLabel={t('settingsPage.systemCertificateReset')}
           cancelLabel={t('common.cancel')}

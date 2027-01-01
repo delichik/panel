@@ -64,6 +64,7 @@ const messages: ExtraMessageModule = {
     'facilitiesPage.kind.networkProbe.description': 'Measure latency and packet loss between every server and the nodes running the probe.',
 
     'facilitiesPage.metrics.loadFailed': 'Unable to load metrics facility',
+    'facilitiesPage.metrics.refreshFailed': 'Unable to refresh metrics facility',
     'facilitiesPage.metrics.save': 'Save configuration',
     'facilitiesPage.metrics.saved': 'Metrics facility configuration saved.',
     'facilitiesPage.metrics.scopeHint': 'Choose whether every server is sampled, or only the servers you select.',
@@ -236,6 +237,7 @@ const messages: ExtraMessageModule = {
     'facilitiesPage.storage.referencesHint': 'Update or remove these apps before uninstalling storage.',
     'facilitiesPage.storage.referencesEmpty': 'No application currently references storage sharing.',
     'facilitiesPage.storage.openApplication': 'Open application',
+    'facilitiesPage.reverseProxy.enterConfigMode': 'Enter configuration mode',
     'applicationsPage.facilityRecordPathLabel': 'Path',
     'applicationsPage.facilityRecordRuleType': 'Rule type',
     'applicationsPage.facilityRecordDownload': 'Download',
@@ -323,6 +325,7 @@ const messages: ExtraMessageModule = {
     'facilitiesPage.kind.networkProbe.description': '测量每台服务器与探测节点之间的延迟和丢包。',
 
     'facilitiesPage.metrics.loadFailed': '无法加载指标采集设施',
+    'facilitiesPage.metrics.refreshFailed': '无法刷新指标采集设施',
     'facilitiesPage.metrics.save': '保存配置',
     'facilitiesPage.metrics.saved': '指标采集设施配置已保存。',
     'facilitiesPage.metrics.scopeHint': '选择采集全部服务器，还是仅采集指定服务器。',
@@ -495,6 +498,7 @@ const messages: ExtraMessageModule = {
     'facilitiesPage.storage.referencesHint': '卸载存储 Agent 前需先调整或移除以下引用应用。',
     'facilitiesPage.storage.referencesEmpty': '当前没有应用引用存储共享。',
     'facilitiesPage.storage.openApplication': '打开应用',
+    'facilitiesPage.reverseProxy.enterConfigMode': '进入配置模式',
     'applicationsPage.facilityRecordPathLabel': '路径',
     'applicationsPage.facilityRecordRuleType': '规则类型',
     'applicationsPage.facilityRecordDownload': '下载',

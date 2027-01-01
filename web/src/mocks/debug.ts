@@ -1,4 +1,4 @@
-import type { DebugDatabaseSnapshots, DebugPprofStatus, DebugRuntimeSnapshot, DebugTaskSnapshot } from '@/types/debug';
+import type { DebugDatabaseSnapshots, DebugPprofStatus, DebugRuntimeSnapshot, DebugTaskDefinition, DebugTaskSnapshot } from '@/types/debug';
 import type { ClearRuntimeDataStatus } from '@/api/debug';
 
 let failNextSnapshot = false;
@@ -22,10 +22,54 @@ export function debugRuntime(): DebugRuntimeSnapshot {
   };
 }
 
+function definition(type: string, overrides: Partial<DebugTaskDefinition> = {}): DebugTaskDefinition {
+  return {
+    type,
+    hidden: false,
+    quiet: false,
+    executable: true,
+    periodic: false,
+    allowRunNow: false,
+    allowRetry: false,
+    defaultMaxRetries: 0,
+    concurrencyPolicy: 'skip',
+    staleQueuedAfterSeconds: 300,
+    ...overrides,
+  };
+}
+
+/** Sample registered event definitions; the count matches `registeredTypes` below. */
+const MOCK_EVENT_DEFINITIONS: DebugTaskDefinition[] = [
+  definition('server.health', { periodic: true, allowRunNow: true }),
+  definition('server.metrics', { periodic: true, allowRunNow: true }),
+  definition('server.packages', { periodic: true, allowRunNow: true, allowRetry: true, concurrencyPolicy: 'queue', defaultMaxRetries: 2, staleQueuedAfterSeconds: 600 }),
+  definition('server.images', { periodic: true, allowRunNow: true, allowRetry: true, defaultMaxRetries: 1, staleQueuedAfterSeconds: 600 }),
+  definition('server.reconcile', { periodic: true, allowRunNow: true, allowRetry: true }),
+  definition('backup.system', { periodic: true, allowRetry: true, staleQueuedAfterSeconds: 900 }),
+  definition('backup.schedule', { allowRetry: true, defaultMaxRetries: 1, staleQueuedAfterSeconds: 900 }),
+  definition('certificate.expiry', { hidden: true, quiet: true, allowRunNow: true, staleQueuedAfterSeconds: 600 }),
+  definition('dns.sync', { periodic: true, allowRetry: true, staleQueuedAfterSeconds: 600 }),
+  definition('network.probe', { periodic: true, allowRunNow: true }),
+  definition('metrics.rollup', { periodic: true, hidden: true, quiet: true, allowRunNow: true }),
+  definition('event.retention', { periodic: true, hidden: true, quiet: true, allowRunNow: true, staleQueuedAfterSeconds: 600 }),
+  definition('log.cleanup', { periodic: true, hidden: true, quiet: true, allowRunNow: true, staleQueuedAfterSeconds: 600 }),
+  definition('operation.timeout', { periodic: true, hidden: true, quiet: true, allowRunNow: true }),
+  definition('agent.deploy', { periodic: true, allowRetry: true, defaultMaxRetries: 2, staleQueuedAfterSeconds: 600 }),
+  definition('gateway.reconcile', { periodic: true, allowRunNow: true, allowRetry: true }),
+  definition('update.check', { allowRunNow: true, staleQueuedAfterSeconds: 900 }),
+  definition('audit.verify', { hidden: true, quiet: true, allowRunNow: true, staleQueuedAfterSeconds: 900 }),
+];
+
 export function debugTasks(): DebugTaskSnapshot {
   return {
     collectedAt: new Date().toISOString(),
-    tasks: { runningExecutions: 3, registeredTypes: 18, queued: 2, failedRetryable: 1 },
+    tasks: {
+      runningExecutions: 3,
+      registeredTypes: MOCK_EVENT_DEFINITIONS.length,
+      queued: 2,
+      failedRetryable: 1,
+      eventDefinitions: MOCK_EVENT_DEFINITIONS,
+    },
   };
 }
 

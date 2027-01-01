@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
 import { ErrorDialogHost } from '@/components/ui/errorDialog';
@@ -34,12 +34,21 @@ const savedConfig: MetricsFacilityConfig = {
   updatedAt: '2026-12-30T00:00:00.000Z',
 };
 
-function renderPage() {
+function renderPage(configure = true) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter
+      initialEntries={[
+        configure
+          ? '/applications/facility-apps/metrics/config'
+          : '/applications/facility-apps/metrics',
+      ]}
+    >
       <ErrorDialogHost>
         <ToastProvider>
-          <MetricsFacility configure />
+          <Routes>
+            <Route path="/applications/facility-apps/metrics/config" element={<MetricsFacility configure />} />
+            <Route path="/applications/facility-apps/metrics" element={<div data-testid="metrics-overview" />} />
+          </Routes>
         </ToastProvider>
       </ErrorDialogHost>
     </MemoryRouter>,
@@ -104,24 +113,72 @@ describe('MetricsFacility threshold configuration', () => {
     expect(save).toBeDisabled();
   });
 
-  it('rejects non-positive and percentage thresholds above 100 without saving', async () => {
+  it('flags invalid values immediately, disables save and never calls the API (UI-FAC-019)', async () => {
     const user = userEvent.setup();
     renderPage();
 
     const cpu = await screen.findByLabelText(translate('applicationsPage.metricsThresholdCpu'));
     const diskWrite = thresholdInput('applicationsPage.metricsThresholdDiskWrite');
+    const save = screen.getByRole('button', { name: translate('facilitiesPage.metrics.save') });
     await user.clear(cpu);
     await user.type(cpu, '101');
     await user.clear(diskWrite);
     await user.type(diskWrite, '0');
 
-    const save = screen.getByRole('button', { name: translate('facilitiesPage.metrics.save') });
-    expect(save).toBeEnabled();
-    await user.click(save);
-
     expect(await screen.findByText(translate('facilitiesPage.metrics.validation.thresholdPercent'))).toBeInTheDocument();
     expect(screen.getByText(translate('facilitiesPage.metrics.validation.thresholdRate'))).toBeInTheDocument();
+    expect(save).toBeDisabled();
     expect(mocks.metrics.saveConfig).not.toHaveBeenCalled();
+  });
+
+  it('reports an empty retention immediately and blocks save until it is valid', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const retention = await screen.findByLabelText(/^Retention \(days\)/);
+    const save = screen.getByRole('button', { name: translate('facilitiesPage.metrics.save') });
+    await user.clear(retention);
+    expect(retention).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(translate('facilitiesPage.metrics.validation.retention'))).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    await user.type(retention, '0');
+    expect(save).toBeDisabled();
+    await user.clear(retention);
+    await user.type(retention, '14');
+    expect(save).toBeEnabled();
+    expect(screen.queryByText(translate('facilitiesPage.metrics.validation.retention'))).not.toBeInTheDocument();
+  });
+
+  it('keeps the unsaved draft when the header refresh reloads the config (FAC F-01)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const retention = await screen.findByLabelText(/^Retention \(days\)/);
+    await user.clear(retention);
+    await user.type(retention, '14');
+    await user.click(screen.getByRole('button', { name: translate('facilitiesPage.common.refresh') }));
+    await waitFor(() => expect(mocks.metrics.config).toHaveBeenCalledTimes(2));
+    expect(retention).toHaveValue(14);
+    expect(screen.getByRole('button', { name: translate('facilitiesPage.metrics.save') })).toBeEnabled();
+  });
+
+  it('confirms before switching tabs with a dirty draft and keeps it on cancel (FAC F-01)', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const retention = await screen.findByLabelText(/^Retention \(days\)/);
+    await user.clear(retention);
+    await user.type(retention, '14');
+    await user.click(screen.getByRole('tab', { name: translate('facilitiesPage.tabs.overview') }));
+
+    expect(await screen.findByText(translate('facilitiesPage.unsaved.title'))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: translate('facilitiesPage.unsaved.keepEditing') }));
+    expect(retention).toHaveValue(14);
+    expect(screen.queryByTestId('metrics-overview')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: translate('facilitiesPage.tabs.overview') }));
+    await user.click(await screen.findByRole('button', { name: translate('facilitiesPage.unsaved.discard') }));
+    expect(await screen.findByTestId('metrics-overview')).toBeInTheDocument();
   });
 
   it('treats an empty threshold as disabled and omits it from the payload', async () => {

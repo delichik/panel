@@ -6,6 +6,7 @@ import {
   Button,
   EmptyState,
   FormField,
+  InfoBar,
   Input,
   SegmentedControl,
   Select,
@@ -28,6 +29,7 @@ import { formatBytes, formatPercent, formatRate, type MetricThreshold } from '@/
 import { MetricChart } from '@/pages/servers/MetricChart';
 import { FacilityLayout } from './FacilityLayout';
 import { MultiServerPicker, SectionCard, errorText } from './shared';
+import { useUnsavedGuard } from './unsavedGuard';
 
 type Range = '1h' | '6h' | '1d' | '7d';
 type AutoRefresh = 'off' | '10m' | '30m' | '1h';
@@ -104,6 +106,29 @@ function parseWhole(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : null;
 }
 
+type MetricsTranslate = (key: string, params?: Record<string, string | number>) => string;
+
+function validateMetricsDraft(value: MetricsDraft, t: MetricsTranslate): MetricsErrors {
+  const next: MetricsErrors = {};
+  if (value.mode === 'selected' && value.serverIds.length === 0) next.serverIds = t('facilitiesPage.metrics.validation.serversRequired');
+  const retention = parseWhole(value.retentionDays);
+  if (retention === null || retention < 1 || retention > 3650) next.retentionDays = t('facilitiesPage.metrics.validation.retention');
+  const interval = parseWhole(value.collectionIntervalSeconds);
+  if (interval === null || interval < 1 || interval > 86400) next.collectionIntervalSeconds = t('facilitiesPage.metrics.validation.interval');
+  for (const field of THRESHOLD_FIELDS) {
+    const raw = value[field].trim();
+    if (raw === '') continue;
+    const numeric = Number(raw);
+    const percent = PERCENT_THRESHOLD_FIELDS.has(field);
+    if (!Number.isFinite(numeric) || numeric <= 0 || (percent && numeric > 100)) {
+      next[field] = t(percent
+        ? 'facilitiesPage.metrics.validation.thresholdPercent'
+        : 'facilitiesPage.metrics.validation.thresholdRate');
+    }
+  }
+  return next;
+}
+
 const AUTO_REFRESH_MS: Record<AutoRefresh, number> = { off: 0, '10m': 600_000, '30m': 1_800_000, '1h': 3_600_000 };
 
 function formatWhen(value: string | null | undefined): string {
@@ -123,10 +148,13 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState<MetricsDraft | null>(null);
-  const [errors, setErrors] = useState<MetricsErrors>({});
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [formError, setFormError] = useState('');
   const mounted = useRef(true);
+  const draftRef = useRef<MetricsDraft | null>(null);
+  draftRef.current = draft;
+  const dirtyRef = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -134,19 +162,24 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
     };
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
+  const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
+    if (mode === 'initial') setLoading(true);
+    else setRefreshing(true);
     try {
       const [nextConfig, nextServers] = await Promise.all([metricsFacilityApi.config(), serversApi.list({})]);
       if (!mounted.current) return;
       setConfig(nextConfig);
-      setDraft(draftFromConfig(nextConfig));
+      // A refresh keeps an unsaved draft; only clean forms follow the server (FAC F-01).
+      if (!dirtyRef.current || !draftRef.current) setDraft(draftFromConfig(nextConfig));
       setServers(Array.isArray(nextServers) ? nextServers : []);
+      setLoadError('');
     } catch (err) {
       if (mounted.current) setLoadError(errorText(err, t));
     } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [t]);
 
@@ -200,46 +233,29 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
     return () => window.clearInterval(timer);
   }, [configure, autoRefresh, loadMetrics]);
 
-  const setTab = (tab: string) => {
-    navigate(tab === 'configure' ? '/applications/facility-apps/metrics/config' : '/applications/facility-apps/metrics');
-  };
-
-  const update = <K extends keyof MetricsDraft>(key: K, value: MetricsDraft[K]) => {
-    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
-    setFormError('');
-  };
-
-  const validate = (value: MetricsDraft): MetricsErrors => {
-    const next: MetricsErrors = {};
-    if (value.mode === 'selected' && value.serverIds.length === 0) next.serverIds = t('facilitiesPage.metrics.validation.serversRequired');
-    const retention = parseWhole(value.retentionDays);
-    if (retention === null || retention < 1 || retention > 3650) next.retentionDays = t('facilitiesPage.metrics.validation.retention');
-    const interval = parseWhole(value.collectionIntervalSeconds);
-    if (interval === null || interval < 1 || interval > 86400) next.collectionIntervalSeconds = t('facilitiesPage.metrics.validation.interval');
-    for (const field of THRESHOLD_FIELDS) {
-      const raw = value[field].trim();
-      if (raw === '') continue;
-      const numeric = Number(raw);
-      const percent = PERCENT_THRESHOLD_FIELDS.has(field);
-      if (!Number.isFinite(numeric) || numeric <= 0 || (percent && numeric > 100)) {
-        next[field] = t(percent
-          ? 'facilitiesPage.metrics.validation.thresholdPercent'
-          : 'facilitiesPage.metrics.validation.thresholdRate');
-      }
-    }
-    return next;
-  };
-
   const dirty = useMemo(() => {
     if (!config || !draft) return false;
     return JSON.stringify(draftFromConfig(config)) !== JSON.stringify(draft);
   }, [config, draft]);
+  dirtyRef.current = dirty;
+  const guard = useUnsavedGuard({ dirty, fallbackPath: '/applications/facility-apps/metrics' });
+  // Live validation: invalid values are reported in place and block saving (UI-FAC-019).
+  const errors: MetricsErrors = useMemo(() => (draft ? validateMetricsDraft(draft, t) : {}), [draft, t]);
+  const hasErrors = Object.keys(errors).length > 0;
+
+  const setTab = (tab: string) => {
+    const target = tab === 'configure' ? '/applications/facility-apps/metrics/config' : '/applications/facility-apps/metrics';
+    guard.guard(() => navigate(target));
+  };
+
+  const update = <K extends keyof MetricsDraft>(key: K, value: MetricsDraft[K]) => {
+    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setFormError('');
+  };
 
   const save = async () => {
     if (!draft) return;
-    const nextErrors = validate(draft);
-    setErrors(nextErrors);
+    const nextErrors = validateMetricsDraft(draft, t);
     if (Object.keys(nextErrors).length > 0) {
       setFormError(t('facilitiesPage.validation.fixErrors'));
       const firstKey = Object.keys(nextErrors)[0];
@@ -365,13 +381,13 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
         size="sm"
         variant="secondary"
         icon={<RefreshCw aria-hidden="true" />}
-        loading={configure ? loading : metricsLoading}
-        onClick={() => void (configure ? load() : loadMetrics())}
+        loading={configure ? loading || refreshing : metricsLoading}
+        onClick={() => void (configure ? load('refresh') : loadMetrics())}
       >
         {t('facilitiesPage.common.refresh')}
       </Button>
       {configure ? (
-        <Button size="sm" variant="primary" icon={<Save aria-hidden="true" />} loading={saving} disabled={!canManage || !draft || !dirty || saving} onClick={() => void save()}>
+        <Button size="sm" variant="primary" icon={<Save aria-hidden="true" />} loading={saving} disabled={!canManage || !draft || !dirty || saving || hasErrors} onClick={() => void save()}>
           {t('facilitiesPage.metrics.save')}
         </Button>
       ) : null}
@@ -379,7 +395,16 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
   );
 
   return (
-    <FacilityLayout title={title} description={description} actions={headerActions} fill closeOnBackdrop={!configure}>
+    <FacilityLayout
+      title={title}
+      description={description}
+      actions={headerActions}
+      fill
+      closeOnBackdrop={!configure}
+      dirty={dirty}
+      guard={guard}
+      dismissible={!saving}
+    >
       <Tabs
         ariaLabel={t('facilitiesPage.tabs.label')}
         value={configure ? 'configure' : 'overview'}
@@ -389,12 +414,12 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
           { value: 'configure', label: t('facilitiesPage.tabs.configure') },
         ]}
       />
-      {loading ? (
+      {loading && !config ? (
         <div className="fac-stack" aria-busy="true">
           <Skeleton className="fac-skeleton" />
           <Skeleton className="fac-skeleton fac-skeleton--tall" />
         </div>
-      ) : loadError ? (
+      ) : loadError && !config ? (
         <EmptyState
           title={t('facilitiesPage.metrics.loadFailed')}
           description={loadError}
@@ -404,7 +429,23 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
             </Button>
           }
         />
-      ) : configure ? (
+      ) : (
+        <>
+          {loadError ? (
+            <InfoBar tone="warning" title={t('facilitiesPage.metrics.refreshFailed')}>
+              <p className="fac-load-error__text">{loadError}</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<RefreshCw aria-hidden="true" />}
+                loading={refreshing}
+                onClick={() => void load('refresh')}
+              >
+                {t('common.retry')}
+              </Button>
+            </InfoBar>
+          ) : null}
+          {configure ? (
         <div className="fac-scroll">
           {!canManage ? <p className="fac-readonly">{t('facilitiesPage.permissionDenied.manage')}</p> : null}
           {formError ? (
@@ -699,7 +740,10 @@ export function MetricsFacility({ configure }: { configure: boolean }) {
             )}
           </SectionCard>
         </div>
+          )}
+        </>
       )}
+      {guard.dialog}
     </FacilityLayout>
   );
 }

@@ -550,50 +550,66 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
       }
     }
 
-    async function handleUploadRestoreFile(file: File) {
-      setUploadPreflight(null);
-      setUploadConfirm(false);
-      setUploadNeedsPassword(false);
-      setUploadPreflighting(true);
-      try {
-        const resp = await settingsApi.preflightRestore(file, uploadPassword);
-        setUploadPreflight(resp);
-      } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === 'restore_password_required' || err.code === 'restore_password_invalid')
-        ) {
-          setUploadNeedsPassword(true);
-        }
-        notifyError(resolveApiErrorMessage(err, t('settingsPage.backupPreflightFailed')), err);
-      } finally {
-        setUploadPreflighting(false);
+  async function handleUploadRestoreFile(file: File) {
+    setUploadPreflight(null);
+    setUploadConfirm(false);
+    setUploadNeedsPassword(false);
+    setUploadPreflighting(true);
+    try {
+      const resp = await settingsApi.preflightRestore(file, uploadPassword);
+      setUploadPreflight(resp);
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === 'restore_password_required' || err.code === 'restore_password_invalid')
+      ) {
+        setUploadNeedsPassword(true);
+        focusUploadPassword();
+        // The inline warning already explains the next step; a global error
+        // dialog would only repeat it (and in the backend language).
+        return;
       }
+      notifyError(t('settingsPage.backupPreflightFailed'), err);
+    } finally {
+      setUploadPreflighting(false);
     }
+  }
 
-    async function recheckUploadPreflight() {
-      if (!uploadFileRef.current) return;
-      setUploadPreflighting(true);
-      try {
-        const uploadId = uploadPreflightRef.current?.uploadId || '';
-        const file = uploadFileRef.current;
-        const resp = uploadId
-          ? await settingsApi.preflightRestoreByUploadId(uploadId, uploadPassword)
-          : await settingsApi.preflightRestore(file, uploadPassword);
-        setUploadPreflight(resp);
-        setUploadNeedsPassword(false);
-      } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === 'restore_password_required' || err.code === 'restore_password_invalid')
-        ) {
-          setUploadNeedsPassword(true);
-        }
-        notifyError(resolveApiErrorMessage(err, t('settingsPage.backupPreflightFailed')), err);
-      } finally {
-        setUploadPreflighting(false);
+  async function recheckUploadPreflight() {
+    if (!uploadFileRef.current) return;
+    setUploadPreflighting(true);
+    try {
+      const uploadId = uploadPreflightRef.current?.uploadId || '';
+      const file = uploadFileRef.current;
+      const resp = uploadId
+        ? await settingsApi.preflightRestoreByUploadId(uploadId, uploadPassword)
+        : await settingsApi.preflightRestore(file, uploadPassword);
+      setUploadPreflight(resp);
+      setUploadNeedsPassword(false);
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === 'restore_password_required' || err.code === 'restore_password_invalid')
+      ) {
+        setUploadNeedsPassword(true);
+        focusUploadPassword();
+        return;
       }
+      notifyError(t('settingsPage.backupPreflightFailed'), err);
+    } finally {
+      setUploadPreflighting(false);
     }
+  }
+
+  function focusUploadPassword() {
+    window.requestAnimationFrame(() => {
+      const input = document.getElementById('backup-upload-password');
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+        input.select();
+      }
+    });
+  }
 
     async function confirmUploadRestore() {
       const file = uploadFileRef.current;
@@ -688,190 +704,6 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
             tone="warning"
             title={restoreRestarting ? t('settingsPage.restartingHint') : t('settingsPage.pendingHint')}
           />
-        ) : null}
-
-        {canManageSettings ? (
-          <SettingsSection
-            title={t('settingsPage.backupPolicyTitle')}
-            description={t('settingsPage.backupPolicyDescription')}
-            actions={<AutoSaveStatus status={policyAutoSave.status} labels={labels} onRetry={() => void policyAutoSave.flush()} />}
-          >
-            <SettingsCard
-              stacked
-              title={t('settingsPage.backupEncryptionPassword')}
-              description={t('settingsPage.backupEncryptionPasswordHint')}
-              invalid={passwordTooShort}
-              control={
-                <div className="backup-password-row">
-                  <Badge tone={passwordConfigured ? 'success' : 'warning'}>
-                    {passwordConfigured ? t('settingsPage.configured') : t('settingsPage.notConfigured')}
-                  </Badge>
-                  {passwordConfigured && canRevealSecret ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<Eye size={14} aria-hidden="true" />}
-                      onClick={() => void openRevealBackupPassword()}
-                    >
-                      {t('secrets.reveal')}
-                    </Button>
-                  ) : null}
-                  <Input
-                    aria-label={t('settingsPage.backupEncryptionPassword')}
-                    invalid={passwordTooShort}
-                    className="backup-password-row__input"
-                    type="password"
-                    autoComplete="new-password"
-                    value={form.passwordInput}
-                    onChange={(event) => applyForm({ ...formRef.current, passwordInput: event.target.value })}
-                    placeholder={
-                      passwordConfigured
-                        ? t('settingsPage.backupPasswordReplacePlaceholder')
-                        : t('settingsPage.backupPasswordPlaceholder')
-                    }
-                  />
-                  <Button
-                    variant="primary"
-                    loading={savingPassword}
-                    disabled={!form.passwordInput.trim() || passwordTooShort}
-                    onClick={() => void savePassword()}
-                  >
-                    {t('settingsPage.savePassword')}
-                  </Button>
-                </div>
-              }
-              hint={
-                passwordTooShort ? (
-                  <FieldError>{t('settingsPage.backupPasswordTooShort')}</FieldError>
-                ) : null
-              }
-            />
-
-            <SettingsCard
-              title={t('settingsPage.backupSystemScheduled')}
-              description={t('settingsPage.backupSystemScheduledHint')}
-              control={
-                <Switch
-                  checked={form.systemEnabled}
-                  aria-label={t('settingsPage.backupSystemScheduled')}
-                  onChange={(value) => updatePolicyField('systemEnabled', value)}
-                />
-              }
-            />
-
-            <SettingsCard
-              title={t('settingsPage.backupAppsEnabled')}
-              description={t('settingsPage.backupAppsEnabledHint')}
-              control={
-                <Switch
-                  checked={form.appsEnabled}
-                  aria-label={t('settingsPage.backupAppsEnabled')}
-                  onChange={(value) => updatePolicyField('appsEnabled', value)}
-                />
-              }
-            />
-
-            <SettingsCard
-              htmlFor="settings-backup-schedule-time"
-              title={t('settingsPage.backupScheduleTime')}
-              description={t('settingsPage.backupScheduleTimeHint')}
-              invalid={Boolean(fieldErrors.scheduleTimeLocal)}
-              control={
-                <div className="backup-time-control">
-                  <Input
-                    id="settings-backup-schedule-time"
-                    type="time"
-                    className="backup-time-input"
-                    value={form.scheduleTimeLocal}
-                    invalid={Boolean(fieldErrors.scheduleTimeLocal)}
-                    aria-label={t('settingsPage.backupScheduleTime')}
-                    aria-describedby={
-                      fieldErrors.scheduleTimeLocal ? 'settings-backup-schedule-time-error' : undefined
-                    }
-                    onChange={(event) => updatePolicyField('scheduleTimeLocal', event.target.value)}
-                  />
-                  <span className="settings-caption">
-                    {t('settingsPage.backupScheduleTimezone', { tz: browserTimeZoneLabel() })}
-                  </span>
-                </div>
-              }
-              hint={
-                fieldErrors.scheduleTimeLocal ? (
-                  <FieldError id="settings-backup-schedule-time-error">
-                    {t(fieldErrors.scheduleTimeLocal)}
-                  </FieldError>
-                ) : null
-              }
-            />
-
-            <SettingsCard
-              htmlFor="settings-backup-retention"
-              title={t('settingsPage.backupRetentionCount')}
-              description={t('settingsPage.backupRetentionCountHint')}
-              invalid={Boolean(fieldErrors.retentionCount)}
-              control={
-                <Input
-                  id="settings-backup-retention"
-                  type="number"
-                  inputMode="numeric"
-                  className="settings-input backup-retention-input"
-                  min={1}
-                  max={365}
-                  step={1}
-                  value={form.retentionCount}
-                  invalid={Boolean(fieldErrors.retentionCount)}
-                  aria-label={t('settingsPage.backupRetentionCount')}
-                  aria-describedby={
-                    fieldErrors.retentionCount ? 'settings-backup-retention-error' : undefined
-                  }
-                  onChange={(event) => updatePolicyField('retentionCount', event.target.value)}
-                />
-              }
-              hint={
-                fieldErrors.retentionCount ? (
-                  <FieldError id="settings-backup-retention-error">
-                    {t(fieldErrors.retentionCount)}
-                  </FieldError>
-                ) : null
-              }
-            />
-
-            <SettingsCard
-              title={t('settingsPage.backupIncludeMetrics')}
-              description={t('settingsPage.backupIncludeMetricsHint')}
-              control={
-                <Switch
-                  checked={form.includeMetrics}
-                  aria-label={t('settingsPage.backupIncludeMetrics')}
-                  onChange={(value) => updatePolicyField('includeMetrics', value)}
-                />
-              }
-            />
-
-            <SettingsCard
-              title={t('settingsPage.backupIncludeLogs')}
-              description={t('settingsPage.backupIncludeLogsHint')}
-              control={
-                <Switch
-                  checked={form.includeLogs}
-                  aria-label={t('settingsPage.backupIncludeLogs')}
-                  onChange={(value) => updatePolicyField('includeLogs', value)}
-                />
-              }
-            />
-
-            {backupSettings?.lastRunAt ? (
-              <SettingsCard>
-                <span className="settings-caption">
-                  {t('settingsPage.backupLastRun', {
-                    time: formatDateTime(backupSettings.lastRunAt),
-                    status: backupSettings.lastRunStatus || '-',
-                  })}
-                  {backupSettings.lastRunSummary ? ` · ${backupSettings.lastRunSummary}` : ''}
-                </span>
-              </SettingsCard>
-            ) : null}
-          </SettingsSection>
         ) : null}
 
         {canExportBackups ? (
@@ -1171,6 +1003,191 @@ const BackupSettingsSection = forwardRef<BackupSettingsSectionHandle, BackupSett
             </SettingsCard>
           </SettingsSection>
         ) : null}
+
+        {canManageSettings ? (
+          <SettingsSection
+            title={t('settingsPage.backupPolicyTitle')}
+            description={t('settingsPage.backupPolicyDescription')}
+            actions={<AutoSaveStatus status={policyAutoSave.status} labels={labels} onRetry={() => void policyAutoSave.flush()} />}
+          >
+            <SettingsCard
+              stacked
+              title={t('settingsPage.backupEncryptionPassword')}
+              description={t('settingsPage.backupEncryptionPasswordHint')}
+              invalid={passwordTooShort}
+              control={
+                <div className="backup-password-row">
+                  <Badge tone={passwordConfigured ? 'success' : 'warning'}>
+                    {passwordConfigured ? t('settingsPage.configured') : t('settingsPage.notConfigured')}
+                  </Badge>
+                  {passwordConfigured && canRevealSecret ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Eye size={14} aria-hidden="true" />}
+                      onClick={() => void openRevealBackupPassword()}
+                    >
+                      {t('secrets.reveal')}
+                    </Button>
+                  ) : null}
+                  <Input
+                    aria-label={t('settingsPage.backupEncryptionPassword')}
+                    invalid={passwordTooShort}
+                    className="backup-password-row__input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={form.passwordInput}
+                    onChange={(event) => applyForm({ ...formRef.current, passwordInput: event.target.value })}
+                    placeholder={
+                      passwordConfigured
+                        ? t('settingsPage.backupPasswordReplacePlaceholder')
+                        : t('settingsPage.backupPasswordPlaceholder')
+                    }
+                  />
+                  <Button
+                    variant="primary"
+                    loading={savingPassword}
+                    disabled={!form.passwordInput.trim() || passwordTooShort}
+                    onClick={() => void savePassword()}
+                  >
+                    {t('settingsPage.savePassword')}
+                  </Button>
+                </div>
+              }
+              hint={
+                passwordTooShort ? (
+                  <FieldError>{t('settingsPage.backupPasswordTooShort')}</FieldError>
+                ) : null
+              }
+            />
+
+            <SettingsCard
+              title={t('settingsPage.backupSystemScheduled')}
+              description={t('settingsPage.backupSystemScheduledHint')}
+              control={
+                <Switch
+                  checked={form.systemEnabled}
+                  aria-label={t('settingsPage.backupSystemScheduled')}
+                  onChange={(value) => updatePolicyField('systemEnabled', value)}
+                />
+              }
+            />
+
+            <SettingsCard
+              title={t('settingsPage.backupAppsEnabled')}
+              description={t('settingsPage.backupAppsEnabledHint')}
+              control={
+                <Switch
+                  checked={form.appsEnabled}
+                  aria-label={t('settingsPage.backupAppsEnabled')}
+                  onChange={(value) => updatePolicyField('appsEnabled', value)}
+                />
+              }
+            />
+
+            <SettingsCard
+              htmlFor="settings-backup-schedule-time"
+              title={t('settingsPage.backupScheduleTime')}
+              description={t('settingsPage.backupScheduleTimeHint')}
+              invalid={Boolean(fieldErrors.scheduleTimeLocal)}
+              control={
+                <div className="backup-time-control">
+                  <Input
+                    id="settings-backup-schedule-time"
+                    type="time"
+                    className="backup-time-input"
+                    value={form.scheduleTimeLocal}
+                    invalid={Boolean(fieldErrors.scheduleTimeLocal)}
+                    aria-label={t('settingsPage.backupScheduleTime')}
+                    aria-describedby={
+                      fieldErrors.scheduleTimeLocal ? 'settings-backup-schedule-time-error' : undefined
+                    }
+                    onChange={(event) => updatePolicyField('scheduleTimeLocal', event.target.value)}
+                  />
+                  <span className="settings-caption">
+                    {t('settingsPage.backupScheduleTimezone', { tz: browserTimeZoneLabel() })}
+                  </span>
+                </div>
+              }
+              hint={
+                fieldErrors.scheduleTimeLocal ? (
+                  <FieldError id="settings-backup-schedule-time-error">
+                    {t(fieldErrors.scheduleTimeLocal)}
+                  </FieldError>
+                ) : null
+              }
+            />
+
+            <SettingsCard
+              htmlFor="settings-backup-retention"
+              title={t('settingsPage.backupRetentionCount')}
+              description={t('settingsPage.backupRetentionCountHint')}
+              invalid={Boolean(fieldErrors.retentionCount)}
+              control={
+                <Input
+                  id="settings-backup-retention"
+                  type="number"
+                  inputMode="numeric"
+                  className="settings-input backup-retention-input"
+                  min={1}
+                  max={365}
+                  step={1}
+                  value={form.retentionCount}
+                  invalid={Boolean(fieldErrors.retentionCount)}
+                  aria-label={t('settingsPage.backupRetentionCount')}
+                  aria-describedby={
+                    fieldErrors.retentionCount ? 'settings-backup-retention-error' : undefined
+                  }
+                  onChange={(event) => updatePolicyField('retentionCount', event.target.value)}
+                />
+              }
+              hint={
+                fieldErrors.retentionCount ? (
+                  <FieldError id="settings-backup-retention-error">
+                    {t(fieldErrors.retentionCount)}
+                  </FieldError>
+                ) : null
+              }
+            />
+
+            <SettingsCard
+              title={t('settingsPage.backupIncludeMetrics')}
+              description={t('settingsPage.backupIncludeMetricsHint')}
+              control={
+                <Switch
+                  checked={form.includeMetrics}
+                  aria-label={t('settingsPage.backupIncludeMetrics')}
+                  onChange={(value) => updatePolicyField('includeMetrics', value)}
+                />
+              }
+            />
+
+            <SettingsCard
+              title={t('settingsPage.backupIncludeLogs')}
+              description={t('settingsPage.backupIncludeLogsHint')}
+              control={
+                <Switch
+                  checked={form.includeLogs}
+                  aria-label={t('settingsPage.backupIncludeLogs')}
+                  onChange={(value) => updatePolicyField('includeLogs', value)}
+                />
+              }
+            />
+
+            {backupSettings?.lastRunAt ? (
+              <SettingsCard>
+                <span className="settings-caption">
+                  {t('settingsPage.backupLastRun', {
+                    time: formatDateTime(backupSettings.lastRunAt),
+                    status: backupSettings.lastRunStatus || '-',
+                  })}
+                  {backupSettings.lastRunSummary ? ` · ${backupSettings.lastRunSummary}` : ''}
+                </span>
+              </SettingsCard>
+            ) : null}
+          </SettingsSection>
+        ) : null}
+
 
         <ConfirmDialog
           open={Boolean(deleteTarget)}

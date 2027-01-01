@@ -162,7 +162,7 @@ export default function ServiceTokensSection() {
           </>
         }
       >
-        {entryOptions.length === 0 && !loadError ? (
+        {entryOptions.length === 0 && !loading && !loadError ? (
           <div className="account-inline-pad">
             <InfoBar tone="info">{t('account.serviceTokens.noEntries')}</InfoBar>
           </div>

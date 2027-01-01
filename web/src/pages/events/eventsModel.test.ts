@@ -156,10 +156,21 @@ describe('events → logs handoff', () => {
       pairedLogsPath({ operationId: 'op1', executionId: 'ex1' }, 'execution', { from: '2026-01-01T00:00:00Z' }),
       'http://localhost',
     );
-    expect(url.searchParams.get('eventId')).toBe('ex1');
-    expect(url.searchParams.get('operationId')).toBe('op1');
+    // The correlation id travels as itself so the logs page can resolve the
+    // matching event; it must never be forwarded as an eventId.
+    expect(url.searchParams.get('eventId')).toBeNull();
+    expect(url.searchParams.get('operationId')).toBeNull();
+    expect(url.searchParams.get('executionId')).toBe('ex1');
     expect(url.searchParams.get('level')).toBe('info,warning,error');
     expect(url.searchParams.get('from')).toBe('2026-01-01T00:00:00Z');
+
+    const operationUrl = new URL(
+      pairedLogsPath({ operationId: 'op1', executionId: 'ex1' }, 'operation'),
+      'http://localhost',
+    );
+    expect(operationUrl.searchParams.get('eventId')).toBeNull();
+    expect(operationUrl.searchParams.get('operationId')).toBe('op1');
+    expect(operationUrl.searchParams.get('executionId')).toBeNull();
   });
 
   it('picks the execution row first, then the operation row, then the newest correlated row', () => {

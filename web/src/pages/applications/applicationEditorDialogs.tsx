@@ -105,10 +105,13 @@ export function EnvRowDialog({ open, onClose, row, variables, catalogLoading, ca
     setInsertKey('');
   }, [open, row]);
 
-  const insertOptions = useMemo(() => variables.map((variable) => ({
-    value: variable.templateExpression,
-    label: `${variable.resourceName || variable.resourceId || variable.category || ''}${variable.resourceName ? ' · ' : ''}${variable.key} — ${variable.templateExpression}`,
-  })), [variables]);
+  const insertOptions = useMemo(() => variables.map((variable) => {
+    const prefix = variable.resourceName || variable.resourceId || variable.category || '';
+    return {
+      value: variable.templateExpression,
+      label: `${prefix ? `${prefix} · ` : ''}${variable.key} — ${variable.templateExpression}`,
+    };
+  }), [variables]);
 
   function insert(variableValue: string) {
     setInsertKey('');
@@ -178,7 +181,7 @@ export function EnvRowDialog({ open, onClose, row, variables, catalogLoading, ca
           <Select
             value={insertKey}
             options={insertOptions}
-            placeholder={t('appsUi.env.insertVariable')}
+            placeholder={t('appsUi.env.insertPlaceholder')}
             disabled={catalogLoading || Boolean(catalogError) || !insertOptions.length}
             onChange={(event) => insert(event.target.value)}
           />

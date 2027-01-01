@@ -76,7 +76,7 @@ const messages: ExtraMessageModule = {
       'Applications that reference this registry will no longer be able to pull images by its prefix.',
     'registriesPage.deleteDefaultHint': 'The built-in default registry cannot be deleted.',
     'registriesPage.deleteConflict':
-      '“{name}” could not be deleted because it is still the built-in default registry or is in use.',
+      '“{name}” is still in use and could not be deleted.',
     'registriesPage.unsavedTitle': 'Discard unsaved changes?',
     'registriesPage.unsavedBody':
       'Your edits to this registry have not been saved. Closing the form will discard them.',
@@ -160,7 +160,7 @@ const messages: ExtraMessageModule = {
     'registriesPage.saveErrorTitle': '无法保存镜像仓库',
     'registriesPage.deleteImpact': '引用该仓库的应用将无法再按此前缀拉取镜像。',
     'registriesPage.deleteDefaultHint': '内置默认仓库不可删除。',
-    'registriesPage.deleteConflict': '“{name}”仍为内置默认仓库或正在使用，无法删除。',
+    'registriesPage.deleteConflict': '“{name}”正在被使用，无法删除。',
     'registriesPage.unsavedTitle': '放弃未保存的修改？',
     'registriesPage.unsavedBody': '此镜像仓库的修改尚未保存，关闭表单将丢失这些修改。',
     'registriesPage.unsavedDiscard': '放弃修改',

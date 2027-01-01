@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, PropertyList } from '@/components/ui';
+import { Badge, Button, CopyButton, Dialog, DownloadButton, PropertyList } from '@/components/ui';
 import { useI18n } from '@/i18n';
 import { formatDateTime } from '@/utils/datetime';
 import { eventTone } from '@/pages/activity/model';
@@ -94,13 +94,13 @@ export function LogDetailDialog({
           </Button>
           {line && lineEventId ? (
             <Button
-              variant="primary"
+              variant="secondary"
               onClick={() => {
                 onFilterByEvent(lineEventId);
                 onClose();
               }}
             >
-              {t('eventsPage.viewLogs')}
+              {t('logsPage.filterByEvent')}
             </Button>
           ) : null}
         </div>
@@ -110,7 +110,27 @@ export function LogDetailDialog({
         <div className="ops-log-detail">
           <PropertyList items={metaItems} columns={2} />
           <div className="ops-log-message-section">
-            <span className="ops-log-message-label">{t('logsPage.message')}</span>
+            <div className="ops-log-message-head">
+              <span className="ops-log-message-label">{t('logsPage.message')}</span>
+              <div className="ops-log-message-actions">
+                <CopyButton
+                  value={message}
+                  variant="ghost"
+                  size="sm"
+                  label={t('common.copy')}
+                  ariaLabel={t('logsPage.copyMessage')}
+                />
+                <DownloadButton
+                  filename={`${lineEventId || 'log'}-line.json`}
+                  content={line ? JSON.stringify(line, null, 2) : ''}
+                  mimeType="application/json"
+                  variant="ghost"
+                  size="sm"
+                  label={t('common.download')}
+                  ariaLabel={t('logsPage.downloadLine')}
+                />
+              </div>
+            </div>
             <pre className="ops-pre ops-log-message" tabIndex={0}>
               {message || notAvailable}
             </pre>

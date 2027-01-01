@@ -61,13 +61,6 @@ const TONE_CLASS: Record<Tone, string> = {
   danger: 'srv-tone--danger',
 };
 
-const DISK_TONE_CLASS: Record<'success' | 'warning' | 'danger' | 'neutral', string> = {
-  success: 'srv-tone--success',
-  warning: 'srv-tone--warning',
-  danger: 'srv-tone--danger',
-  neutral: 'srv-tone--neutral',
-};
-
 /**
  * Server overview summary card (UI-SRV-002 / UI-SRV-020 / UI-SRV-028 / UI-SRV-029):
  * identity + OS/arch marks + combined status, four status tiles (stream,
@@ -134,8 +127,8 @@ export function OverviewSummary({ server, metrics, metricsLoading = false }: Ove
   const diskPercent = diskUsagePercent(metrics);
   const diskPoint = metrics?.diskCurrent ?? null;
   const loadingDisk = metricsLoading && !metrics;
-  const diskPercentText = diskPercent === null ? t('common.notAvailable') : formatPercent(diskPercent, 1);
-  const diskChartValueText = diskPercent === null ? '—' : diskPercentText;
+  // The ring already shows the percentage; keep a single, consistent value.
+  const diskChartValueText = diskPercent === null ? '—' : formatPercent(diskPercent, 1);
   const diskTone = diskUsageTone(diskPercent);
   const diskChartTone = diskTone === 'neutral' ? 'accent' : diskTone;
   const diskChartLabel = t('serversPage.diskUsageChart', { percent: diskChartValueText });
@@ -214,11 +207,6 @@ export function OverviewSummary({ server, metrics, metricsLoading = false }: Ove
         <div className="srv-summary__disk-info">
           <div className="srv-summary__disk-head">
             <span className="srv-summary__disk-title">{t('serversPage.disk')}</span>
-            {loadingDisk ? (
-              <Skeleton width={88} height={14} />
-            ) : (
-              <strong className={cn('u-tabular', DISK_TONE_CLASS[diskTone])}>{diskPercentText}</strong>
-            )}
           </div>
           {loadingDisk ? (
             <dl className="srv-summary__disk-stats">

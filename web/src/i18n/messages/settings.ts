@@ -43,6 +43,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.certificateStatus.renewing': 'Renewing',
 
     'settingsPage.autoUpdate.runNowNoPermission': 'You do not have permission to run the automatic update.',
+    'settingsPage.autoSave.invalidField': 'Fix "{field}" to save',
     'settingsPage.autoUpdate.runStatus.queued': 'Queued',
     'settingsPage.autoUpdate.runStatus.success': 'Succeeded',
     'settingsPage.autoUpdate.runStatus.error': 'Failed',
@@ -58,6 +59,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.webdav.passwordNewPlaceholder': 'Enter a new password',
     'settingsPage.webdav.enableFirst': 'Enable the WebDAV service first',
     'settingsPage.webdav.mountDisabled': 'Enable this mount directory first',
+    'settingsPage.webdav.mountToggle': 'Expose mount',
   },
   'zh-CN': {
     'settingsPage.description': '运行、安全、通知、证书与品牌设置，修改后自动保存。',
@@ -96,6 +98,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.certificateStatus.renewing': '续期中',
 
     'settingsPage.autoUpdate.runNowNoPermission': '你没有权限立即运行自动更新。',
+    'settingsPage.autoSave.invalidField': '请先修正「{field}」',
     'settingsPage.autoUpdate.runStatus.queued': '排队中',
     'settingsPage.autoUpdate.runStatus.success': '成功',
     'settingsPage.autoUpdate.runStatus.error': '失败',
@@ -111,6 +114,7 @@ const messages: ExtraMessageModule = {
     'settingsPage.webdav.passwordNewPlaceholder': '输入新密码',
     'settingsPage.webdav.enableFirst': '请先启用 WebDAV 服务',
     'settingsPage.webdav.mountDisabled': '请先启用此挂载目录',
+    'settingsPage.webdav.mountToggle': '对外挂载',
   },
 };
 

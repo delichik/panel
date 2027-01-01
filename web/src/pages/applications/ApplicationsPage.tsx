@@ -37,6 +37,14 @@ function withQuery(path: string, returnSearch: string): string {
   return returnSearch ? `${path}${returnSearch}` : path;
 }
 
+/** `/applications/apps` with the given list filters plus the selected application. */
+function listWithSelection(returnSearch: string, applicationId: string): string {
+  const params = new URLSearchParams(returnSearch.startsWith('?') ? returnSearch.slice(1) : returnSearch);
+  params.set('application', applicationId);
+  const text = params.toString();
+  return text ? `${BASE}?${text}` : BASE;
+}
+
 /**
  * `/applications/apps` family router (UI-APP-001..024):
  * - `/applications/apps` list (`search`, `page`, `application` URL state in ApplicationListView)
@@ -123,7 +131,7 @@ export default function ApplicationsPage() {
         onCancel={openList}
         onDone={(applicationId) => {
           bumpListRefresh();
-          if (applicationId) navigate(withQuery(`${BASE}/${encodeURIComponent(applicationId)}`, returnSearch));
+          if (applicationId) navigate(listWithSelection(returnSearch, applicationId));
           else openList();
         }}
       />
@@ -134,14 +142,13 @@ export default function ApplicationsPage() {
       <ApplicationEditorView
         key={`edit-${applicationId}`}
         applicationId={applicationId}
-        onCancel={() => {
-          if (routeState?.from === 'list') openList();
-          else navigate(withQuery(`${BASE}/${encodeURIComponent(applicationId)}`, returnSearch));
-        }}
+        // UI-APP-023: cancel/back always returns to the list with the edited
+        // application selected, regardless of how the editor was opened.
+        onCancel={() => navigate(listWithSelection(returnSearch, applicationId))}
         onDone={(savedId) => {
           bumpListRefresh();
-          const target = savedId || applicationId;
-          navigate(withQuery(`${BASE}/${encodeURIComponent(target)}`, returnSearch));
+          // UI-APP-022: a successful save selects the new application in the list.
+          navigate(listWithSelection(returnSearch, savedId || applicationId));
         }}
       />
     );

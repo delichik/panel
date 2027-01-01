@@ -200,7 +200,9 @@
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  padding: 12px 12px 16px;
+  /* 10px side rhythm leaves room for the longest English label
+     ("Image Registries") in the 174px rail; labels still ellipsize + title. */
+  padding: 12px 10px 16px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -224,7 +226,7 @@
 
 .nav__group-title {
   min-height: 18px;
-  margin: 0 12px 4px;
+  margin: 0 10px 4px;
   padding-top: 2px;
   color: var(--color-text-secondary);
   font-size: var(--text-caption);
@@ -257,10 +259,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   min-height: var(--control-md);
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-radius: var(--radius-control);
   color: var(--color-text-secondary);
   font-size: var(--text-body);

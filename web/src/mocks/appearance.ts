@@ -105,3 +105,48 @@ export function publicMockAppearance(): PublicAppearance {
     thumbDataUrl: mockAppearance.background.kind === 'image' ? MOCK_BACKGROUND_THUMB : null,
   };
 }
+
+/** Snapshot for the browser mock's cross-reload state (see mocks/browser.ts). */
+export function getMockAppearanceSnapshot(): Appearance {
+  return { ...mockAppearance, background: { ...mockAppearance.background } };
+}
+
+/** Restore a previously persisted appearance snapshot; rejects malformed data. */
+export function restoreMockAppearanceSnapshot(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const next = value as Partial<Appearance>;
+  if (next.themeMode !== 'system' && next.themeMode !== 'light' && next.themeMode !== 'dark') return false;
+  if (typeof next.accent !== 'string' || typeof next.mica !== 'boolean') return false;
+  const background = next.background;
+  if (!background || typeof background !== 'object') return false;
+  if (background.kind !== 'none' && background.kind !== 'preset' && background.kind !== 'image') return false;
+  mockAppearance = {
+    themeMode: next.themeMode,
+    mica: next.mica,
+    accent: next.accent,
+    background: {
+      kind: background.kind,
+      presetId: background.presetId ?? null,
+      assetId: background.assetId ?? null,
+      revision: typeof background.revision === 'number' ? background.revision : 0,
+      hasImage: Boolean(background.hasImage),
+    },
+    thumbDataUrl: background.hasImage ? MOCK_BACKGROUND_THUMB : null,
+    initialized: true,
+    updatedAt: typeof next.updatedAt === 'string' ? next.updatedAt : now(),
+  };
+  return true;
+}
+
+/** Reset to the seeded appearance (tests / non-persistent mock installs). */
+export function resetMockAppearance(): void {
+  mockAppearance = {
+    themeMode: 'system',
+    mica: true,
+    accent: 'blue',
+    background: { kind: 'preset', presetId: 'mist', assetId: null, revision: 0, hasImage: false },
+    thumbDataUrl: null,
+    initialized: true,
+    updatedAt: '2026-11-01T00:00:00.000Z',
+  };
+}

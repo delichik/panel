@@ -148,6 +148,9 @@ describe('LogsPage – JSONL log workbench', () => {
     expect(within(dialog).getByText('disk full')).toBeInTheDocument();
     expect(within(dialog).getByText('pointer details')).toBeInTheDocument();
     expect(within(dialog).getByText('backup failed')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Download log line' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Filter to this event ID' })).toBeInTheDocument();
     // List stays mounted behind the dialog.
     expect(screen.getByText('backup started')).toBeInTheDocument();
   });
@@ -208,5 +211,29 @@ describe('LogsPage – JSONL log workbench', () => {
     expect(
       within(filterbar).getByText('Level', { selector: '.ui-field__label-text' }),
     ).toBeInTheDocument();
+  });
+
+  it('resolves a correlation deep link to an event id instead of filtering by the raw correlation id', async () => {
+    mocks.events.list.mockResolvedValue({ items: [eventMeta], hasMore: false });
+    renderPage('/logs?executionId=exec-1&level=info%2Cwarning%2Cerror');
+    expect(await screen.findByText('backup started')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.events.list).toHaveBeenCalledWith(expect.objectContaining({ limit: 1, executionId: 'exec-1' })));
+    await waitFor(() => expect(mocks.logs.list).toHaveBeenCalledWith(expect.objectContaining({ eventId: 'evt-1' })));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('eventId=evt-1'));
+    expect(screen.getByTestId('location')).toHaveTextContent('executionId=exec-1');
+    expect(await screen.findByText('Related execution: exec-1')).toBeInTheDocument();
+    expect(screen.queryByText('Resolving logs for this operation.')).not.toBeInTheDocument();
+  });
+
+  it('clears only the correlation filters and keeps the event id filter', async () => {
+    const user = userEvent.setup();
+    renderPage('/logs?eventId=evt-1&operationId=op-1&level=info%2Cwarning%2Cerror');
+    await screen.findByText('backup started');
+    expect(await screen.findByText('Related operation: op-1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear resource filters' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('eventId=evt-1'));
+    expect(screen.getByTestId('location')).not.toHaveTextContent('operationId');
+    expect(screen.getByTestId('location')).not.toHaveTextContent('executionId');
+    expect(mocks.logs.list).toHaveBeenLastCalledWith(expect.objectContaining({ eventId: 'evt-1' }));
   });
 });

@@ -18,7 +18,7 @@ import { useAppearance } from '@/design/appearance';
 import { settingsApi } from '@/api/settings';
 import { useSessionStore } from '@/stores/session';
 import { formatCountdown, remainingSeconds } from '@/utils/datetime';
-import { focusWithoutScroll } from '@/utils/focus';
+import { focusRouteHeading } from '@/utils/focus';
 import { prefetchShellPages } from '@/app/pageLoaders';
 import { activeNavKey } from './navModel';
 import { pageKeyForPath } from './routeMeta';
@@ -182,21 +182,16 @@ export default function AppShell() {
     };
   }, []);
 
-  // Move focus to the new page heading (or the content region) after client-side
-  // navigation, deferred so the drawer's focus restore and the page commit win.
-  const firstPageKey = useRef(true);
-  const routeFocusTimer = useRef<number | undefined>(undefined);
+  // Move focus to the new page heading after client-side navigation only. The
+  // ref starts with the first page key so the initial mount (including
+  // StrictMode's double effect run) never steals focus from the skip link or
+  // moves the Tab start into the page body. Lazy pages are awaited by the
+  // helper until their chunk commits.
+  const focusedPageKey = useRef(pageKey);
   useEffect(() => {
-    if (firstPageKey.current) {
-      firstPageKey.current = false;
-      return undefined;
-    }
-    window.clearTimeout(routeFocusTimer.current);
-    routeFocusTimer.current = window.setTimeout(() => {
-      const heading = mainContent.current?.querySelector<HTMLElement>('h1');
-      focusWithoutScroll(heading ?? mainContent.current);
-    }, 0);
-    return () => window.clearTimeout(routeFocusTimer.current);
+    if (focusedPageKey.current === pageKey) return undefined;
+    focusedPageKey.current = pageKey;
+    return focusRouteHeading(mainContent.current);
   }, [pageKey]);
 
   const firstRouteKey = useRef(true);

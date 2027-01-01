@@ -165,6 +165,9 @@ import {
   mockBackgroundBlob,
   publicMockAppearance,
   removeMockBackground,
+  getMockAppearanceSnapshot,
+  resetMockAppearance,
+  restoreMockAppearanceSnapshot,
   saveMockAppearance,
   uploadMockBackground,
 } from './appearance';
@@ -216,6 +219,54 @@ let mockPassword = 'admin';
 let mockUsername = 'admin';
 let mockPasswordChangeRequired = true;
 let mockAccessCredentials: Array<Record<string, unknown>> = [];
+
+/* ── Service access tokens (gateway-auth) mock state ───────────────────── */
+
+type MockServiceToken = {
+  id: string;
+  note: string;
+  domain: string;
+  tokenPrefix: string;
+  username?: string;
+  displayName?: string;
+  status: 'active' | 'expired' | 'revoked';
+  longTerm: boolean;
+  entryAvailable: boolean;
+  expiresAt?: string;
+  revokedAt?: string;
+  lastUsedAt?: string;
+  createdAt: string;
+  token?: string;
+};
+
+const mockServiceTokenEntries = [
+  { domain: 'shop.example.test', kind: 'application', label: 'App Storefront' },
+  { domain: 'api.example.test', kind: 'application', label: 'API Gateway' },
+];
+
+let mockServiceTokens: MockServiceToken[] = [
+  {
+    id: 'svc_mock_1', note: 'CI pipeline sync', domain: 'shop.example.test', tokenPrefix: 'smk_mockTok1',
+    username: 'admin', displayName: 'Administrator', status: 'active', longTerm: true,
+    entryAvailable: true, lastUsedAt: '2026-12-30T08:12:00.000Z', createdAt: '2026-12-01T09:00:00.000Z',
+  },
+  {
+    id: 'svc_mock_2', note: 'Temporary dashboard export', domain: 'api.example.test', tokenPrefix: 'smk_mockTok2',
+    username: 'admin', displayName: 'Administrator', status: 'revoked', longTerm: false,
+    entryAvailable: true, expiresAt: '2027-01-05T00:00:00.000Z', revokedAt: '2026-12-28T10:00:00.000Z',
+    createdAt: '2026-12-20T10:00:00.000Z',
+  },
+];
+
+function publicServiceTokens(): Omit<MockServiceToken, 'token'>[] {
+  const nowIso = new Date().toISOString();
+  return mockServiceTokens.map(({ token: _token, ...rest }) => ({
+    ...rest,
+    entryAvailable: mockServiceTokenEntries.some((entry) => entry.domain === rest.domain),
+    status: rest.revokedAt ? 'revoked' : (!rest.longTerm && rest.expiresAt && rest.expiresAt <= nowIso ? 'expired' : 'active'),
+  }));
+}
+
 
 /* ── Access management canary data (users / roles) ─────────────────────── */
 
@@ -517,12 +568,14 @@ function blobResponse(content: BlobPart, filename: string, contentType = 'applic
  */
 const MOCK_STATE_STORAGE_KEY = 'panel.mock.state';
 let mockPersistListenersBound = false;
+let mockPersistEnabled = false;
 
 interface MockPersistedState {
   version: 1;
   backupSettings: unknown;
   backups: unknown;
   maintenance: unknown;
+  appearance?: unknown;
 }
 
 export interface InstallMockApiOptions {
@@ -543,12 +596,14 @@ function readPersistedMockState(): MockPersistedState | null {
 }
 
 function persistMockState() {
+  if (!mockPersistEnabled) return;
   try {
     const state: MockPersistedState = {
       version: 1,
       backupSettings: getMockBackupSettingsSnapshot(),
       backups: getMockBackupsSnapshot(),
       maintenance: getMockMaintenanceSnapshot(),
+      appearance: getMockAppearanceSnapshot(),
     };
     window.sessionStorage?.setItem(MOCK_STATE_STORAGE_KEY, JSON.stringify(state));
   } catch {
@@ -569,24 +624,111 @@ export function clearMockPersistedState() {
   clearPersistedMockState();
 }
 
+/* ── SSH access sample data (mock only) ───────────────────────────────── */
+
+interface MockSshAccessSession {
+  id: string;
+  user: string;
+  tty: string;
+  sourceHost: string;
+  sourceAddress: string;
+  kind: string;
+  loginAt: string;
+  logoutAt?: string;
+  logoutOrigin?: string;
+  durationSeconds?: number;
+  lastSeenAt?: string;
+}
+
+interface MockSshAccessAttempt {
+  id: string;
+  user: string;
+  sourceHost: string;
+  sourceAddress: string;
+  pid: number;
+  attemptAt: string;
+}
+
+const MOCK_SSH_HOUR = 3600 * 1000;
+const MOCK_SSH_DAY = 24 * MOCK_SSH_HOUR;
+
+function mockSshAccessSessions(serverId: string): MockSshAccessSession[] {
+  const now = Date.now();
+  const seeds: Array<{
+    user: string; tty: string; sourceHost: string; sourceAddress: string;
+    loginAgo: number; logoutAgo?: number; logoutOrigin?: string;
+  }> = [
+    { user: 'root', tty: 'pts/0', sourceHost: 'ops-workstation.internal', sourceAddress: '203.0.113.10', loginAgo: 26 * MOCK_SSH_HOUR, logoutAgo: 24 * MOCK_SSH_HOUR, logoutOrigin: 'wtmp' },
+    { user: 'deploy', tty: 'pts/1', sourceHost: 'ci-runner.internal', sourceAddress: '198.51.100.24', loginAgo: 2 * MOCK_SSH_HOUR },
+    { user: 'ops', tty: 'pts/2', sourceHost: 'jumpbox.example.test', sourceAddress: '192.0.2.18', loginAgo: 5 * MOCK_SSH_HOUR, logoutAgo: 4 * MOCK_SSH_HOUR, logoutOrigin: 'live' },
+    { user: 'ubuntu', tty: 'pts/0', sourceHost: 'laptop.example.test', sourceAddress: '192.0.2.44', loginAgo: 3 * MOCK_SSH_DAY, logoutAgo: 3 * MOCK_SSH_DAY - 2 * MOCK_SSH_HOUR, logoutOrigin: 'wtmp' },
+    { user: 'auditor', tty: 'pts/3', sourceHost: 'audit.example.test', sourceAddress: '192.0.2.90', loginAgo: 18 * MOCK_SSH_DAY, logoutAgo: 18 * MOCK_SSH_DAY - 40 * 60 * 1000, logoutOrigin: 'wtmp' },
+  ];
+  return seeds.map((seed, index) => {
+    const loginAt = new Date(now - seed.loginAgo);
+    const logoutAt = seed.logoutAgo === undefined ? undefined : new Date(now - seed.logoutAgo);
+    const session: MockSshAccessSession = {
+      id: `ssh-${serverId}-${index + 1}`,
+      user: seed.user,
+      tty: seed.tty,
+      sourceHost: seed.sourceHost,
+      sourceAddress: seed.sourceAddress,
+      kind: 'ssh',
+      loginAt: loginAt.toISOString(),
+    };
+    if (logoutAt) {
+      session.logoutAt = logoutAt.toISOString();
+      session.logoutOrigin = seed.logoutOrigin;
+      session.durationSeconds = Math.max(0, Math.round((logoutAt.getTime() - loginAt.getTime()) / 1000));
+    } else {
+      session.lastSeenAt = new Date(now - 30 * 1000).toISOString();
+    }
+    return session;
+  });
+}
+
+function mockSshAccessAttempts(serverId: string): MockSshAccessAttempt[] {
+  const now = Date.now();
+  const seeds: Array<{ user: string; sourceHost: string; sourceAddress: string; pid: number; ago: number }> = [
+    { user: 'root', sourceHost: '203.0.113.77', sourceAddress: '203.0.113.77', pid: 28411, ago: 40 * 60 * 1000 },
+    { user: 'admin', sourceHost: '198.51.100.61', sourceAddress: '198.51.100.61', pid: 19902, ago: 5 * MOCK_SSH_HOUR },
+    { user: 'ubuntu', sourceHost: 'scanner.example.test', sourceAddress: '192.0.2.201', pid: 1337, ago: 30 * MOCK_SSH_HOUR },
+    { user: 'deploy', sourceHost: 'ci-runner.internal', sourceAddress: '198.51.100.24', pid: 4412, ago: 3 * MOCK_SSH_DAY },
+    { user: 'root', sourceHost: '203.0.113.91', sourceAddress: '203.0.113.91', pid: 9021, ago: 12 * MOCK_SSH_DAY },
+  ];
+  return seeds.map((seed, index) => ({
+    id: `ssh-attempt-${serverId}-${index + 1}`,
+    user: seed.user,
+    sourceHost: seed.sourceHost,
+    sourceAddress: seed.sourceAddress,
+    pid: seed.pid,
+    attemptAt: new Date(now - seed.ago).toISOString(),
+  }));
+}
+
 export function installMockApi(options: InstallMockApiOptions = {}) {
   const persist = options.persist === true;
+  mockPersistEnabled = persist;
   mockPassword = 'admin';
   mockUsername = 'admin';
   mockPasswordChangeRequired = authValidationEnabled();
   resetMockBackupSettings();
   resetMockBackups();
   resetMockMaintenance();
+  resetMockAppearance();
   if (persist) {
     const saved = readPersistedMockState();
     if (saved) {
       const settingsOk = restoreMockBackupSettingsSnapshot(saved.backupSettings);
       const backupsOk = restoreMockBackupsSnapshot(saved.backups);
       const maintenanceOk = restoreMockMaintenanceSnapshot(saved.maintenance);
-      if (!settingsOk || !backupsOk || !maintenanceOk) {
+      // Older snapshots predate the appearance entry; only restore it when present.
+      const appearanceOk = saved.appearance === undefined ? true : restoreMockAppearanceSnapshot(saved.appearance);
+      if (!settingsOk || !backupsOk || !maintenanceOk || !appearanceOk) {
         resetMockBackupSettings();
         resetMockBackups();
         resetMockMaintenance();
+        resetMockAppearance();
         clearPersistedMockState();
       }
     }
@@ -634,6 +776,44 @@ export function installMockApi(options: InstallMockApiOptions = {}) {
       const history = ['1', 'true'].includes(url.searchParams.get('history') ?? '');
       const result = getServerNetworkProbes(decodeURIComponent(serverNetworkProbesMatch[1]), history);
       return result ? json(result) : error('server_not_found', 'Server was not found.', 404);
+    }
+    const sshAccessMatch = url.pathname.match(/^\/api\/v1\/servers\/([^/]+)\/ssh-access\/(sessions|attempts)$/);
+    if (sshAccessMatch && method(init) === 'GET') {
+      const serverId = decodeURIComponent(sshAccessMatch[1]);
+      if (!mockServers.some((item) => item.id === serverId)) return error('server_not_found', 'Server was not found.', 404);
+      const fromMs = Number(url.searchParams.get('from') || 0) * 1000;
+      const toMs = Number(url.searchParams.get('to') || 0) * 1000;
+      const userFilter = (url.searchParams.get('user') || '').trim().toLowerCase();
+      const sourceFilter = (url.searchParams.get('source') || '').trim().toLowerCase();
+      const query = (url.searchParams.get('q') || '').trim().toLowerCase();
+      const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
+      const pageSize = Math.max(1, Math.min(200, Math.floor(Number(url.searchParams.get('pageSize') || 20)) || 20));
+      const coverage = { state: 'live' as const, lastLiveAt: new Date().toISOString() };
+      const matchesCommon = (item: { user: string; sourceHost: string; sourceAddress: string; tty?: string }) => {
+        if (userFilter && !item.user.toLowerCase().includes(userFilter)) return false;
+        if (sourceFilter && !`${item.sourceHost} ${item.sourceAddress}`.toLowerCase().includes(sourceFilter)) return false;
+        if (query && !`${item.user} ${item.sourceHost} ${item.sourceAddress} ${item.tty ?? ''}`.toLowerCase().includes(query)) return false;
+        return true;
+      };
+      if (sshAccessMatch[2] === 'sessions') {
+        const stateFilter = url.searchParams.get('state') || 'all';
+        const filtered = mockSshAccessSessions(serverId).filter((item) => {
+          const at = Date.parse(item.loginAt);
+          if (fromMs && at < fromMs) return false;
+          if (toMs && at > toMs) return false;
+          if (stateFilter === 'open' && item.logoutAt) return false;
+          if (stateFilter === 'closed' && !item.logoutAt) return false;
+          return matchesCommon(item);
+        });
+        return json({ items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize, coverage });
+      }
+      const filtered = mockSshAccessAttempts(serverId).filter((item) => {
+        const at = Date.parse(item.attemptAt);
+        if (fromMs && at < fromMs) return false;
+        if (toMs && at > toMs) return false;
+        return matchesCommon(item);
+      });
+      return json({ items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize, coverage });
     }
     const serverMatch = url.pathname.match(/^\/api\/v1\/servers\/([^/]+)$/);
     if (serverMatch && method(init) === 'GET') {
@@ -712,6 +892,21 @@ export function installMockApi(options: InstallMockApiOptions = {}) {
       const input = await body<CredentialInput>(init);
       const usages: ('ssh' | 'image_registry')[] = input.usages?.length ? input.usages : ['ssh'];
       return json(createCredential({ id: `cred-${Date.now()}`, name: input.name, type: input.type, username: input.username, usages, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }), 201);
+    }
+    const credentialSecretMatch = url.pathname.match(/^\/api\/v1\/credentials\/([^/]+)\/secret$/);
+    if (credentialSecretMatch && method(init) === 'GET') {
+      const cred = mockCredentials.find((item) => item.id === decodeURIComponent(credentialSecretMatch[1]));
+      if (!cred) return error('credential_not_found', 'Credential was not found.', 404);
+      if (cred.type === 'private_key') {
+        return json({
+          id: cred.id,
+          type: cred.type,
+          username: cred.username,
+          privateKey: `-----BEGIN OPENSSH PRIVATE KEY-----\nmock-secret-material-${cred.id}\n-----END OPENSSH PRIVATE KEY-----\n`,
+          ...(cred.id === 'cred-ci-runner' ? { passphrase: 'mock-passphrase' } : {}),
+        });
+      }
+      return json({ id: cred.id, type: cred.type, username: cred.username, password: `mock-password-${cred.username}` });
     }
     const credentialMatch = url.pathname.match(/^\/api\/v1\/credentials\/([^/]+)$/);
     if (credentialMatch && method(init) === 'GET') {
@@ -1442,14 +1637,24 @@ export function installMockApi(options: InstallMockApiOptions = {}) {
     if (url.pathname === '/api/v1/settings/appearance' && method(init) === 'GET') return json(mockAppearance);
     if (url.pathname === '/api/v1/settings/appearance' && method(init) === 'PUT') {
       try {
-        return json(saveMockAppearance(await body<AppearanceUpdate>(init)));
+        const saved = saveMockAppearance(await body<AppearanceUpdate>(init));
+        persistMockState();
+        return json(saved);
       } catch (err) {
         const code = (err as { code?: string }).code ?? 'settings_conflict';
         return error(code, err instanceof Error ? err.message : 'Appearance settings are invalid.', code === 'background_required' ? 422 : 409);
       }
     }
-    if (url.pathname === '/api/v1/settings/appearance/background' && method(init) === 'POST') return json(uploadMockBackground());
-    if (url.pathname === '/api/v1/settings/appearance/background' && method(init) === 'DELETE') return json(removeMockBackground());
+    if (url.pathname === '/api/v1/settings/appearance/background' && method(init) === 'POST') {
+      const saved = uploadMockBackground();
+      persistMockState();
+      return json(saved);
+    }
+    if (url.pathname === '/api/v1/settings/appearance/background' && method(init) === 'DELETE') {
+      const saved = removeMockBackground();
+      persistMockState();
+      return json(saved);
+    }
     if (url.pathname === '/api/v1/settings/appearance/background/content' && method(init) === 'GET') {
       if (!mockAppearance.background.hasImage) return error('background_not_found', 'No background image is configured.', 404);
       return blobResponse(mockBackgroundBlob(), 'background.png', 'image/png');
@@ -1817,11 +2022,66 @@ export function installMockApi(options: InstallMockApiOptions = {}) {
       if (method(init) === 'DELETE') {
         if (found.builtin) return error('builtin_role_protected', 'The built-in administrator role cannot be deleted.', 409);
         const inUse = mockAccessUsers.filter((user) => user.roles.some((role) => role.id === found.id)).length;
-        if (inUse > 0) return error('role_in_use', `Role is assigned to ${inUse} user(s).`, 409);
+        if (inUse > 0) {
+          const zh = typeof document !== 'undefined' && (document.documentElement.lang || '').toLowerCase().startsWith('zh');
+          return error('role_in_use', zh ? `该角色仍分配给 ${inUse} 个用户，请先调整这些用户的角色。` : `Role is assigned to ${inUse} user(s).`, 409);
+        }
         mockAccessRoles.splice(mockAccessRoles.indexOf(found), 1);
         return new Response(null, { status: 204 });
       }
     }
+    if (url.pathname === '/api/v1/gateway-auth/service-tokens/entries' && method(init) === 'GET') {
+      return json({ items: mockServiceTokenEntries });
+    }
+    if (url.pathname === '/api/v1/gateway-auth/service-tokens' && method(init) === 'GET') {
+      return json({ items: publicServiceTokens() });
+    }
+    if (url.pathname === '/api/v1/gateway-auth/service-tokens' && method(init) === 'POST') {
+      const input = await body<{ note?: string; domain?: string; longTerm?: boolean; expiresInSeconds?: number }>(init);
+      const note = (input.note || '').trim();
+      if (note.length > 200) return error('invalid_service_token_note', 'Service token note must be at most 200 characters', 422);
+      const domain = (input.domain || '').trim().toLowerCase();
+      if (!domain) return error('service_token_entry_required', 'Select a protected entrance', 422);
+      if (!mockServiceTokenEntries.some((entry) => entry.domain === domain)) {
+        return error('service_token_entry_invalid', 'The selected entrance is not protected by gateway authentication', 422);
+      }
+      let expiresAt: string | undefined;
+      if (!input.longTerm) {
+        const seconds = Number(input.expiresInSeconds || 0);
+        if (!Number.isFinite(seconds) || seconds < 60 || seconds > 30 * 24 * 60 * 60) {
+          return error('invalid_service_token_expiry', 'Service token expiry must be between 60 seconds and 30 days', 422);
+        }
+        expiresAt = new Date(Date.now() + seconds * 1000).toISOString();
+      }
+      const token = `smk_mock_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      const created: MockServiceToken = {
+        id: `svc_mock_${Date.now().toString(36)}`,
+        note,
+        domain,
+        tokenPrefix: token.slice(0, 12),
+        username: 'admin',
+        displayName: 'Administrator',
+        status: 'active',
+        longTerm: Boolean(input.longTerm),
+        entryAvailable: true,
+        ...(expiresAt ? { expiresAt } : {}),
+        createdAt: new Date().toISOString(),
+        token,
+      };
+      mockServiceTokens.unshift(created);
+      return json(created, 201);
+    }
+    const serviceTokenMatch = url.pathname.match(/^\/api\/v1\/gateway-auth\/service-tokens\/([^/]+)$/);
+    if (serviceTokenMatch && method(init) === 'DELETE') {
+      const found = mockServiceTokens.find((item) => item.id === decodeURIComponent(serviceTokenMatch[1]));
+      if (!found) return error('not_found', 'Service token was not found.', 404);
+      if (!found.revokedAt) {
+        found.revokedAt = new Date().toISOString();
+        found.status = 'revoked';
+      }
+      return json({ revoked: true });
+    }
+
     if (url.pathname === '/api/v1/access-credentials' && method(init) === 'GET') {
       return json({
         items: mockAccessCredentials.map(({ token: _token, ...rest }) => rest),

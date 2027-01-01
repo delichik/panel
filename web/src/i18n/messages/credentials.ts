@@ -14,6 +14,14 @@ const messages: ExtraMessageModule = {
     'credentialsPage.hideSecret': 'Hide {label}',
     'credentialsPage.copySecret': 'Copy {label}',
     'credentialsPage.downloadSecret': 'Download {label}',
+    'credentialsPage.validationSummary': 'Fix the highlighted fields before saving.',
+    'credentialsPage.testUnavailableReason':
+      'This credential is not referenced by any server, so it cannot be tested.',
+    'credentialsPage.unsavedChangesTitle': 'Discard unsaved changes?',
+    'credentialsPage.unsavedChangesDescription':
+      'This form has unsaved changes. Leaving now will lose them.',
+    'credentialsPage.discardChanges': 'Discard changes',
+    'credentialsPage.keepEditing': 'Keep editing',
   },
   'zh-CN': {
     'credentialsPage.tableLabel': '凭据列表',
@@ -24,6 +32,12 @@ const messages: ExtraMessageModule = {
     'credentialsPage.hideSecret': '隐藏{label}',
     'credentialsPage.copySecret': '复制{label}',
     'credentialsPage.downloadSecret': '下载{label}',
+    'credentialsPage.validationSummary': '请先修正标记的字段再保存。',
+    'credentialsPage.testUnavailableReason': '该凭据未被任何服务器引用，暂不可测试。',
+    'credentialsPage.unsavedChangesTitle': '放弃未保存的修改？',
+    'credentialsPage.unsavedChangesDescription': '当前表单有未保存的修改，离开后这些修改将丢失。',
+    'credentialsPage.discardChanges': '放弃修改',
+    'credentialsPage.keepEditing': '继续编辑',
   },
 };
 

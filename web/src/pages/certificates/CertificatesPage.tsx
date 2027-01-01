@@ -55,6 +55,7 @@ import {
   assetExpiryStatus,
   assetNoExpiryStatus,
   assetUsageStatus,
+  canRenewCertificate,
   certificateState,
   certificateTone,
   selfSignedStatus,
@@ -1140,11 +1141,13 @@ export default function CertificatesPage() {
   function domainActions(row: DomainCertificateDto) {
     const ownKey = `domains:${row.id}`;
     const busy = Boolean(rowPending);
+    const renewable = canRenewCertificate(row);
     const menuItems: MenuItem[] = canManageCertificates
       ? [
           {
             label: t('certificatesPage.renew'),
             icon: <RotateCcw aria-hidden="true" />,
+            disabled: !renewable,
             onSelect: () => renewCertificateRow(row),
           },
           {
@@ -1180,7 +1183,8 @@ export default function CertificatesPage() {
               size="sm"
               icon={<RotateCcw aria-hidden="true" />}
               loading={rowPending === ownKey}
-              disabled={busy && rowPending !== ownKey}
+              disabled={!renewable || (busy && rowPending !== ownKey)}
+              title={renewable ? undefined : t('certificatesPage.renewUnavailable')}
               onClick={() => renewCertificateRow(row)}
             >
               {t('certificatesPage.renew')}
@@ -1371,16 +1375,106 @@ export default function CertificatesPage() {
   /* Detail panels                                                       */
   /* ------------------------------------------------------------------ */
   const detailActions =
-    selected && canReadSecrets ? (
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        icon={<KeyRound aria-hidden="true" />}
-        onClick={() => void openRevealSecret()}
-      >
-        {t('secrets.reveal')}
-      </Button>
+    selected ? (
+      <div className="cert-actions">
+        {canReadSecrets ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            icon={<KeyRound aria-hidden="true" />}
+            onClick={() => void openRevealSecret()}
+          >
+            {t('secrets.reveal')}
+          </Button>
+        ) : null}
+        {selectedCert && canManageCertificates ? (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={<RotateCcw aria-hidden="true" />}
+              loading={rowPending === `domains:${selectedCert.id}`}
+              disabled={!canRenewCertificate(selectedCert) || (Boolean(rowPending) && rowPending !== `domains:${selectedCert.id}`)}
+              title={canRenewCertificate(selectedCert) ? undefined : t('certificatesPage.renewUnavailable')}
+              onClick={() => renewCertificateRow(selectedCert)}
+            >
+              {t('certificatesPage.renew')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={<Wrench aria-hidden="true" />}
+              disabled={Boolean(rowPending)}
+              onClick={() => openReissue(selectedCert)}
+            >
+              {t('certificatesPage.adjustReissue')}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              icon={<Trash2 aria-hidden="true" />}
+              disabled={Boolean(rowPending)}
+              onClick={() => askDelete('domains', selectedCert.id, selectedCert.name)}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        ) : null}
+        {selectedSelf && canManageCertificates ? (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={<RotateCcw aria-hidden="true" />}
+              loading={rowPending === `self:${selectedSelf.id}`}
+              disabled={Boolean(rowPending) && rowPending !== `self:${selectedSelf.id}`}
+              onClick={() => renewSelfRow(selectedSelf)}
+            >
+              {t('certificatesPage.reissue')}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              icon={<Trash2 aria-hidden="true" />}
+              disabled={Boolean(rowPending)}
+              onClick={() => askDelete('self', selectedSelf.id, selectedSelf.name)}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        ) : null}
+        {selectedAsset && canManageAssets ? (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={<RotateCcw aria-hidden="true" />}
+              loading={rowPending === `keys:${selectedAsset.id}`}
+              disabled={!selectedAsset.canReissue && !selectedAsset.canRegenerate}
+              onClick={() => reissueAssetRow(selectedAsset)}
+            >
+              {selectedAsset.type === 'ssh_key_pair' ? t('certificatesPage.regenerate') : t('certificatesPage.reissue')}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              icon={<Trash2 aria-hidden="true" />}
+              disabled={!selectedAsset.canDelete}
+              onClick={() => askDelete('keys', selectedAsset.id, selectedAsset.name)}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        ) : null}
+      </div>
     ) : undefined;
 
   function renderDetail() {
@@ -1473,7 +1567,13 @@ export default function CertificatesPage() {
                   },
                   {
                     label: t('certificatesPage.expiresAt'),
-                    value: formatDateTime(selectedCert.notAfter, t('common.notAvailable')),
+                    value: selectedCert.notAfter
+                      ? formatDateTime(selectedCert.notAfter, '—')
+                      : selectedCert.status === 'pending'
+                        ? t('certificatesPage.statusPending')
+                        : selectedCert.status === 'issuing'
+                          ? t('certificatesPage.statusIssuing')
+                          : '—',
                   },
                   {
                     label: t('certificatesPage.issuer'),
@@ -1518,7 +1618,7 @@ export default function CertificatesPage() {
                   },
                   {
                     label: t('certificatesPage.expiresAt'),
-                    value: formatDateTime(selectedSelf.notAfter, t('common.notAvailable')),
+                    value: formatDateTime(selectedSelf.notAfter, '—'),
                   },
                 ]}
               />
@@ -1596,7 +1696,9 @@ export default function CertificatesPage() {
                   },
                   {
                     label: t('certificatesPage.expiresAt'),
-                    value: formatDateTime(selectedAsset.notAfter, t('common.notAvailable')),
+                    value: selectedAsset.notAfter
+                      ? formatDateTime(selectedAsset.notAfter, '—')
+                      : t('certificatesPage.neverExpires'),
                   },
                 ]}
               />
@@ -1835,7 +1937,13 @@ export default function CertificatesPage() {
                             </td>
                             <td className="cert-col-expires cert-cell-nowrap">
                               <span className="cert-cell-label">{t('certificatesPage.expiresAt')}</span>
-                              {formatDateTime(row.notAfter, t('common.notAvailable'))}
+                              {row.notAfter
+                                ? formatDateTime(row.notAfter, '—')
+                                : row.status === 'pending'
+                                  ? t('certificatesPage.statusPending')
+                                  : row.status === 'issuing'
+                                    ? t('certificatesPage.statusIssuing')
+                                    : '—'}
                             </td>
                             <td className="cert-col-actions">{domainActions(row)}</td>
                           </tr>
@@ -1872,7 +1980,7 @@ export default function CertificatesPage() {
                           </td>
                           <td className="cert-col-expires cert-cell-nowrap">
                             <span className="cert-cell-label">{t('certificatesPage.expiresAt')}</span>
-                            {formatDateTime(row.notAfter, t('common.notAvailable'))}
+                            {formatDateTime(row.notAfter, '—')}
                           </td>
                           <td className="cert-col-actions">{selfActions(row)}</td>
                         </tr>
@@ -1915,7 +2023,9 @@ export default function CertificatesPage() {
                             </td>
                             <td className="cert-col-expires cert-cell-nowrap">
                               <span className="cert-cell-label">{t('certificatesPage.expiresAt')}</span>
-                              {formatDateTime(row.notAfter, t('common.notAvailable'))}
+                              {row.notAfter
+                                ? formatDateTime(row.notAfter, '—')
+                                : t('certificatesPage.neverExpires')}
                             </td>
                             <td className="cert-col-actions">{assetActions(row)}</td>
                           </tr>

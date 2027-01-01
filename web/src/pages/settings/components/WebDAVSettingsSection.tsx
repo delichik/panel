@@ -316,16 +316,20 @@ const WebDAVSettingsSection = forwardRef<WebDAVSettingsSectionHandle, WebDAVSett
             <SettingsCard
               key={mount.id}
               stacked
-              title={mountTitle(mount.id)}
+              title={
+                <span className="webdav-mount-title">
+                  <span>{mountTitle(mount.id)}</span>
+                  <Badge tone="neutral">{t('settingsPage.webdav.readOnly')}</Badge>
+                </span>
+              }
               description={mountDescription(mount.id)}
               control={
                 <div className="webdav-mount-row">
                   <div className="webdav-mount-row__main">
-                    <Badge tone="neutral">{t('settingsPage.webdav.readOnly')}</Badge>
                     <Switch
                       checked={Boolean(mountEnabled[mount.id])}
                       disabled={!canManageSettings}
-                      aria-label={mountTitle(mount.id)}
+                      label={t('settingsPage.webdav.mountToggle')}
                       onChange={(next) => toggleMount(mount, next)}
                     />
                   </div>

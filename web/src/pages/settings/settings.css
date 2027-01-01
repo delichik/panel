@@ -552,6 +552,18 @@
   text-align: right;
 }
 
+.settings-run-now {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.settings-run-now .settings-run-hint {
+  max-width: 280px;
+}
+
 .settings-variables {
   width: 100%;
 }
@@ -1130,5 +1142,74 @@
   .settings-switch-track,
   .settings-segment {
     transition: none;
+  }
+}
+
+/* System certificates become cards on narrow screens so the expiry and reset
+   action stay reachable without horizontal scrolling. */
+@media (max-width: 767px) {
+  .settings-table {
+    overflow-x: visible;
+  }
+
+  .settings-table .ui-table.settings-cert-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    table-layout: auto;
+  }
+
+  .settings-cert-table thead {
+    display: none;
+  }
+
+  .settings-cert-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .settings-cert-table tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .settings-cert-table td,
+  .settings-cert-table td:nth-child(n) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    text-align: left;
+  }
+
+  .settings-cert-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption);
+  }
+
+  .settings-cert-table td:first-child {
+    display: block;
+  }
+
+  .settings-cert-table td:last-child {
+    margin-top: var(--space-1);
+    justify-content: stretch;
+  }
+
+  .settings-cert-table td:last-child .ui-btn {
+    width: 100%;
   }
 }

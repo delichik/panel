@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮前端体验审计 Round 3 修复（2027-01-01，纯前端 + Mock，无后端错误码变化）：新增 en/zh-CN 成对词条——`messages/operations.ts` 5 对（`logsPage.correlationOperation/correlationExecution/copyMessage/downloadLine/filterByEvent`）；`messages/settings.ts` 2 对（`settingsPage.autoSave.invalidField`、`settingsPage.webdav.mountToggle`）；`messages/servers.ts` 与 `messages/credentials.ts` 共 14 对（凭据下拉非 SSH 提示、Agent 版本标签、网络只读提示、已选包计数、表单未保存修改确认与凭据必填摘要/无引用测试原因）；`messages/applications.ts`（恢复目标/下载提示 `appsUi.data.*`、镜像占位 `appsUi.editor.imagePlaceholder`、操作收拢与容器文件/日志空态等）与 `messages/registries.ts`（只读详情 Drawer 相关）；`messages/facilities.ts`（`facilitiesPage.unsaved.*`、`facilitiesPage.reverseProxy.enterConfigMode`、网络探测/指标刷新失败）与 `messages/certificates.ts`（`certificatesPage.neverExpires`、`certificatesPage.renewUnavailable`）。同步修改 `i18n/index.ts` 文案：`eventsPage.diagnoseHint` 与实际默认等级（info/warning/error）一致、`settingsPage.confirm.system-certificate.description` 回显目标 `{name}`/`{owner}`、`settingsPage.confirm.jwt-secret.impact` 去重；Mock `role_in_use` 按 `<html lang>` 返回中/英文。全部键 en / zh-CN 同键非空，由 `i18n.test.ts`/`keyCoverage.test.ts` 校验；无后端错误码变化。
+
 - 本轮单入口服务访问令牌（2027-01-01）：账户令牌管理新增 `account.serviceTokens.*` 中英文词条（约 30 对），覆盖服务令牌列表、创建长期/临时、入口选择、一次性复制与撤销；原 `account.credentials.title/description` 改为「临时身份令牌」口径，并新增 `applicationsPage.facilitySettings.serviceTokenOfflineGraceSeconds*` 3 对入口代理设置词条。en / zh-CN 同键且非空，由 `i18n.test.ts`/`keyCoverage.test.ts` 校验；无后端错误码新增。
 
 - 本轮网关 SSO 自动续接（2027-01-01）：新增 `auth.gatewayRequiresPassword` en/zh-CN 词条，用于临时访问凭证无法换取网关 SSO 时提示改用 Seamark 账号密码；其余复用既有 `auth.*` 词条，无后端错误码变化。

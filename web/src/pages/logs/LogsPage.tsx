@@ -330,13 +330,10 @@ export default function LogsPage() {
   );
 
   const clearCorrelationFilters = useCallback(() => {
-    setLineFilter('');
     setSearchParams(
       (prev) => applyLogsQuery(prev, {
         executionId: undefined,
         operationId: undefined,
-        eventId: undefined,
-        streamId: undefined,
       }),
       { replace: true },
     );
@@ -385,6 +382,11 @@ export default function LogsPage() {
   const notAvailable = t('common.notAvailable');
   const activeFilters = hasLogFilters(state);
   const hasCorrelationFilter = Boolean(operationId || executionId);
+  const resolvingCorrelation = needsCorrelationResolve(state) && loading;
+  const correlationContext = [
+    operationId ? t('logsPage.correlationOperation', { id: operationId }) : '',
+    executionId ? t('logsPage.correlationExecution', { id: executionId }) : '',
+  ].filter(Boolean).join(' · ');
   const showInitialSkeleton = loading && lines.length === 0 && !error;
   const showErrorState = Boolean(error) && lines.length === 0 && !loading;
   const showEmptyState = !loading && !error && lines.length === 0;
@@ -463,11 +465,7 @@ export default function LogsPage() {
                 ) : null}
                 {hasCorrelationFilter ? (
                   <div className="logs-context__hint">
-                    <span>
-                      {operationId
-                        ? t('logsPage.operationFilterHint')
-                        : t('activity.executionFilterHint')}
-                    </span>
+                    <span>{resolvingCorrelation ? (operationId ? t('logsPage.operationFilterHint') : t('activity.executionFilterHint')) : correlationContext}</span>
                     <Button
                       size="sm"
                       variant="ghost"

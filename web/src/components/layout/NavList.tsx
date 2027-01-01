@@ -23,41 +23,49 @@ export default function NavList({ id, activeKey, collapsed = false, label, onNav
 
   return (
     <nav id={id} className={`nav${collapsed ? ' nav--collapsed' : ''}`} aria-label={label}>
-      {groups.map((group) => (
-        <div className="nav__group" key={group.key}>
-          <div className="nav__group-title">
-            {collapsed ? (
-              <>
-                <span className="nav__group-rule" aria-hidden="true" />
-                <span className="sr-only">{t(group.titleKey)}</span>
-              </>
-            ) : (
-              t(group.titleKey)
+      {groups.map((group) => {
+        // A group whose only item repeats its title (the home group: "Overview")
+        // would print the same caption twice; the link already names it.
+        const headingRepeatsItem =
+          group.items.length === 1 && group.items[0]?.titleKey === group.titleKey;
+        return (
+          <div className="nav__group" key={group.key}>
+            {headingRepeatsItem ? null : (
+              <div className="nav__group-title">
+                {collapsed ? (
+                  <>
+                    <span className="nav__group-rule" aria-hidden="true" />
+                    <span className="sr-only">{t(group.titleKey)}</span>
+                  </>
+                ) : (
+                  t(group.titleKey)
+                )}
+              </div>
             )}
+            <ul className="nav__list">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeKey === item.key;
+                return (
+                  <li key={item.key}>
+                    <Link
+                      to={item.to}
+                      className={`nav__item${active ? ' nav__item--active' : ''}`}
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={collapsed ? t(item.titleKey) : undefined}
+                      title={t(item.titleKey)}
+                      onClick={onNavigate}
+                    >
+                      <Icon className="nav__icon" size={16} strokeWidth={1.8} aria-hidden="true" />
+                      {collapsed ? null : <span className="nav__label">{t(item.titleKey)}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-          <ul className="nav__list">
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const active = activeKey === item.key;
-              return (
-                <li key={item.key}>
-                  <Link
-                    to={item.to}
-                    className={`nav__item${active ? ' nav__item--active' : ''}`}
-                    aria-current={active ? 'page' : undefined}
-                    aria-label={collapsed ? t(item.titleKey) : undefined}
-                    title={collapsed ? t(item.titleKey) : undefined}
-                    onClick={onNavigate}
-                  >
-                    <Icon className="nav__icon" size={16} strokeWidth={1.8} aria-hidden="true" />
-                    {collapsed ? null : <span className="nav__label">{t(item.titleKey)}</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+        );
+      })}
     </nav>
   );
 }

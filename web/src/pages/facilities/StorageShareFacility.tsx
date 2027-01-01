@@ -22,7 +22,8 @@ import { saveBlobDownload } from '@/api/download';
 import type { ServerDto } from '@/types/servers';
 import type { StorageShareConfig, StorageShareStatus, StoragePartitionStatus } from '@/types/facilityApps';
 import { FacilityLayout } from './FacilityLayout';
-import { SectionCard, errorText } from './shared';
+import { SectionCard, errorText, type Translate } from './shared';
+import { useUnsavedGuard } from './unsavedGuard';
 
 interface ServerRow {
   key: string;
@@ -38,6 +39,35 @@ interface StorageDraft {
 
 type RowErrors = { serverId?: string; root?: string };
 type StorageErrors = { rows: Record<string, RowErrors>; general?: string };
+
+function validateStorageDraft(value: StorageDraft, t: Translate): StorageErrors {
+  const next: StorageErrors = { rows: {} };
+  if (value.servers.length === 0) {
+    next.general = t('applicationsPage.storageShareConfigRequired');
+    return next;
+  }
+  const usedServers = new Map<string, number>();
+  const usedRoots = new Map<string, number>();
+  value.servers.forEach((row) => {
+    const rowErrors: RowErrors = {};
+    if (!row.serverId) rowErrors.serverId = t('facilitiesPage.storage.validation.serverRequired');
+    else {
+      usedServers.set(row.serverId, (usedServers.get(row.serverId) ?? 0) + 1);
+      if ((usedServers.get(row.serverId) ?? 0) > 1) rowErrors.serverId = t('facilitiesPage.storage.validation.serverDuplicate');
+    }
+    const root = row.root.trim();
+    if (!root) rowErrors.root = t('facilitiesPage.storage.validation.rootRequired');
+    else if (!root.startsWith('/')) rowErrors.root = t('facilitiesPage.storage.validation.rootAbsolute');
+    else if (root.split('/').includes('..')) rowErrors.root = t('facilitiesPage.storage.validation.rootNoParent');
+    else {
+      const normalized = root.replace(/\/+$/, '') || '/';
+      usedRoots.set(normalized, (usedRoots.get(normalized) ?? 0) + 1);
+      if ((usedRoots.get(normalized) ?? 0) > 1) rowErrors.root = t('facilitiesPage.storage.validation.rootUnique');
+    }
+    if (rowErrors.serverId || rowErrors.root) next.rows[row.key] = rowErrors;
+  });
+  return next;
+}
 
 function draftFromConfig(config: StorageShareConfig): StorageDraft {
   return {
@@ -75,10 +105,8 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
   const [loadError, setLoadError] = useState('');
   const [statusError, setStatusError] = useState('');
   const [draft, setDraft] = useState<StorageDraft | null>(null);
-  const [errors, setErrors] = useState<StorageErrors>({ rows: {} });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
-  const [pendingLeaving, setPendingLeaving] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
   const [uninstalling, setUninstalling] = useState(false);
@@ -87,6 +115,9 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const toastId = useRef(0);
   const mounted = useRef(true);
+  const draftRef = useRef<StorageDraft | null>(null);
+  draftRef.current = draft;
+  const dirtyRef = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -103,9 +134,11 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
       const [nextConfig, nextServers] = await Promise.all([storageShareFacilityApi.get(), serversApi.list({})]);
       if (!mounted.current) return;
       setConfig(nextConfig);
-      setDraft(draftFromConfig(nextConfig));
-      setErrors({ rows: {} });
-      setFormError('');
+      // A refresh keeps an unsaved draft; only clean forms follow the server (FAC F-01/F-07).
+      if (!dirtyRef.current || !draftRef.current) {
+        setDraft(draftFromConfig(nextConfig));
+        setFormError('');
+      }
       setServers(Array.isArray(nextServers) ? nextServers : []);
       try {
         const nextStatus = await storageShareFacilityApi.status();
@@ -149,55 +182,26 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
     return JSON.stringify({ enabled: saved.enabled, servers: saved.servers.map((s) => [s.serverId, s.root]) }) !==
       JSON.stringify({ enabled: draft.enabled, servers: draft.servers.map((s) => [s.serverId, s.root]) });
   }, [config, draft]);
+  dirtyRef.current = dirty;
 
   const title = t('applicationsPage.storageShareFacility');
   const description = t('applicationsPage.storageShareFacilityDescription');
 
-  const setTab = (tab: string) => {
-    if (tab === 'overview' && dirty) {
-      setPendingLeaving(true);
-      return;
-    }
-    navigate(tab === 'configure' ? '/applications/facility-apps/storage-share/config' : '/applications/facility-apps/storage-share');
-  };
+  const guard = useUnsavedGuard({ dirty, fallbackPath: '/applications/facility-apps/storage-share' });
+  // Live validation: the save button stays disabled while the draft is invalid (UI-STO-005).
+  const errors: StorageErrors = useMemo(
+    () => (draft && dirty ? validateStorageDraft(draft, t) : { rows: {} }),
+    [draft, dirty, t],
+  );
+  const hasErrors = Boolean(errors.general) || Object.keys(errors.rows).length > 0;
 
-  const validate = (value: StorageDraft): StorageErrors => {
-    const next: StorageErrors = { rows: {} };
-    if (value.servers.length === 0) {
-      next.general = t('applicationsPage.storageShareConfigRequired');
-      return next;
-    }
-    const usedServers = new Map<string, number>();
-    const usedRoots = new Map<string, number>();
-    value.servers.forEach((row) => {
-      const rowErrors: RowErrors = {};
-      if (!row.serverId) rowErrors.serverId = t('facilitiesPage.storage.validation.serverRequired');
-      else {
-        usedServers.set(row.serverId, (usedServers.get(row.serverId) ?? 0) + 1);
-        if ((usedServers.get(row.serverId) ?? 0) > 1) rowErrors.serverId = t('facilitiesPage.storage.validation.serverDuplicate');
-      }
-      const root = row.root.trim();
-      if (!root) rowErrors.root = t('facilitiesPage.storage.validation.rootRequired');
-      else if (!root.startsWith('/')) rowErrors.root = t('facilitiesPage.storage.validation.rootAbsolute');
-      else if (root.split('/').includes('..')) rowErrors.root = t('facilitiesPage.storage.validation.rootNoParent');
-      else {
-        const normalized = root.replace(/\/+$/, '') || '/';
-        usedRoots.set(normalized, (usedRoots.get(normalized) ?? 0) + 1);
-        if ((usedRoots.get(normalized) ?? 0) > 1) rowErrors.root = t('facilitiesPage.storage.validation.rootUnique');
-      }
-      if (rowErrors.serverId || rowErrors.root) next.rows[row.key] = rowErrors;
-    });
-    return next;
+  const setTab = (tab: string) => {
+    const target = tab === 'configure' ? '/applications/facility-apps/storage-share/config' : '/applications/facility-apps/storage-share';
+    guard.guard(() => navigate(target));
   };
 
   const setRow = (key: string, patch: Partial<ServerRow>) => {
     setDraft((prev) => (prev ? { ...prev, servers: prev.servers.map((row) => (row.key === key ? { ...row, ...patch } : row)) } : prev));
-    setErrors((prev) => {
-      if (!prev.rows[key]) return prev;
-      const nextRows = { ...prev.rows };
-      delete nextRows[key];
-      return { ...prev, rows: nextRows, general: undefined };
-    });
     setFormError('');
   };
 
@@ -212,8 +216,7 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
 
   const save = async () => {
     if (!draft || !config) return;
-    const nextErrors = validate(draft);
-    setErrors(nextErrors);
+    const nextErrors = validateStorageDraft(draft, t);
     if (nextErrors.general || Object.keys(nextErrors.rows).length > 0) {
       setFormError(nextErrors.general ?? t('facilitiesPage.validation.fixErrors'));
       const firstKey = Object.keys(nextErrors.rows)[0];
@@ -223,6 +226,7 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
       }
       return;
     }
+    if (!dirty) return;
     setSaving(true);
     setFormError('');
     try {
@@ -232,8 +236,10 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
       });
       setConfig(saved);
       setDraft(draftFromConfig(saved));
+      setFormError('');
       toast.success(t('applicationsPage.storageShareConfigSaved'));
-      void refreshStatus();
+      // UI-STO-004: a successful save clears dirty and returns to the storage-share detail.
+      navigate('/applications/facility-apps/storage-share');
     } catch (err) {
       setFormError(errorText(err, t));
       toast.error(errorText(err, t), t('facilitiesPage.storage.saveFailed'));
@@ -353,7 +359,14 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
         {t('facilitiesPage.common.refresh')}
       </Button>
       {configure ? (
-        <Button size="sm" variant="primary" icon={<Save aria-hidden="true" />} loading={saving} disabled={!canManage || !draft} onClick={() => void save()}>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Save aria-hidden="true" />}
+          loading={saving}
+          disabled={!canManage || !draft || !dirty || saving || hasErrors}
+          onClick={() => void save()}
+        >
           {t('applicationsPage.storageShareSave')}
         </Button>
       ) : (
@@ -378,10 +391,9 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
       actions={headerActions}
       fill
       closeOnBackdrop={!configure}
-      onBack={() => {
-        if (dirty) setPendingLeaving(true);
-        else navigate('/applications/facility-apps');
-      }}
+      dirty={dirty}
+      guard={guard}
+      dismissible={!saving}
     >
       <Tabs
         ariaLabel={t('facilitiesPage.tabs.label')}
@@ -753,23 +765,7 @@ export function StorageShareFacility({ configure }: { configure: boolean }) {
         </div>
       )}
 
-      <ConfirmDialog
-        open={pendingLeaving}
-        onOpenChange={setPendingLeaving}
-        title={t('facilitiesPage.unsaved.title')}
-        description={t('facilitiesPage.unsaved.body')}
-        confirmLabel={t('facilitiesPage.unsaved.discard')}
-        cancelLabel={t('facilitiesPage.unsaved.keepEditing')}
-        tone="danger"
-        onConfirm={() => {
-          setPendingLeaving(false);
-          setDraft(config ? draftFromConfig(config) : null);
-          setErrors({ rows: {} });
-          setFormError('');
-          if (configure) navigate('/applications/facility-apps/storage-share');
-          else navigate('/applications/facility-apps');
-        }}
-      />
+      {guard.dialog}
       <ConfirmDialog
         open={uninstallOpen}
         onOpenChange={setUninstallOpen}

@@ -89,7 +89,7 @@ export let mockRuntimeSettings: RuntimeSettings = {
   logLevel: 'info',
   remoteCommandTimeoutSeconds: 45,
   branding: { loginTitle: 'Seamark', loginSubtitle: 'Demo operations control plane' },
-  certificates: { email: 'ops.com', dnsPropagationDelaySeconds: 30 },
+  certificates: { email: 'ops@example.com', dnsPropagationDelaySeconds: 30 },
   panel: { domain: 'localhost', tlsCertificateId: '' },
   agent: { downloadBaseUrl: '', downloadVerifyTls: false, transferTimeoutSeconds: 120 },
   autoUpdate: {

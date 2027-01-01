@@ -35,6 +35,7 @@
 | GAP-029 | 失联节点的应用清理 | 服务器被删除时其应用实例记录随外键级联清除，节点已不存在时该节点上的容器与持久数据无法再被回收；协调 Job 行也随删除一并清除，部署历史只保留在活动日志中 | 明确"删除失联节点等于放弃该节点上的运行态与数据"的产品语义，并让受影响应用自动停用、回到可重新选定部署目标的状态（`SRV-DEL-006/007/009`）；若要求可回收的离线节点清理，需先定义离线节点的回收通道 |
 | GAP-030 | RunEngine 表合并（Phase B） | **已关闭**：部署 Run 在 `event_runs`（`type='application_deploy'`）；生产分派为 `Manager.Run` → Execute → `Controller.RunJob` → `Store.Claim`。due/wake 由统一 `tasks.Worker`（部署约 250ms）；Controller 池仅 per-app:server 串行。诊断 Event 不在合并范围。合同：`ENG-RUN-001..005`、`ENG-RET-001`、`TASK-DISPATCH-001..003` | 已关闭。若回归双 claim 池、日志覆盖 fence、或 Manager 对 remote-fence uncertain 行 Complete/Fail，重新打开 |
 | GAP-031 | ~~概览旧接口与卡片配置残留~~（已关闭） | ~~首页 `/overview` 已改为多接口并行取数，后端 `GET /api/v1/overview`、`/api/v1/overview/cards*` 与 `overview_card_configurations` 表仍残留~~ | 已清理：移除 `internal/modules/observability/overview` 包、4 条 `/api/v1/overview*` 路由（主 Panel 218→214）、`OverviewCardConfiguration` 模型、服务器删除清理钩子及前端未消费的 `api/types/mocks/overview`；旧库由一次性迁移 `drop_legacy_overview_card_configurations` 删除旧表（`TestMigrateDropsLegacyOverviewAndRuntimeEventDetailArtifacts`、`TestAPIRouteManifest` 覆盖）；`OBS-OVW-001..008` 已标记废弃 |
+| GAP-032 | 浏览器后退脏离开（非设施页） | 设施详情/配置页已用 `useUnsavedGuard`（同 URL 历史哨兵 + popstate）覆盖浏览器后退；`ServerFormDialog`、`CredentialsPage` 表单与 `ApplicationEditorView` 目前仅覆盖站内链接点击、Esc/取消/关闭与 beforeunload，浏览器后退/前进仍会绕过未保存确认直接离开（`UI-SHELL-038`）。可复用 `web/src/pages/facilities/unsavedGuard.tsx` 的 `useUnsavedGuard` | 三个入口接入共享脏离开守卫后，浏览器后退/前进先弹放弃确认，确认后回到目标历史条目；补 jsdom/浏览器验证后关闭 |
 
 ## 缺口处理规则
 

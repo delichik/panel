@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -18,6 +18,7 @@ import { Ban, Eye, EyeOff, Plus, RefreshCw, Save, Shield, Trash2 } from '@/icons
 import { reverseProxyFacilityApi } from '@/api/facilityApps';
 import { useI18n } from '@/i18n';
 import type { ThreatCategory, ThreatRuleMode } from '@/types/applications';
+import { useReportDirty } from './unsavedGuard';
 import type {
   FacilitySettings,
   FacilitySettingsSaveInput,
@@ -113,15 +114,21 @@ export function ReverseProxySecurityTab({
   const [rulesSavedSig, setRulesSavedSig] = useState(() => JSON.stringify(threatFromSettings(config.settings)));
   const [rulesSaving, setRulesSaving] = useState(false);
   const [rulesError, setRulesError] = useState('');
+  const rulesDraftRef = useRef(rulesDraft);
+  rulesDraftRef.current = rulesDraft;
+  const rulesSavedSigRef = useRef(rulesSavedSig);
+  rulesSavedSigRef.current = rulesSavedSig;
 
   useEffect(() => {
     const next = threatFromSettings(config.settings);
     const sig = JSON.stringify(next);
-    setRulesDraft(next);
+    // Keep an unsaved rules draft when the page refreshes (FAC F-01).
+    if (JSON.stringify(rulesDraftRef.current) === rulesSavedSigRef.current) setRulesDraft(next);
     setRulesSavedSig(sig);
   }, [config.settings]);
 
   const rulesDirty = JSON.stringify(rulesDraft) !== rulesSavedSig;
+  useReportDirty(rulesDirty);
 
   const loadData = useCallback(async () => {
     setLoading(true);

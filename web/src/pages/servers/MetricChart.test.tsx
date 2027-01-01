@@ -447,4 +447,20 @@ describe('MetricChart high contrast', () => {
     });
     expect(latestOption().color[0]).toBe('rgb(101, 67, 33)');
   });
+
+  it('asks ECharts for a denser 24h time split instead of collapsing the x-axis to day ticks', () => {
+    const start = Date.UTC(2026, 7, 1);
+    const points = Array.from({ length: 49 }, (_, index) => ({
+      time: new Date(start + index * 30 * 60 * 1000).toISOString(),
+      value: 10 + (index % 5),
+    }));
+    render(<MetricChart series={[{ id: 'latency', name: 'Latency', points }]} valueKind="latency" label="Latency" />);
+    const option = latestOption();
+    expect(option.xAxis.splitNumber).toBe(6);
+    expect(option.xAxis.minInterval).toBeUndefined();
+    expect(option.xAxis.maxInterval).toBeUndefined();
+    expect(option.xAxis.axisLabel.hideOverlap).toBe(true);
+    expect(option.xAxis.axisLabel.showMinLabel).toBe(false);
+    expect(option.xAxis.axisLabel.showMaxLabel).toBe(false);
+  });
 });

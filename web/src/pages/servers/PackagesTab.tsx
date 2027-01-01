@@ -25,7 +25,6 @@ import {
   filterPackages,
   packageBlockReason,
   packageUpdateKind,
-  selectedPackageNames,
   type PackageUpdateFilter,
 } from './resourceModel';
 import { errorText } from './tabUtils';
@@ -99,10 +98,28 @@ export function PackagesTab({ server, canRestart = false, onRequestRestart }: Pa
   }, [items]);
 
   const filtered = useMemo(() => filterPackages(items, search, kind), [items, search, kind]);
-  const selectedNames = useMemo(() => selectedPackageNames(selection), [selection]);
+  // Only rows in the current snapshot/filter can be submitted (UI-SRV-018).
+  const selectedNames = useMemo(
+    () => filtered.filter((item) => selection[item.name]).map((item) => item.name),
+    [filtered, selection],
+  );
   const selectedVisible = useMemo(() => filtered.filter((item) => selection[item.name]).length, [filtered, selection]);
   const allVisibleSelected = filtered.length > 0 && selectedVisible === filtered.length;
   const someVisibleSelected = selectedVisible > 0 && !allVisibleSelected;
+
+  // Drop selections that are hidden by the current search/type filter.
+  useEffect(() => {
+    setSelection((previous) => {
+      const visible = new Set(filtered.map((item) => item.name));
+      let changed = false;
+      const next: Record<string, boolean> = {};
+      for (const [name, checked] of Object.entries(previous)) {
+        if (checked && visible.has(name)) next[name] = true;
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [filtered]);
 
   const toggleAll = (checked: boolean) => {
     setSelection((previous) => {
@@ -233,19 +250,26 @@ export function PackagesTab({ server, canRestart = false, onRequestRestart }: Pa
           >
             {t('resourcesPage.upgradeAll')}
           </Button>
+        </div>
+      </div>
+
+      {selectedNames.length > 0 ? (
+        <div className="srv-batch-bar" data-testid="packages-batch-bar">
+          <span className="srv-batch-bar__text">
+            {t('resourcesPage.packagesSelectedCount', { count: selectedNames.length })}
+          </span>
           <Button
             variant="primary"
             size="sm"
             icon={<PackageCheck size={14} />}
             loading={busy === 'selected'}
-            disabled={!allowed || Boolean(busy) || selectedNames.length === 0}
+            disabled={!allowed || Boolean(busy)}
             onClick={() => { void upgradeSelected(); }}
           >
             {t('resourcesPage.upgradeSelected')}
-            {selectedNames.length > 0 ? ` (${selectedNames.length})` : ''}
           </Button>
         </div>
-      </div>
+      ) : null}
 
       {serverRebootRequired(server) || data?.rebootRequired ? (() => {
         const isRequired = Boolean(data?.rebootRequired ?? serverRebootRequired(server));

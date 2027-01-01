@@ -5,13 +5,14 @@ import {
   Download,
   FileText,
   History,
-  Menu as MenuIcon,
+  MoreHorizontal,
   Pencil,
   Play,
+  PowerOff,
   RefreshCcw,
   ScrollText,
-  Square,
   Trash2,
+  Upload,
   UploadCloud,
 } from '@/icons';
 import { applicationsApi } from '@/api/applications';
@@ -50,12 +51,14 @@ import {
   runtimeStatusLabel,
 } from './statusText';
 import { useI18n } from '@/i18n';
+import { useMediaQuery } from '@/hooks';
 import { useSessionStore } from '@/stores/session';
 import { formatDateTime } from '@/utils/datetime';
 import {
   applicationNodeCounts,
   applicationOperationStatus,
   applicationPlanningError,
+  applicationRestoreTarget,
   applicationRuntimePollDelay,
   applicationStatus,
   draftFromApplication,
@@ -300,6 +303,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
 
   const canEdit = useSessionCan('applications.edit');
   const canDeploy = useSessionCan('applications.deploy');
+  const narrowActions = useMediaQuery('(max-width: 639.98px)');
 
   const [app, setApp] = useState<ApplicationDto | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
@@ -608,13 +612,21 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
   const instances = runtime?.instances ?? [];
   const dataNodes = app?.persistentServers ?? [];
   const persistent = Boolean(app?.hasPersistentData || app?.persistentPath);
+  const restoreTarget = app ? applicationRestoreTarget(app, runtime, serverNames) : null;
+  const restoreTargetText = restoreTarget?.kind === 'runtime'
+    ? restoreTarget.label
+      ? t('appsUi.data.restoreTargetRuntime', { node: restoreTarget.label })
+      : t('appsUi.data.restoreTargetRuntimeUnknown')
+    : restoreTarget?.kind === 'deployment'
+      ? t('appsUi.data.restoreTargetDeployment', { node: restoreTarget.label })
+      : t('appsUi.data.restoreTargetUnknown');
 
   const detailMoreItems: MenuItem[] = [];
   if (app && canDeploy) {
     detailMoreItems.push(
       {
         label: t('applicationsPage.disable'),
-        icon: <Square size={15} aria-hidden="true" />,
+        icon: <PowerOff size={15} aria-hidden="true" />,
         disabled: !app.enabled || busy !== '',
         onSelect: () => setStopOpen(true),
       },
@@ -636,34 +648,74 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
       onSelect: () => void requestDelete(),
     });
   }
-  const detailMoreLoading = busy === 'stop' || busy === 'image' || busy === 'delete-prepare';
+  // Narrow screens keep the topbar compact: secondary actions move into More
+  // while the primary sync action stays inline.
+  const secondaryItems: MenuItem[] = app
+    ? [
+        {
+          label: t('v3.common.refresh'),
+          icon: <RefreshCcw size={15} aria-hidden="true" />,
+          disabled: busy !== '',
+          onSelect: () => void reloadAll(),
+        },
+        {
+          label: t('applicationsPage.logs'),
+          icon: <ScrollText size={15} aria-hidden="true" />,
+          onSelect: () => setLogsOpen(true),
+        },
+        {
+          label: t('appsUi.detail.records'),
+          icon: <History size={15} aria-hidden="true" />,
+          onSelect: () => navigate(eventsPath({ resourceType: 'application', resourceId: app.id })),
+        },
+        ...(canEdit
+          ? [
+              {
+                label: t('v3.common.edit'),
+                icon: <Pencil size={15} aria-hidden="true" />,
+                disabled: busy !== '',
+                onSelect: () => onOpenEdit(applicationId),
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const moreItems = narrowActions
+    ? [...secondaryItems, ...detailMoreItems.map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item))]
+    : detailMoreItems;
+  const detailMoreLoading =
+    busy === 'stop' || busy === 'image' || busy === 'delete-prepare' || (narrowActions && (detailLoading || runtimeLoading));
 
   const detailActions = app ? (
     <div className="apps-detail-actions">
-      <Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading || runtimeLoading} onClick={() => void reloadAll()}>{t('v3.common.refresh')}</Button>
-      <Button size="sm" variant="secondary" icon={<ScrollText size={14} />} onClick={() => setLogsOpen(true)}>{t('applicationsPage.logs')}</Button>
-      <Button size="sm" variant="secondary" icon={<History size={14} />} onClick={() => navigate(eventsPath({ resourceType: 'application', resourceId: app.id }))}>
-        {t('appsUi.detail.records')}
-      </Button>
-      {canEdit ? (
-        <Button size="sm" variant="secondary" icon={<Pencil size={14} />} disabled={!canEdit} onClick={() => onOpenEdit(applicationId)}>{t('v3.common.edit')}</Button>
+      {!narrowActions ? (
+        <>
+          <Button size="sm" variant="secondary" icon={<RefreshCcw size={14} />} loading={detailLoading || runtimeLoading} onClick={() => void reloadAll()}>{t('v3.common.refresh')}</Button>
+          <Button size="sm" variant="secondary" icon={<ScrollText size={14} />} onClick={() => setLogsOpen(true)}>{t('applicationsPage.logs')}</Button>
+          <Button size="sm" variant="secondary" icon={<History size={14} />} onClick={() => navigate(eventsPath({ resourceType: 'application', resourceId: app.id }))}>
+            {t('appsUi.detail.records')}
+          </Button>
+          {canEdit ? (
+            <Button size="sm" variant="secondary" icon={<Pencil size={14} />} disabled={!canEdit} onClick={() => onOpenEdit(applicationId)}>{t('v3.common.edit')}</Button>
+          ) : null}
+        </>
       ) : null}
       {canDeploy ? (
         <Button size="sm" variant="primary" icon={<Play size={14} />} loading={busy === 'deploy'} disabled={!canDeploy || busy !== ''} onClick={() => void runOperation('deploy', () => applicationsApi.deploy(applicationId), 'appsUi.deploy.accepted')}>{t('applicationsPage.sync')}</Button>
       ) : null}
-      {detailMoreItems.length ? (
+      {moreItems.length ? (
         <Menu
           trigger={
             <IconButton
               label={`${t('ui.moreActions')} ${app.name}`}
-              icon={<MenuIcon size={16} aria-hidden="true" />}
+              icon={<MoreHorizontal size={16} aria-hidden="true" />}
               variant="secondary"
               size="sm"
               disabled={busy !== ''}
               loading={detailMoreLoading}
             />
           }
-          items={detailMoreItems}
+          items={moreItems}
           align="end"
           ariaLabel={`${t('ui.moreActions')} ${app.name}`}
         />
@@ -758,35 +810,34 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
                   <AppErrorInfoBar error={app.lastError} title={t('appsUi.detail.lastError')} />
                 ) : null}
 
-                <section className="apps-card apps-overview">
-                  <header className="apps-card__head">
-                    <h2 className="apps-card__title-text">{t('appsUi.detail.overview')}</h2>
-                    <div className="apps-autoupdate">
-                      <Switch
-                        checked={app.autoUpdateEnabled !== false}
-                        disabled={!canEdit || busy !== ''}
-                        label={t('appsUi.detail.autoUpdate')}
-                        description={t('appsUi.detail.autoUpdateHint')}
-                        onChange={(next) => void changeAutoUpdate(next)}
-                      />
-                    </div>
-                  </header>
-                  <PropertyList
-                    columns={2}
-                    items={[
-                      { label: t('applicationsPage.image'), value: app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : '—', wide: true },
-                      { label: t('applicationsPage.namespace'), value: app.namespace || '—', mono: true },
-                      { label: t('appsUi.detail.generation'), value: String(app.generation ?? '—') },
-                      { label: t('appsUi.detail.deploymentTargets'), value: app.deploymentMode === 'all' ? t('applicationsPage.allServers') : (app.deploymentServers ?? []).map((id) => serverNames[id] || id).join(', ') || '—' },
-                      { label: t('appsUi.detail.updatedAt'), value: formatDateTime(app.updatedAt, '—') },
-                      { label: t('appsUi.detail.persistentPath'), value: app.persistentPath || '—', mono: true },
-                      { label: t('appsUi.detail.backup'), value: app.backupEnabled ? t('appsUi.detail.enabledOn') : t('appsUi.detail.enabledOff') },
-                    ]}
-                  />
-                </section>
-
           {tab === 'runtime' ? (
             <section role="tabpanel" aria-labelledby="applications-tab-runtime" className="apps-tab-panel">
+              <section className="apps-card apps-overview">
+                <header className="apps-card__head">
+                  <h2 className="apps-card__title-text">{t('appsUi.detail.overview')}</h2>
+                  <div className="apps-autoupdate">
+                    <Switch
+                      checked={app.autoUpdateEnabled !== false}
+                      disabled={!canEdit || busy !== ''}
+                      label={t('appsUi.detail.autoUpdate')}
+                      description={t('appsUi.detail.autoUpdateHint')}
+                      onChange={(next) => void changeAutoUpdate(next)}
+                    />
+                  </div>
+                </header>
+                <PropertyList
+                  columns={2}
+                  items={[
+                    { label: t('applicationsPage.image'), value: app.imageReference ? <code className="apps-mono-text">{app.imageReference}</code> : '—', wide: true },
+                    { label: t('applicationsPage.namespace'), value: app.namespace || '—', mono: true },
+                    { label: t('appsUi.detail.generation'), value: String(app.generation ?? '—') },
+                    { label: t('appsUi.detail.deploymentTargets'), value: app.deploymentMode === 'all' ? t('applicationsPage.allServers') : (app.deploymentServers ?? []).map((id) => serverNames[id] || id).join(', ') || '—' },
+                    { label: t('appsUi.detail.updatedAt'), value: formatDateTime(app.updatedAt, '—') },
+                    { label: t('appsUi.detail.persistentPath'), value: app.persistentPath || '—', mono: true },
+                    { label: t('appsUi.detail.backup'), value: app.backupEnabled ? t('appsUi.detail.enabledOn') : t('appsUi.detail.enabledOff') },
+                  ]}
+                />
+              </section>
               {runtimeError ? (
                 <EmptyState
                   title={t('applicationsPage.runtimeUnavailable')}
@@ -916,7 +967,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
               <div className="apps-data-grid">
                 <section className="apps-card apps-card--pad">
                   <h2 className="apps-card__title-text">{t('applicationsPage.persistentData')}</h2>
-                  <p className="apps-muted-text">{t('applicationsPage.persistentDataHint')}</p>
+                  <p className="apps-muted-text">{t('appsUi.data.downloadHint')}</p>
                   {!dataNodes.length && !app.persistentPath ? (
                     <EmptyState compact title={t('applicationsPage.persistentDataUnavailable')} description={t('appsUi.data.unavailableHint')} />
                   ) : (
@@ -949,16 +1000,33 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
                 <section className="apps-card apps-card--pad">
                   <h2 className="apps-card__title-text">{t('applicationsPage.restorePersistentData')}</h2>
                   <p className="apps-muted-text">{t('appsUi.data.restoreHint')}</p>
+                  <div className="apps-restore-target">
+                    <span className="apps-restore-target__label">{t('appsUi.data.restoreTargetLabel')}</span>
+                    <span>{restoreTargetText}</span>
+                  </div>
                   <div className="apps-restore-row">
                     <input
                       ref={restoreInputRef}
                       id="apps-restore-file"
                       type="file"
                       accept=".zip,application/zip,application/x-zip-compressed"
-                      className="apps-file-input"
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-hidden="true"
                       disabled={!app.persistentPath || restoring}
                       onChange={(event) => pickRestoreFile(event.target.files?.[0] ?? null)}
                     />
+                    <div className="apps-restore-picker">
+                      <Button
+                        variant="secondary"
+                        icon={<Upload size={15} />}
+                        disabled={!app.persistentPath || restoring}
+                        onClick={() => restoreInputRef.current?.click()}
+                      >
+                        {t('appsUi.data.chooseFile')}
+                      </Button>
+                      <span className="apps-muted-text">{restoreFile ? restoreFile.name : t('appsUi.data.noFileChosen')}</span>
+                    </div>
                     {!app.persistentPath ? (
                       <p className="apps-muted-text">{t('appsUi.data.noPersistentPathHint')}</p>
                     ) : (
@@ -1027,6 +1095,7 @@ export function ApplicationDetailView({ applicationId, onBack, onOpenEdit, onMut
             loading={restoring}
             onConfirm={() => { if (restoreAcknowledge) return confirmRestore(); return undefined; }}
           >
+            <p className="apps-restore-target">{t('appsUi.restore.target', { target: restoreTargetText })}</p>
             <InfoBar tone="warning">{t('appsUi.restore.impact')}</InfoBar>
             <Checkbox
               checked={restoreAcknowledge}

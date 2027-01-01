@@ -284,7 +284,7 @@ export function AgentTab({ server, onReload, refreshToken = 0 }: AgentTabProps) 
   const agentVersion = server.traits?.['agent.version'];
   const disconnects = reportDisconnectCount1h(server);
   const items = [
-    { label: t('serversPage.agentVersion', { version: agentVersion || t('common.notAvailable') }), value: agentVersion || t('common.notAvailable'), mono: true },
+    { label: t('serversPage.agentVersionLabel'), value: agentVersion || '—', mono: true },
     { label: t('serversPage.reachable'), value: server.reachable ? t('common.yes') : t('common.no') },
     { label: t('serversPage.privileged'), value: server.privilege?.privileged ? t('common.yes') : t('common.no') },
     { label: t('serversPage.passwordlessSudo'), value: server.sudo?.passwordless ? t('common.yes') : t('common.no') },

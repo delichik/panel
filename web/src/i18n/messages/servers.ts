@@ -90,6 +90,17 @@ const messages: ExtraMessageModule = {
     'serversPage.confirmRestartPanelHostTitle': 'This server runs Seamark',
     'serversPage.confirmRestartPanelHostWarning':
       'Restarting it will take Seamark offline until the host and container start back up. You can still continue.',
+    'serversPage.credentialNotSsh':
+      'The selected credential is not enabled for server SSH. Choose another credential.',
+    'serversPage.agentVersionLabel': 'Agent version',
+    'serversPage.unsavedChangesTitle': 'Discard unsaved changes?',
+    'serversPage.unsavedChangesDescription':
+      'This form has unsaved changes. Leaving now will lose them.',
+    'serversPage.discardChanges': 'Discard changes',
+    'serversPage.keepEditing': 'Keep editing',
+    'resourcesPage.networkReadonlyHint':
+      'Networks are defined by the host and cannot be deleted from the panel.',
+    'resourcesPage.packagesSelectedCount': '{count} packages selected',
   },
   'zh-CN': {
     'common.success': '操作成功',
@@ -175,6 +186,14 @@ const messages: ExtraMessageModule = {
     'serversPage.confirmRestartPanelHostTitle': '该服务器正在运行 Seamark',
     'serversPage.confirmRestartPanelHostWarning':
       '重启该服务器会导致 Seamark 暂时离线，直到服务器与容器重新启动完成。您仍可继续重启。',
+    'serversPage.credentialNotSsh': '当前所选凭据不具备服务器 SSH 用途，请改选其他凭据。',
+    'serversPage.agentVersionLabel': 'Agent 版本',
+    'serversPage.unsavedChangesTitle': '放弃未保存的修改？',
+    'serversPage.unsavedChangesDescription': '当前表单有未保存的修改，离开后这些修改将丢失。',
+    'serversPage.discardChanges': '放弃修改',
+    'serversPage.keepEditing': '继续编辑',
+    'resourcesPage.networkReadonlyHint': '网络由宿主机定义，暂不支持在面板内删除。',
+    'resourcesPage.packagesSelectedCount': '已选 {count} 个软件包',
   },
 };
 

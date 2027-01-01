@@ -751,6 +751,12 @@
   flex-wrap: wrap;
 }
 
+/* Segmented controls are 4px shorter than selects by default; match the
+   control height so every filter label shares the same top edge (FAC F-14). */
+.fac-chart-controls .ui-segmented {
+  min-height: var(--control-md);
+}
+
 @media (max-width: 480px) {
   .fac-chart-controls .ui-segmented {
     flex-wrap: wrap;

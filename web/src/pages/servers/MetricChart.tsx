@@ -171,6 +171,21 @@ function timeSpanOf(series: MetricSeriesData[]): number {
   return Number.isFinite(min) && Number.isFinite(max) && max > min ? max - min : 0;
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Preferred split count for the ECharts time scale. Clamping the time scale
+ * with minInterval/maxInterval = 6h collapsed a 24h extent to day-level ticks
+ * (a single 00:00 label, FAC F-08); a denser split yields 6+ HH:mm labels for
+ * 24h and 6-8 date labels for multi-day ranges (hideOverlap thins them).
+ */
+export function metricAxisSplitNumber(spanMs: number): number {
+  if (!Number.isFinite(spanMs) || spanMs <= 0) return 4;
+  return spanMs <= 12 * HOUR_MS ? 4 : 6;
+}
+
 /**
  * 按警告阈值拆分平均线：<= 阈值进入 normal，>= 阈值进入 over，并在穿越点插入
  * 阈值交点，避免两条线在跨越处断线。无阈值时只返回 normal。
@@ -309,7 +324,10 @@ function buildOption(input: {
   const hasBands = seriesData.some((item) => Boolean(item.band && item.band.min.length));
   const multipleSeries = seriesData.length > 1;
   const lineWidth = hc ? 3 : 2;
-  const axisFontSize = hc ? 11 : 10;
+  // Seamark type scale: auxiliary chart text is 12px, never 10/11px (FAC F-09).
+  const axisFontSize = 12;
+  const axisSplitNumber = metricAxisSplitNumber(timeSpanMs);
+  let thresholdLabels = 0;
   const showSymbol = hc || multipleSeries;
   const symbolSize = hc ? 7 : 5;
   const seriesList: Record<string, unknown>[] = [];
@@ -321,11 +339,24 @@ function buildOption(input: {
     seriesList.push(...bandSeriesFor(item, index, color, itemThreshold, theme));
     const split = splitAverageByThreshold(item.points, itemThreshold);
     const hasOver = split.over.some((point) => typeof point[1] === 'number');
+    // Multi-threshold charts alternate the label above/below the dashed line
+    // and give it an opaque chip so it stays readable over curves (FAC F-09).
+    const thresholdLabelPosition = thresholdLabels % 2 === 0 ? 'insideEndTop' : 'insideEndBottom';
+    if (itemThreshold) thresholdLabels += 1;
     const markLine = itemThreshold
       ? {
           silent: true,
           symbol: 'none',
-          label: { position: 'insideEndTop', color: theme.textMuted, fontSize: axisFontSize },
+          label: {
+            position: thresholdLabelPosition,
+            color: theme.text,
+            fontSize: axisFontSize,
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            borderWidth: 1,
+            borderRadius: 3,
+            padding: [2, 5],
+          },
           lineStyle: {
             color: hc ? theme.palette[0] : theme.danger,
             type: 'dashed',
@@ -459,13 +490,16 @@ function buildOption(input: {
     },
     xAxis: {
       type: 'time',
-      splitNumber: 4,
+      splitNumber: axisSplitNumber,
       axisLine: { lineStyle: { color: theme.gridLine } },
       axisTick: { show: false },
       axisLabel: {
         color: theme.textMuted,
         fontSize: axisFontSize,
         hideOverlap: true,
+        // Keep the edge labels out of the way so inner HH:mm ticks always show.
+        showMinLabel: false,
+        showMaxLabel: false,
         formatter: (value: number) => formatMetricAxisTime(value, timeSpanMs),
       },
       splitLine: { show: false },
@@ -534,8 +568,8 @@ const METRIC_CHART_CSS = `
 }
 .metric-chart-tooltip__time {
   color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 18px;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }

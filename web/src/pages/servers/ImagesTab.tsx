@@ -392,6 +392,7 @@ export function ImagesTab({ server }: ImagesTabProps) {
         cancelLabel={t('common.cancel')}
         tone="danger"
         loading={Boolean(deletingId)}
+        confirmDisabled={!deleteChecked}
         onConfirm={removeImage}
       >
         <p className="srv-confirm-impact">{t('resourcesPage.confirmDangerImpact')}</p>

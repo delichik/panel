@@ -29,6 +29,12 @@ const operations: ExtraMessageModule = {
     'ops.logs.listLabel': 'Log list',
     'ops.logs.pagination': 'Log pages',
     'ops.logs.pageSize': 'Showing up to {count} log lines per page',
+    // Log detail / correlation context
+    'logsPage.correlationOperation': 'Related operation: {id}',
+    'logsPage.correlationExecution': 'Related execution: {id}',
+    'logsPage.copyMessage': 'Copy message',
+    'logsPage.downloadLine': 'Download log line',
+    'logsPage.filterByEvent': 'Filter to this event ID',
 
     // Diagnostics
     'ops.debug.tabsLabel': 'Diagnostics sections',
@@ -64,6 +70,12 @@ const operations: ExtraMessageModule = {
     'ops.logs.listLabel': '日志列表',
     'ops.logs.pagination': '日志分页',
     'ops.logs.pageSize': '每页最多显示 {count} 行日志',
+    // 日志详情与关联上下文
+    'logsPage.correlationOperation': '关联操作：{id}',
+    'logsPage.correlationExecution': '关联执行：{id}',
+    'logsPage.copyMessage': '复制消息',
+    'logsPage.downloadLine': '下载日志行',
+    'logsPage.filterByEvent': '仅看此事件 ID',
 
     // Diagnostics
     'ops.debug.tabsLabel': '诊断分区',

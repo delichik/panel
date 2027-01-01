@@ -600,7 +600,7 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
         const target = root.querySelector<HTMLElement>('[aria-invalid="true"], [data-apps-error="true"]');
         if (!target) return;
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: 'center' });
+        target.scrollIntoView?.({ block: 'center' });
       });
     });
   };
@@ -653,16 +653,10 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       setStage('idle');
-      setDiagnostics(
-        Object.entries(nextErrors).map(([field, key]) => ({
-          code: 'validation',
-          severity: 'error',
-          field,
-          message: t(key),
-        })),
-      );
+      // Local validation stays inline (UI-SHELL-032/037): no blocking dialog,
+      // no toast; focus jumps straight to the first invalid field.
+      setDiagnostics([]);
       focusFirstError();
-      toast.error(t('applicationsPage.validationFoundDialog'));
       return;
     }
 
@@ -768,7 +762,6 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
 
   const saveActions = (
     <div className="apps-editor-actions">
-      <Badge tone={dirty ? 'warning' : 'neutral'}>{dirty ? t('applicationsPage.dirty') : t('applicationsPage.clean')}</Badge>
       <Button size="sm" variant="secondary" disabled={saving} onClick={() => requestLeave({ type: 'cancel' })}>
         {t('common.cancel')}
       </Button>
@@ -783,6 +776,10 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
         {t('applicationsPage.commit')}
       </Button>
     </div>
+  );
+
+  const dirtyBadge = (
+    <Badge tone={dirty ? 'warning' : 'neutral'}>{dirty ? t('applicationsPage.dirty') : t('appsUi.editor.unchanged')}</Badge>
   );
 
   const editorTitle = isEdit ? t('applicationsPage.applicationEditor') : t('applicationsPage.createApplication');
@@ -800,7 +797,8 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
         }}
         title={editorTitle}
         description={t('applicationsPage.applicationEditorDescription')}
-        headerActions={loadState === 'ready' ? saveActions : undefined}
+        headerActions={loadState === 'ready' ? dirtyBadge : undefined}
+        footer={loadState === 'ready' ? <div className="apps-editor-footer">{saveActions}</div> : undefined}
         closeLabel={t('common.close')}
         className="apps-editor-dialog"
       >
@@ -878,7 +876,7 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
                       value={draft.image}
                       invalid={Boolean(errors.image)}
                       autoComplete="off"
-                      placeholder={t('applicationsPage.imageDefaultPlaceholder')}
+                      placeholder={t('appsUi.editor.imagePlaceholder')}
                       onChange={(event) => update({ image: event.target.value }, ['image'])}
                     />
                   </FormField>
@@ -916,22 +914,24 @@ export default function ApplicationEditorView({ applicationId, onDone, onCancel 
                   <p className="apps-muted-text">{t('applicationsPage.sourceHint')}</p>
                 </div>
                 <div className="apps-form-grid apps-form-grid--two">
-                  <FormField
-                    label={t('applicationsPage.workdir')}
-                    htmlFor="apps-editor-workdir"
-                    hint={t('applicationsPage.workdirHint')}
-                    error={errors.workdir ? t(errors.workdir) : undefined}
-                  >
-                    <Input
-                      id="apps-editor-workdir"
-                      value={draft.workdir}
-                      invalid={Boolean(errors.workdir)}
-                      placeholder="/app"
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(event) => update({ workdir: event.target.value }, ['workdir'])}
-                    />
-                  </FormField>
+                  <div className="apps-form-grid__full">
+                    <FormField
+                      label={t('applicationsPage.workdir')}
+                      htmlFor="apps-editor-workdir"
+                      hint={t('appsUi.editor.workdirHint')}
+                      error={errors.workdir ? t(errors.workdir) : undefined}
+                    >
+                      <Input
+                        id="apps-editor-workdir"
+                        value={draft.workdir}
+                        invalid={Boolean(errors.workdir)}
+                        placeholder={t('appsUi.editor.workdirPlaceholder')}
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => update({ workdir: event.target.value }, ['workdir'])}
+                      />
+                    </FormField>
+                  </div>
                   <FormField
                     label={t('applicationsPage.cpu')}
                     htmlFor="apps-editor-cpu"

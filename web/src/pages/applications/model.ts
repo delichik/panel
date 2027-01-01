@@ -186,6 +186,41 @@ export function applicationOperationStatus(runtime?: ApplicationRuntime | null) 
   return runtime?.operation?.status || '';
 }
 
+/**
+ * Where a persistent-data restore is actually written (backend RESTORE contract):
+ * the node of the primary runtime instance, or — when no runtime instance exists —
+ * the single deployment target node. Returns `unknown` when that cannot be
+ * determined from the loaded detail data, so the UI can avoid naming a node.
+ */
+export type ApplicationRestoreTarget =
+  | { kind: 'runtime'; serverId?: string; label?: string }
+  | { kind: 'deployment'; serverId: string; label: string }
+  | { kind: 'unknown' };
+
+export function applicationRestoreTarget(
+  app: Pick<ApplicationDto, 'deploymentMode' | 'deploymentServers'>,
+  runtime?: ApplicationRuntime | null,
+  serverNames: Record<string, string> = {},
+): ApplicationRestoreTarget {
+  if (!runtime) return { kind: 'unknown' };
+  const instances = runtime.instances ?? [];
+  if (instances.length) {
+    const serverIds = Array.from(new Set(instances.map((instance) => instance.serverId || '').filter(Boolean)));
+    if (serverIds.length === 1) {
+      const serverId = serverIds[0];
+      const instanceName = instances.find((instance) => instance.serverId === serverId)?.serverName;
+      return { kind: 'runtime', serverId, label: serverNames[serverId] || instanceName || serverId };
+    }
+    return { kind: 'runtime' };
+  }
+  const targets = app.deploymentServers ?? [];
+  if (app.deploymentMode === 'selected' && targets.length === 1) {
+    const serverId = targets[0];
+    return { kind: 'deployment', serverId, label: serverNames[serverId] || serverId };
+  }
+  return { kind: 'unknown' };
+}
+
 export function statusTone(status: string) {
   if (status === 'result_unknown') return 'warning';
   if (status === 'planning_failed') return 'danger';

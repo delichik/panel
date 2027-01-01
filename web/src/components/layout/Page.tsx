@@ -39,7 +39,9 @@ export function PageHeader({ title, description, eyebrow, actions, back, classNa
       {back ? <div className="page-header__back">{back}</div> : null}
       <div className="page-header__text">
         {eyebrow ? <div className="page-header__eyebrow">{eyebrow}</div> : null}
-        <h1 className="page-header__title">{title}</h1>
+        {/* Focusable programmatically so a client-side route change can move
+            focus to the new page heading (UI-SHELL-053 / SM-07). */}
+        <h1 className="page-header__title" tabIndex={-1}>{title}</h1>
         {description ? <p className="page-header__description">{description}</p> : null}
       </div>
       {actions ? <div className="page-header__actions">{actions}</div> : null}

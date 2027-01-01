@@ -42,6 +42,7 @@ import {
   validateFacilityPathFields,
 } from '@/pages/applications/model';
 import { TextAssetDialog } from '@/pages/applications/applicationEditorDialogs';
+import { useUnsavedGuard } from './unsavedGuard';
 import { GatewayAuthSection } from '@/pages/applications/GatewayAuthSection';
 import { FacilityLayout } from './FacilityLayout';
 import { ProxySecurityOverrideFields, cleanSecurityPolicy } from './ProxySecurityOverrideFields';
@@ -204,7 +205,6 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
   const [conflict, setConflict] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[] | null>(null);
   const [saving, setSaving] = useState<null | 'preparing' | 'previewing' | 'committing' | 'applying'>(null);
-  const [discardOpen, setDiscardOpen] = useState(false);
 
   const [assetName, setAssetName] = useState('');
   const [assetKind, setAssetKind] = useState<'uploaded_file' | 'uploaded_bundle'>('uploaded_file');
@@ -306,6 +306,14 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
 
   const currentSig = draftSignature(draft, directivesText);
   const dirty = currentSig !== initialSig || pendingAssets.length > 0;
+  // initialSig is '' until the record (or a fresh draft) is loaded. The empty
+  // initial state must not count as dirty for the history guard: arming a
+  // sentinel before load and disarming after it rolled the URL back and dropped
+  // editRecord/newRecord (FAC F-03).
+  const guard = useUnsavedGuard({
+    dirty: dirty && initialSig !== '',
+    fallbackPath: '/applications/facility-apps/reverse-proxy/config?tab=configs',
+  });
 
   const payload = useMemo<FacilityRouteDomain>(() => {
     const relayIds = (draft.anyAccess.relayServerIds ?? []).filter((id) => gatewayIds.includes(id) && !draft.originServerIds.includes(id));
@@ -773,13 +781,15 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
     }
   }
 
+  function closeNow() {
+    if (saving) return;
+    void discardSession().finally(onClose);
+  }
+
   function requestClose() {
     if (saving) return;
-    if (dirty || sessionRef.current) {
-      setDiscardOpen(true);
-      return;
-    }
-    void discardSession().finally(onClose);
+    // Dirty drafts always confirm through the shared guard; clean closes are immediate.
+    guard.guard(closeNow);
   }
 
   async function reloadLatest() {
@@ -842,8 +852,10 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
     <FacilityLayout
       title={title}
       description={t('applicationsPage.facilityRecordEditorDescription')}
-      onBack={requestClose}
+      onBack={closeNow}
       dismissible={!saving}
+      dirty={dirty}
+      guard={guard}
       actions={
         <div className="fac-actions">
           <Button size="sm" variant="secondary" onClick={requestClose} disabled={Boolean(saving)}>
@@ -1483,22 +1495,7 @@ export function RecordEditor({ recordId, config, servers, onClose, onSaved }: Re
         onSave={saveTextAsset}
       />
 
-      <ConfirmDialog
-        open={discardOpen}
-        onOpenChange={(open) => {
-          if (!open && !saving) setDiscardOpen(false);
-        }}
-        title={t('applicationsPage.facilityRecordDiscardTitle')}
-        description={t('applicationsPage.facilityRecordDiscardDescription')}
-        confirmLabel={t('applicationsPage.facilityRecordDiscardConfirm')}
-        cancelLabel={t('common.cancel')}
-        tone="danger"
-        loading={Boolean(saving)}
-        onConfirm={() => {
-          setDiscardOpen(false);
-          void discardSession().finally(onClose);
-        }}
-      />
+      {guard.dialog}
     </FacilityLayout>
   );
 }

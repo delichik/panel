@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
 import { ErrorDialogHost } from '@/components/ui/errorDialog';
@@ -59,6 +59,15 @@ function LocationProbe() {
   return <div data-testid="location">{location.pathname + location.search}</div>;
 }
 
+function HistoryControls() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      Go back
+    </button>
+  );
+}
+
 function renderPage(initialEntry = '/servers') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -66,6 +75,7 @@ function renderPage(initialEntry = '/servers') {
         <ErrorDialogHost>
           <ServersPage />
           <LocationProbe />
+          <HistoryControls />
         </ErrorDialogHost>
       </ToastProvider>
     </MemoryRouter>,
@@ -191,5 +201,46 @@ describe('ServersPage – list, URL state and dialogs', () => {
     expect(await screen.findByText('Seamark node')).toBeInTheDocument();
     expect(screen.getAllByTestId('panel-host-badge')).toHaveLength(1);
     expect(screen.getByText('Seamark host')).toBeInTheDocument();
+  });
+
+  it('loads credential options filtered by usage=ssh', async () => {
+    renderPage();
+    await screen.findByText('Alpha node');
+    await waitFor(() => expect(mocks.credentials.list).toHaveBeenCalledWith({ usage: 'ssh' }));
+  });
+
+  it('pushes the detail URL so browser Back returns to the list', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Alpha node' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toContain('server=srv-1'));
+    await user.click(screen.getByRole('button', { name: 'Go back' }));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).not.toContain('server='));
+    expect(screen.queryByTestId('detail-dialog')).not.toBeInTheDocument();
+  });
+
+  it('normalizes an illegal page query back to the list without a page param', async () => {
+    renderPage('/servers?page=-3');
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/servers'));
+    expect(mocks.servers.listPage).toHaveBeenCalledWith({ page: 1, pageSize: 20, q: undefined });
+  });
+
+  it('requires the clean-data checkbox before enabling server deletion', async () => {
+    const user = userEvent.setup();
+    mocks.servers.delete.mockResolvedValue(undefined);
+    renderPage();
+    await screen.findByText('Alpha node');
+    const triggers = screen.getAllByRole('button', { name: 'More actions' });
+    await user.click(triggers[0]!);
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete server' }));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Delete' });
+    expect(confirm).toBeEnabled();
+    await user.click(within(dialog).getByRole('checkbox', { name: /Also remove Panel data and Agent from this server/ }));
+    expect(confirm).toBeDisabled();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'I understand this will delete Panel data and Agent on this server' }));
+    expect(confirm).toBeEnabled();
+    await user.click(confirm);
+    await waitFor(() => expect(mocks.servers.delete).toHaveBeenCalledWith('srv-1', { cleanData: true }));
   });
 });

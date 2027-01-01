@@ -4,10 +4,10 @@ import {
   MoreHorizontal,
   Pencil,
   Play,
+  PowerOff,
   Plus,
   RefreshCcw,
   ScrollText,
-  Square,
   Trash2,
   UploadCloud,
 } from '@/icons';
@@ -374,27 +374,11 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
                     const nodeSummary = applicationNodeCounts(item);
                     const status = applicationStatus(item);
                     const rowMenu: MenuItem[] = [];
-                    if (canEdit) {
-                      rowMenu.push({
-                        label: t('v3.common.edit'),
-                        icon: <Pencil size={15} aria-hidden="true" />,
-                        onSelect: () => {
-                          if (onOpenEdit) onOpenEdit(item.id, searchParams);
-                          else navigate(`/applications/apps/${encodeURIComponent(item.id)}/edit`);
-                        },
-                      });
-                    }
                     if (canDeploy) {
                       rowMenu.push(
                         {
-                          label: t('applicationsPage.sync'),
-                          icon: <Play size={15} aria-hidden="true" />,
-                          disabled: rowBusy,
-                          onSelect: () => void runOperation(item, 'deploy'),
-                        },
-                        {
                           label: t('applicationsPage.disable'),
-                          icon: <Square size={15} aria-hidden="true" />,
+                          icon: <PowerOff size={15} aria-hidden="true" />,
                           disabled: rowBusy || !item.enabled,
                           onSelect: () => setStopTarget(item),
                         },
@@ -479,6 +463,32 @@ export function ApplicationListView({ refreshToken = 0, onCreate, onOpenDetail, 
                         <td>
                           <div className="apps-row-actions">
                             <Button size="sm" variant="secondary" onClick={() => openDetail(item.id)}>{t('v3.common.details')}</Button>
+                            {canEdit ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon={<Pencil size={14} aria-hidden="true" />}
+                                disabled={rowBusy}
+                                onClick={() => {
+                                  if (onOpenEdit) onOpenEdit(item.id, searchParams);
+                                  else navigate(`/applications/apps/${encodeURIComponent(item.id)}/edit`);
+                                }}
+                              >
+                                {t('v3.common.edit')}
+                              </Button>
+                            ) : null}
+                            {canDeploy ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon={<Play size={14} aria-hidden="true" />}
+                                loading={busyKey === `deploy:${item.id}`}
+                                disabled={rowBusy}
+                                onClick={() => void runOperation(item, 'deploy')}
+                              >
+                                {t('applicationsPage.sync')}
+                              </Button>
+                            ) : null}
                             <Menu
                               trigger={
                                 <IconButton

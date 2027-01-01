@@ -52,6 +52,11 @@ export function certificateTone(certificate: DomainCertificateDto) {
   return 'success';
 }
 
+/** Renewal only makes sense once the current issuance attempt has settled. */
+export function canRenewCertificate(certificate: DomainCertificateDto) {
+  return certificate.status !== 'pending' && certificate.status !== 'issuing';
+}
+
 export function certificateState(certificate: DomainCertificateDto) {
   if (certificate.status === 'failed') return 'certificatesPage.statusFailed';
   if (certificate.status === 'pending') return 'certificatesPage.statusPending';

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AlertCircle, Plus, ShieldCheck, XCircle } from '@/icons';
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Dialog,
   FormField,
   InfoBar,
@@ -107,6 +109,46 @@ function parsePort(raw: string) {
   return Number(trimmed);
 }
 
+interface ServerDraftSnapshot {
+  name: string;
+  ipv4: string;
+  ipv6: string;
+  port: string;
+  sshUsername: string;
+  credentialId: string;
+  dockerHost: string;
+  variables: string;
+  notes: string;
+  proxyMode: ServerProxyMode;
+  tunnelServerId: string;
+  socks5Address: string;
+  socks5Username: string;
+  socks5Password: string;
+}
+
+function draftSignature(draft: ServerDraftSnapshot) {
+  return JSON.stringify(draft);
+}
+
+function initialDraftFrom(editing: ServerDto | null): ServerDraftSnapshot {
+  return {
+    name: editing?.name ?? '',
+    ipv4: editing?.ipv4 ?? '',
+    ipv6: editing?.ipv6 ?? '',
+    port: String(editing?.port ?? 22),
+    sshUsername: editing?.sshUsername ?? '',
+    credentialId: editing?.credentialId ?? '',
+    dockerHost: editing?.dockerHost ?? 'unix:///var/run/docker.sock',
+    variables: stringifyPairs(editing?.variables),
+    notes: editing?.notes ?? '',
+    proxyMode: editing?.proxyMode ?? 'direct',
+    tunnelServerId: editing?.tunnelServerId ?? '',
+    socks5Address: editing?.socks5Address ?? '',
+    socks5Username: editing?.socks5Username ?? '',
+    socks5Password: '',
+  };
+}
+
 export function ServerFormDialog({
   open,
   onOpenChange,
@@ -121,6 +163,7 @@ export function ServerFormDialog({
 }: ServerFormDialogProps) {
   const { t } = useI18n();
   const toast = useToast();
+  const navigate = useNavigate();
 
   // Basic connection fields.
   const [name, setName] = useState('');
@@ -166,25 +209,35 @@ export function ServerFormDialog({
   const [credErrors, setCredErrors] = useState<Partial<Record<keyof CredentialInput, string>>>({});
   const [credSaving, setCredSaving] = useState(false);
   const [credTopError, setCredTopError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState('');
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [leaveHref, setLeaveHref] = useState<string | null>(null);
 
   // Reset the whole draft whenever the dialog opens or switches target.
   useEffect(() => {
     if (!open) return;
-    setName(editing?.name ?? '');
-    setIpv4(editing?.ipv4 ?? '');
-    setIpv6(editing?.ipv6 ?? '');
-    setPortInput(String(editing?.port ?? 22));
-    setSshUsername(editing?.sshUsername ?? '');
-    setCredentialId(editing?.credentialId ?? '');
-    setDockerHost(editing?.dockerHost ?? 'unix:///var/run/docker.sock');
-    setVariablesText(stringifyPairs(editing?.variables));
-    setNotes(editing?.notes ?? '');
+    const initial = initialDraftFrom(editing);
+    // Seed the default SSH credential before taking the baseline so an
+    // untouched create form stays clean (and closes without a discard prompt).
+    const defaultCredentialId = editing
+      ? ''
+      : credentials.find((item) => !item.usages?.length || item.usages.includes('ssh'))?.id ?? '';
+    const seeded = defaultCredentialId ? { ...initial, credentialId: defaultCredentialId } : initial;
+    setName(initial.name);
+    setIpv4(initial.ipv4);
+    setIpv6(initial.ipv6);
+    setPortInput(initial.port);
+    setSshUsername(initial.sshUsername);
+    setCredentialId(seeded.credentialId);
+    setDockerHost(initial.dockerHost);
+    setVariablesText(initial.variables);
+    setNotes(initial.notes);
     setAdvancedOpen(Boolean(editing));
-    setProxyMode(editing?.proxyMode ?? 'direct');
-    setTunnelServerId(editing?.tunnelServerId ?? '');
-    setSocks5Address(editing?.socks5Address ?? '');
-    setSocks5Username(editing?.socks5Username ?? '');
-    setSocks5Password('');
+    setProxyMode(initial.proxyMode);
+    setTunnelServerId(initial.tunnelServerId);
+    setSocks5Address(initial.socks5Address);
+    setSocks5Username(initial.socks5Username);
+    setSocks5Password(initial.socks5Password);
     setErrors({});
     setTopError(null);
     setProbeResult(null);
@@ -199,14 +252,10 @@ export function ServerFormDialog({
     setCredErrors({});
     setCredTopError(null);
     setCredSaving(false);
+    setBaseline(draftSignature(seeded));
+    setDiscardOpen(false);
+    setLeaveHref(null);
   }, [open, editing]);
-
-  // Default to the first available credential once the list arrives for a new server.
-  useEffect(() => {
-    if (open && !editing && !credentialId && credentials.length > 0) {
-      setCredentialId(credentials[0].id);
-    }
-  }, [open, editing, credentialId, credentials]);
 
   // Load all tunnel candidates when the form opens; page servers remain the fallback.
   useEffect(() => {
@@ -332,9 +381,12 @@ export function ServerFormDialog({
   }, [filteredCandidates, tunnelServerId, selectedTunnel, t]);
 
   const credentialOptions = useMemo(() => {
-    const options = credentials.map((item) => ({ value: item.id, label: `${item.name} / ${item.username}` }));
+    // Server SSH only accepts credentials with the ssh usage (UI-CRED-002/003).
+    const sshCredentials = credentials.filter((item) => !item.usages?.length || item.usages.includes('ssh'));
+    const options = sshCredentials.map((item) => ({ value: item.id, label: `${item.name} / ${item.username}` }));
     if (credentialId && !options.some((option) => option.value === credentialId)) {
-      options.unshift({ value: credentialId, label: credentialId });
+      const current = credentials.find((item) => item.id === credentialId);
+      options.unshift({ value: credentialId, label: current ? `${current.name} / ${current.username}` : credentialId });
     }
     return options;
   }, [credentials, credentialId]);
@@ -378,10 +430,105 @@ export function ServerFormDialog({
     });
   };
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && saving) return;
-    onOpenChange(nextOpen);
+  const currentDraft: ServerDraftSnapshot = {
+    name,
+    ipv4,
+    ipv6,
+    port: portInput,
+    sshUsername,
+    credentialId,
+    dockerHost,
+    variables: variablesText,
+    notes,
+    proxyMode,
+    tunnelServerId,
+    socks5Address,
+    socks5Username,
+    socks5Password,
   };
+  const quickCredDirty = credOpen && JSON.stringify(credInput) !== JSON.stringify(emptyCredentialInput());
+  const dirty = open && baseline !== '' && (draftSignature(currentDraft) !== baseline || quickCredDirty);
+  // Default to the first available credential once the list arrives for a new
+  // server. Auto-selection is not a user edit: while the draft is still clean,
+  // extend the baseline so the form keeps closing without a discard prompt.
+  useEffect(() => {
+    if (!open || editing || credentialId) return;
+    const first = credentials.find((item) => !item.usages?.length || item.usages.includes('ssh'));
+    if (!first) return;
+    setCredentialId(first.id);
+    setBaseline((currentBaseline) => {
+      if (!currentBaseline) return currentBaseline;
+      if (draftSignature(currentDraft) !== currentBaseline) return currentBaseline;
+      return draftSignature({ ...currentDraft, credentialId: first.id });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing, credentialId, credentials]);
+  const credentialNotSsh = Boolean(
+    editing
+    && credentialId
+    && !credentialsLoading
+    && !credentialsError
+    && credentials.length > 0
+    && !credentials.some((item) => item.id === credentialId && (!item.usages?.length || item.usages.includes('ssh'))),
+  );
+
+  const closeNow = () => {
+    setDiscardOpen(false);
+    setLeaveHref(null);
+    onOpenChange(false);
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      onOpenChange(true);
+      return;
+    }
+    if (saving) return;
+    if (dirty) {
+      setLeaveHref(null);
+      setDiscardOpen(true);
+      return;
+    }
+    closeNow();
+  };
+
+  const confirmDiscard = () => {
+    const href = leaveHref;
+    closeNow();
+    if (href) navigate(href);
+  };
+
+  // UI-SHELL-038: warn before unload while there are unsaved local edits.
+  useEffect(() => {
+    if (!open || !dirty) return undefined;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [open, dirty]);
+
+  // Intercept in-app link navigation while dirty so the prompt is shown.
+  useEffect(() => {
+    if (!open || !dirty) return undefined;
+    const handleClick = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target as Element | null;
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor || anchor.hasAttribute('download')) return;
+      if (anchor.target && anchor.target !== '_self') return;
+      const href = anchor.getAttribute('href');
+      if (!href || href.startsWith('#') || /^(?:https?:|mailto:|tel:)/i.test(href)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLeaveHref(href);
+      setDiscardOpen(true);
+    };
+    document.addEventListener('click', handleClick, true);
+    return () => document.removeEventListener('click', handleClick, true);
+  }, [open, dirty]);
 
   const handleProbe = async () => {
     if (probing || saving) return;
@@ -513,7 +660,8 @@ export function ServerFormDialog({
   );
 
   return (
-    <Dialog
+    <>
+      <Dialog
       open={open}
       onOpenChange={handleOpenChange}
       title={title}
@@ -629,6 +777,10 @@ export function ServerFormDialog({
                   aria-label={t('serversPage.credential')}
                 />
               </FormField>
+
+              {credentialNotSsh && (
+                <InfoBar tone="warning">{t('serversPage.credentialNotSsh')}</InfoBar>
+              )}
 
               {credentialsError && (
                 <InfoBar tone="danger" title={t('serversPage.credentialsLoadFailed')}>
@@ -1057,7 +1209,22 @@ export function ServerFormDialog({
           </div>
         )}
       </form>
-    </Dialog>
+      </Dialog>
+      <ConfirmDialog
+        open={discardOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) return;
+          setDiscardOpen(false);
+          setLeaveHref(null);
+        }}
+        title={t('serversPage.unsavedChangesTitle')}
+        description={t('serversPage.unsavedChangesDescription')}
+        confirmLabel={t('serversPage.discardChanges')}
+        cancelLabel={t('serversPage.keepEditing')}
+        tone="danger"
+        onConfirm={confirmDiscard}
+      />
+    </>
   );
 }
 

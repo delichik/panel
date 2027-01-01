@@ -75,6 +75,20 @@ export function EventDetailDialog({
       <Button variant="secondary" onClick={onClose}>
         {t('common.close')}
       </Button>
+      {event && pairedKinds.length > 0
+        ? pairedKinds.map((kind) => (
+            <Button
+              key={kind}
+              variant="secondary"
+              icon={<FileText aria-hidden="true" />}
+              onClick={() => onOpenLogs(pairedLogsPath(event, kind, range))}
+            >
+              {kind === 'operation'
+                ? t('eventsPage.viewOperationLogs')
+                : t('eventsPage.viewExecutionLogs')}
+            </Button>
+          ))
+        : null}
       <Button
         variant="primary"
         icon={<FileText aria-hidden="true" />}
@@ -166,23 +180,6 @@ export function EventDetailDialog({
                 : []),
             ]}
           />
-
-          {pairedKinds.length > 0 ? (
-            <div className="ev-detail__paired">
-              {pairedKinds.map((kind) => (
-                <Button
-                  key={kind}
-                  variant="secondary"
-                  icon={<FileText aria-hidden="true" />}
-                  onClick={() => onOpenLogs(pairedLogsPath(event, kind, range))}
-                >
-                  {kind === 'operation'
-                    ? t('eventsPage.viewOperationLogs')
-                    : t('eventsPage.viewExecutionLogs')}
-                </Button>
-              ))}
-            </div>
-          ) : null}
 
           <p className="ev-detail__hint">{t('eventsPage.diagnoseHint')}</p>
         </div>

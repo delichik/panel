@@ -53,6 +53,8 @@ const messages: ExtraMessageModule = {
     'certificatesPage.statusReferenced': 'Referenced ({count})',
     'certificatesPage.statusUnused': 'Unused',
     'certificatesPage.statusNoExpiry': 'No expiry',
+    'certificatesPage.neverExpires': 'Never expires',
+    'certificatesPage.renewUnavailable': 'Renewal is available after the current issuance finishes.',
   },
   'zh-CN': {
     'certificatesPage.sectionTabs': '证书分区',
@@ -101,6 +103,8 @@ const messages: ExtraMessageModule = {
     'certificatesPage.statusReferenced': '被引用（{count}）',
     'certificatesPage.statusUnused': '未被引用',
     'certificatesPage.statusNoExpiry': '长期有效',
+    'certificatesPage.neverExpires': '永不过期',
+    'certificatesPage.renewUnavailable': '当前签发完成后方可续签。',
   },
 };
 

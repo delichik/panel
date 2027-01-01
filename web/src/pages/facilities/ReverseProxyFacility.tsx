@@ -45,6 +45,7 @@ import { RecordEditor } from './ReverseProxyRecordEditor';
 import { ReverseProxySecurityTab } from './ReverseProxySecurityTab';
 import { gatewayDeploymentFailure, gatewayReconcileFailure } from './gatewayFailure';
 import { operationStageLabel } from '@/pages/applications/statusText';
+import { useReportDirty, useUnsavedGuard } from './unsavedGuard';
 
 type RpTab = 'proxy' | 'configs' | 'dns' | 'security' | 'settings';
 const RP_TABS: RpTab[] = ['proxy', 'configs', 'dns', 'security', 'settings'];
@@ -154,6 +155,7 @@ function ProxyTab({
   const planeServers = config.deploymentServers ?? [];
   const [selection, setSelection] = useState<string[]>(planeServers);
   const [dirty, setDirty] = useState(false);
+  useReportDirty(dirty);
   const [saving, setSaving] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [planeError, setPlaneError] = useState('');
@@ -451,16 +453,22 @@ function ConfigsTab({
   config,
   records,
   canManage,
+  canEnterConfig,
   onReload,
   onEdit,
   onAdd,
+  onEnterConfig,
 }: {
   config: ReverseProxyConfig;
   records: ConfigRecord[];
   canManage: boolean;
+  /** Permission to open the config-mode editor for a single record. */
+  canEnterConfig: boolean;
   onReload: () => Promise<void>;
   onEdit: (recordId: string) => void;
   onAdd: () => void;
+  /** Navigate into `/config?tab=configs`, optionally opening one record. */
+  onEnterConfig: (recordId?: string) => void;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -507,13 +515,26 @@ function ConfigsTab({
     </Button>
   ) : undefined;
 
+  // Default detail stays read-only for records, so point users at config mode
+  // without losing the current tab (UI-FAC-003/005).
+  const enterConfigButton = canEnterConfig ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<Settings2 size={14} aria-hidden="true" />}
+      onClick={() => onEnterConfig()}
+    >
+      {t('facilitiesPage.reverseProxy.enterConfigMode')}
+    </Button>
+  ) : undefined;
+
   return (
     <SectionCard
       title={t('applicationsPage.configRecordsTitle')}
       description={t('applicationsPage.configRecordsHint')}
       actions={
         <div className="fac-actions">
-          {addButton}
+          {addButton ?? enterConfigButton}
           <Button
             size="sm"
             variant="ghost"
@@ -530,7 +551,7 @@ function ConfigsTab({
           icon={<Globe size={22} aria-hidden="true" />}
           title={t('applicationsPage.configRecordEmpty')}
           description={t('applicationsPage.configRecordEmptyHint')}
-          action={addButton}
+          action={addButton ?? enterConfigButton}
         />
       ) : (
         <Table className="fac-rp-records-table">
@@ -616,8 +637,17 @@ function ConfigsTab({
                             {t('common.delete')}
                           </Button>
                         </>
+                      ) : isFacility && canEnterConfig ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={<Pencil size={14} aria-hidden="true" />}
+                          onClick={() => onEnterConfig(record.recordId)}
+                        >
+                          {t('common.edit')}
+                        </Button>
                       ) : null}
-                      {isFacility && !canManage ? <span className="fac-muted">—</span> : null}
+                      {isFacility && !canManage && !canEnterConfig ? <span className="fac-muted">—</span> : null}
                     </div>
                   </td>
                 </tr>
@@ -918,6 +948,7 @@ function SettingsTab({
   }, [config.settings]);
 
   const dirty = JSON.stringify(draft) !== savedSig;
+  useReportDirty(dirty);
   const image: ProxyImageState | undefined = config.image;
   const gatewayIds = config.deploymentServers ?? [];
   const imageServerIds = image?.servers?.length ? image.servers.map((item) => item.serverId) : gatewayIds;
@@ -1669,6 +1700,13 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
 
   const rawTab = searchParams.get('tab');
   const tab: RpTab = RP_TABS.includes(rawTab as RpTab) ? (rawTab as RpTab) : 'proxy';
+  // The single-record editor is URL state so reloads and browser Back
+  // round-trip: open pushes `editRecord`/`newRecord`, close replaces it away (FAC F-03).
+  const editRecordParam = searchParams.get('editRecord');
+  const newRecordParam = searchParams.get('newRecord') === '1';
+  const editor = newRecordParam ? { recordId: '' } : editRecordParam ? { recordId: editRecordParam } : null;
+  const editorOpen = editor !== null;
+  const guard = useUnsavedGuard({ fallbackPath: '/applications/facility-apps/reverse-proxy' });
 
   const [config, setConfig] = useState<ReverseProxyConfig | null>(null);
   const [plane, setPlane] = useState<ReverseProxyConfig | null>(null);
@@ -1676,9 +1714,9 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
   const [servers, setServers] = useState<ServerDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [editor, setEditor] = useState<{ recordId: string } | null>(null);
   const mounted = useRef(true);
   const inFlight = useRef(false);
+  const wasEditing = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -1737,7 +1775,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
   // UI-FAC-004: poll DNS state while any domain is pending, but stop while a
   // single record is being edited or once nothing is pending.
   useEffect(() => {
-    if (editor || !hasPendingDns) return;
+    if (editorOpen || !hasPendingDns) return;
     const timer = window.setInterval(() => {
       if (inFlight.current) return;
       inFlight.current = true;
@@ -1755,7 +1793,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
         });
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [editor, hasPendingDns]);
+  }, [editorOpen, hasPendingDns]);
 
   function setTab(next: RpTab) {
     const params = new URLSearchParams(searchParams);
@@ -1763,9 +1801,38 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
     setSearchParams(params, { replace: true });
   }
 
+  function openEditor(recordId: string) {
+    const params = new URLSearchParams(searchParams);
+    params.delete('editRecord');
+    params.delete('newRecord');
+    if (recordId) params.set('editRecord', recordId);
+    else params.set('newRecord', '1');
+    setSearchParams(params, { replace: false });
+  }
+
+  const closeEditor = useCallback(() => {
+    const params = new URLSearchParams(searchParams);
+    params.delete('editRecord');
+    params.delete('newRecord');
+    setSearchParams(params, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  function enterConfigMode(recordId?: string) {
+    const params = new URLSearchParams();
+    params.set('tab', 'configs');
+    if (recordId) params.set('editRecord', recordId);
+    navigate(`/applications/facility-apps/reverse-proxy/config?${params.toString()}`);
+  }
+
   const reload = useCallback(async () => {
     await load(true);
   }, [load]);
+
+  // Refresh the list whenever the editor closes (close button or browser Back).
+  useEffect(() => {
+    if (wasEditing.current && !editorOpen) void load(true);
+    wasEditing.current = editorOpen;
+  }, [editorOpen, load]);
 
   if (editor) {
     if (!config) return null;
@@ -1775,14 +1842,10 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
         recordId={editor.recordId}
         config={config}
         servers={servers}
-        onClose={() => {
-          setEditor(null);
-          void load(true);
-        }}
+        onClose={closeEditor}
         onSaved={(message) => {
-          setEditor(null);
           toast.success(message);
-          void load(true);
+          closeEditor();
         }}
       />
     );
@@ -1795,9 +1858,9 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
           size="sm"
           variant="secondary"
           icon={<Settings2 size={14} aria-hidden="true" />}
-          onClick={() => navigate('/applications/facility-apps/reverse-proxy/config?tab=settings')}
+          onClick={() => navigate(`/applications/facility-apps/reverse-proxy/config?tab=${tab}`)}
         >
-          {t('applicationsPage.facilityTabSettings')}
+          {t('facilitiesPage.reverseProxy.enterConfigMode')}
         </Button>
       ) : null}
       <Button
@@ -1819,6 +1882,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
       actions={headerActions}
       fill
       closeOnBackdrop={!configure}
+      guard={guard}
     >
       {loading && !config ? (
         <LoadingBlock label={t('common.loading')} />
@@ -1829,7 +1893,7 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
           <Tabs
             ariaLabel={t('applicationsPage.gatewayEditor')}
             value={tab}
-            onChange={(value) => setTab(value as RpTab)}
+            onChange={(value) => guard.guard(() => setTab(value as RpTab))}
             tabs={[
               { value: 'proxy', label: t(TAB_KEYS.proxy), icon: <Server size={15} aria-hidden="true" /> },
               { value: 'configs', label: t(TAB_KEYS.configs), icon: <Globe size={15} aria-hidden="true" />, badge: records.length || undefined },
@@ -1863,17 +1927,20 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
                 config={config}
                 records={records}
                 canManage={canManage}
+                canEnterConfig={hasFacilityPermission}
                 onReload={reload}
-                onEdit={(recordId) => setEditor({ recordId })}
-                onAdd={() => setEditor({ recordId: '' })}
+                onEdit={(recordId) => openEditor(recordId)}
+                onAdd={() => openEditor('')}
+                onEnterConfig={enterConfigMode}
               />
             ) : null}
-            {tab === 'dns' ? <DnsTab config={config} canManage={canManage} onReload={reload} /> : null}
+            {tab === 'dns' ? <DnsTab config={config} canManage={canSync} onReload={reload} /> : null}
             {tab === 'security' ? <ReverseProxySecurityTab config={config} canManage={canManage} onReload={reload} /> : null}
             {tab === 'settings' ? <SettingsTab config={config} servers={servers} canManage={canManage} onReload={reload} /> : null}
           </div>
         </div>
       ) : null}
+      {guard.dialog}
     </FacilityLayout>
   );
 }

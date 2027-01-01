@@ -40,6 +40,7 @@ import {
 } from '@/utils/networkProbe';
 import { FacilityLayout } from './FacilityLayout';
 import { MultiServerPicker, SectionCard, errorText } from './shared';
+import { useUnsavedGuard } from './unsavedGuard';
 
 interface ProbeDraft {
   mode: NetworkProbeMode;
@@ -190,7 +191,6 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   const [refreshing, setRefreshing] = useState(false);
   const [resultsRefreshing, setResultsRefreshing] = useState(false);
   const [draft, setDraft] = useState<ProbeDraft | null>(null);
-  const [errors, setErrors] = useState<ProbeErrors>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const mounted = useRef(true);
@@ -198,6 +198,9 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   const resultsSeq = useRef(0);
   const configRef = useRef<NetworkProbeConfig | null>(null);
   configRef.current = config;
+  const draftRef = useRef<ProbeDraft | null>(null);
+  draftRef.current = draft;
+  const dirtyRef = useRef(false);
   const { start: startAutoRefresh, stop: stopAutoRefresh } = useAutoRefresh();
 
   useEffect(() => {
@@ -222,7 +225,8 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
       if (configResult.status === 'fulfilled' && serversResult.status === 'fulfilled') {
         const nextConfig = configResult.value;
         setConfig(nextConfig);
-        setDraft(draftFromConfig(nextConfig));
+        // A refresh must never overwrite an unsaved draft (FAC F-01).
+        if (!dirtyRef.current || !draftRef.current) setDraft(draftFromConfig(nextConfig));
         setServers(Array.isArray(serversResult.value) ? serversResult.value : []);
         setLoadError('');
       } else {
@@ -277,25 +281,29 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
     return () => stopAutoRefresh();
   }, [canView, configure, startAutoRefresh, stopAutoRefresh]);
 
-  const setTab = (tab: string) => {
-    navigate(tab === 'configure' ? '/applications/facility-apps/network-probe/config' : '/applications/facility-apps/network-probe');
-  };
-
-  const update = <K extends keyof ProbeDraft>(key: K, value: ProbeDraft[K]) => {
-    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
-    setFormError('');
-  };
-
   const dirty = useMemo(() => {
     if (!config || !draft) return false;
     return JSON.stringify(draftFromConfig(config)) !== JSON.stringify(draft);
   }, [config, draft]);
+  dirtyRef.current = dirty;
+  const guard = useUnsavedGuard({ dirty, fallbackPath: '/applications/facility-apps/network-probe' });
+  // Live validation: invalid input is reported in place and blocks saving (UI-FAC-015).
+  const errors: ProbeErrors = useMemo(() => (draft ? validDraft(draft, t) : {}), [draft, t]);
+  const hasErrors = Object.keys(errors).length > 0;
+
+  const setTab = (tab: string) => {
+    const target = tab === 'configure' ? '/applications/facility-apps/network-probe/config' : '/applications/facility-apps/network-probe';
+    guard.guard(() => navigate(target));
+  };
+
+  const update = <K extends keyof ProbeDraft>(key: K, value: ProbeDraft[K]) => {
+    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setFormError('');
+  };
 
   const save = async () => {
     if (!draft) return;
     const nextErrors = validDraft(draft, t);
-    setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setFormError(t('facilitiesPage.validation.fixErrors'));
       const firstKey = Object.keys(nextErrors)[0];
@@ -320,7 +328,6 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
       });
       setConfig(saved);
       setDraft(draftFromConfig(saved));
-      setErrors({});
       toast.success(t('facilitiesPage.networkProbe.saved'));
       void refreshResults();
     } catch (err) {
@@ -372,7 +379,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
           variant="primary"
           icon={<Save aria-hidden="true" />}
           loading={saving}
-          disabled={!canManage || !draft || !dirty || saving}
+          disabled={!canManage || !draft || !dirty || saving || hasErrors}
           onClick={() => void save()}
         >
           {t('facilitiesPage.networkProbe.save')}
@@ -393,7 +400,16 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
   }
 
   return (
-    <FacilityLayout title={title} description={description} actions={headerActions} fill closeOnBackdrop={!configure}>
+    <FacilityLayout
+      title={title}
+      description={description}
+      actions={headerActions}
+      fill
+      closeOnBackdrop={!configure}
+      dirty={dirty}
+      guard={guard}
+      dismissible={!saving}
+    >
       <Tabs
         ariaLabel={t('facilitiesPage.tabs.label')}
         value={configure ? 'configure' : 'overview'}
@@ -710,6 +726,7 @@ export function NetworkProbeFacility({ configure }: { configure: boolean }) {
           )}
         </>
       )}
+      {guard.dialog}
     </FacilityLayout>
   );
 }

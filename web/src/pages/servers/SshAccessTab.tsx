@@ -209,7 +209,8 @@ export function SshAccessTab({ server, active = true }: SshAccessTabProps) {
 
   const refreshing = view === 'sessions' ? sessions.loading : attempts.loading;
   const currentError = view === 'sessions' ? sessions.error : attempts.error;
-  const currentCoverage = (view === 'sessions' ? sessions.data?.coverage : attempts.data?.coverage) ?? undefined;
+  const currentData = view === 'sessions' ? sessions.data : attempts.data;
+  const currentCoverage = currentData?.coverage ?? undefined;
   const coverage = coverageText(currentCoverage, t);
 
   const retryCurrent = () => {
@@ -264,9 +265,11 @@ export function SshAccessTab({ server, active = true }: SshAccessTabProps) {
               </tr>
             ))
           ) : rows.length === 0 ? (
-            <TableEmptyRow colSpan={7}>
-              <EmptyState compact icon={<History size={22} />} title={t('serversPage.sshAccess.empty')} description={t('serversPage.sshAccess.emptyHint')} />
-            </TableEmptyRow>
+            currentError ? null : (
+              <TableEmptyRow colSpan={7}>
+                <EmptyState compact icon={<History size={22} />} title={t('serversPage.sshAccess.empty')} description={t('serversPage.sshAccess.emptyHint')} />
+              </TableEmptyRow>
+            )
           ) : (
             rows.map((row) => {
               const online = !row.logoutAt;
@@ -321,9 +324,11 @@ export function SshAccessTab({ server, active = true }: SshAccessTabProps) {
               </tr>
             ))
           ) : rows.length === 0 ? (
-            <TableEmptyRow colSpan={4}>
-              <EmptyState compact icon={<ShieldAlert size={22} />} title={t('serversPage.sshAccess.empty')} description={t('serversPage.sshAccess.emptyHint')} />
-            </TableEmptyRow>
+            currentError ? null : (
+              <TableEmptyRow colSpan={4}>
+                <EmptyState compact icon={<ShieldAlert size={22} />} title={t('serversPage.sshAccess.empty')} description={t('serversPage.sshAccess.emptyHint')} />
+              </TableEmptyRow>
+            )
           ) : (
             rows.map((row) => (
               <tr key={row.id}>
@@ -421,12 +426,11 @@ export function SshAccessTab({ server, active = true }: SshAccessTabProps) {
       {rangeInvalid ? (
         <InfoBar tone="warning" title={t('serversPage.sshAccess.range')}>{t('serversPage.sshAccess.invalidRange')}</InfoBar>
       ) : null}
-      <div className="srv-ssh__status">
-        <Badge tone={coverage.tone}>{coverage.text}</Badge>
-        {currentCoverage?.state === 'unknown' ? (
-          <span className="text-caption muted">{t('serversPage.sshAccess.coverageUnknown')}</span>
-        ) : null}
-      </div>
+      {currentData ? (
+        <div className="srv-ssh__status">
+          <Badge tone={coverage.tone}>{coverage.text}</Badge>
+        </div>
+      ) : null}
       {currentError ? (
         <InfoBar tone={(view === 'sessions' ? sessions.data : attempts.data) ? 'warning' : 'danger'} title={t('serversPage.sshAccess.loadFailed')}>
           <div className="srv-inline-error">
@@ -440,23 +444,25 @@ export function SshAccessTab({ server, active = true }: SshAccessTabProps) {
 
       {view === 'sessions' ? renderSessions() : renderAttempts()}
 
-      <div className="srv-tab__footer">
-        <Pagination
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          pageSizeOptions={PAGE_SIZE_OPTIONS}
-          disabled={refreshing}
-          onPageChange={(next) => {
-            if (view === 'sessions') setSessionPage(next);
-            else setAttemptPage(next);
-          }}
-          onPageSizeChange={(next) => {
-            if (view === 'sessions') { setSessionPageSize(next); setSessionPage(1); }
-            else { setAttemptPageSize(next); setAttemptPage(1); }
-          }}
-        />
-      </div>
+      {currentData ? (
+        <div className="srv-tab__footer">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
+            disabled={refreshing}
+            onPageChange={(next) => {
+              if (view === 'sessions') setSessionPage(next);
+              else setAttemptPage(next);
+            }}
+            onPageSizeChange={(next) => {
+              if (view === 'sessions') { setSessionPageSize(next); setSessionPage(1); }
+              else { setAttemptPageSize(next); setAttemptPage(1); }
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

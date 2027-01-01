@@ -262,7 +262,7 @@
 .srv-summary__tile-hint--warning { color: var(--color-warning); }
 .srv-summary__disk { display: flex; align-items: center; gap: var(--space-5); flex-wrap: wrap; min-width: 0; }
 .srv-summary__disk-ring { flex: none; }
-.srv-summary__disk-info { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 1 1 300px; }
+.srv-summary__disk-info { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 0 1 460px; max-width: 460px; }
 .srv-summary__disk-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 .srv-summary__disk-title { font-weight: 600; font-size: var(--text-body); }
 .srv-summary__disk-total { color: var(--color-text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); overflow-wrap: anywhere; }
@@ -809,6 +809,11 @@
 .srv-ssh__filter { flex: 1 1 150px; min-width: 140px; max-width: 220px; }
 .srv-ssh__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--color-border-subtle); flex: none; }
 .srv-ssh__table { min-width: 680px; }
+/* The SSH tables are wider than phones; keep the empty state inside the
+   visible scrollport instead of centering it across the full table width. */
+.srv-ssh .ui-table-wrap { container-type: inline-size; }
+.srv-ssh__table .ui-table__empty-row > td { padding-left: 0; padding-right: 0; }
+.srv-ssh__table .ui-table__empty-row > td > * { position: sticky; left: 0; width: 100cqi; max-width: 100%; }
 
 /* Server form extras */
 .srv-form__probe { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }

@@ -93,7 +93,7 @@
 - 页签换行：页面级 `line` Tabs 对齐 Seamark 设计稿 `.tabs { flex-wrap: wrap }`，窄屏与长本地化文案不再把页签藏进横向滚动（390px 下 9 个设置分区折成两行，320px 折成三行，无页签溢出）。`Tabs.tsx` 同时测量 `offsetTop` 并经 `--ui-tab-top` 下发，选中指示条跟随选中页签所在行（不在换行后留在首行）；`variant="pill"` 与弹层/抽屉/详情卡内（`.ui-dialog`、`.ui-drawer`、`.apps-tab-panel`、`.srv-detail-topbar__actions`）的 `line` Tabs 仍保持单行、容器内横向滚动，避免顶栏高度跳动；这些容器内指示条贴 `bottom`。
 - 概览（SM-03，必须保留）：`OverviewPage` + `SummaryHeader` + `ServerCard` + `MetricCell` + `HistoryStrip` + `StatChip` + `useAutoRefresh`；十项指标、三条 24 段历史、探测源标识、离线/告警/更新入口齐全；未知显示 `—`（不得当 0/正常），历史每小时一段不合并；`overview.css` 只做组合与颜色 token 引用。演示的 4 张卡/8 节点/摘要数字不是产品上限或默认值。
 - 登录/初始化页 `pages/auth/AuthLayout.tsx`：独立全视口、居中卡片**最大宽 358px、内边距 30px**（`UI-AUTH-004`，`sm` 窄屏不超过视口），复用品牌标题、副标题、临时凭据/改密表单与错误提示；不得加载 AppShell。维护模式页 `/maintenance/restore` 为公开路由；`/maintenance/backup` 不是新 `web/` 路由。
-- 断点（实现值）：外壳切抽屉 `max-width: 1023.98px`；页面 padding/窄屏滚动 `1099px` / `767.98px`；概览栅格及表格列策略按 `overview.css` 与各页 CSS 的可用宽度断点（约 640/768/1024/1240），不再使用旧 Tailwind `wide:1239`/`wider:1599` 工具类。检查视口 1440、1024、768、390、320。
+- 断点（实现值）：外壳切抽屉 `max-width: 1023.98px`；页面 padding/窄屏滚动 `1099px` / `767.98px`；概览栅格及表格列策略按 `overview.css` 与各页 CSS 的可用宽度断点（约 640/768/1024/1240；概览节点卡三列断点为 1520px，1400–1519px 保持两列以维持五行双列配对），不再使用旧 Tailwind `wide:1239`/`wider:1599` 工具类。检查视口 1440、1024、768、390、320。
 
 ## 5. 共享 UI kit（`web/src/components/ui/`，唯一入口 `@/components/ui`）
 

@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { FileDown, Plus, Trash2 } from '@/icons';
 import { useI18n } from '@/i18n';
 import {
@@ -16,8 +16,20 @@ import {
 } from '@/components/ui';
 import type { ImportPreflightDto, KeyAssetType } from '@/types/keyAssets';
 import type { FieldErrors } from './model';
-import { appendEntry, removeEntry } from './formHelpers';
+import { validateIssueCertificateForm, validateKeyAssetForm, validateSelfSignedForm } from './model';
+import { appendEntry, cleanEntries, removeEntry } from './formHelpers';
 import { assetImportHasCertificate, type AssetImportMaterialTab } from './assetImportEditor';
+
+/** Move focus to the first invalid field after a failed submit (interaction-model §3). */
+function focusFirstInvalid(form: HTMLFormElement | null) {
+  if (!form) return;
+  const flagged = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+  const focusable = flagged?.matches('input, select, textarea, button, [tabindex]')
+    ? flagged
+    : flagged?.querySelector<HTMLElement>('input, select, textarea, button, [tabindex]') ??
+      form.querySelector<HTMLElement>('.ui-field.is-invalid input, .ui-field.is-invalid select, .ui-field.is-invalid textarea');
+  focusable?.focus();
+}
 
 export interface SelectOptionItem {
   value: string;
@@ -161,6 +173,12 @@ export function IssueDialog({
   const formId = useId();
   const title = editing ? t('certificatesPage.adjustReissue') : t('certificatesPage.issue');
   const errorOf = (field: string) => (errors[field] ? t(errors[field]) : undefined);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  // Required fields keep the primary action disabled until the form is valid (UI-CERT-003).
+  const invalid = Object.keys(validateIssueCertificateForm({ name: form.name, domainId: form.domainId, coverage })).length > 0;
+  useEffect(() => {
+    if (open && Object.keys(errors).length > 0) focusFirstInvalid(formRef.current);
+  }, [errors, open]);
 
   return (
     <Dialog
@@ -177,7 +195,7 @@ export function IssueDialog({
           <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" loading={saving} disabled={domainOptions.length === 0}>
+          <Button type="submit" form={formId} variant="primary" loading={saving} disabled={domainOptions.length === 0 || invalid}>
             {title}
           </Button>
         </div>
@@ -185,6 +203,7 @@ export function IssueDialog({
     >
       <form
         id={formId}
+        ref={formRef}
         className="page-form-stack"
         noValidate
         onSubmit={(event) => {
@@ -310,6 +329,27 @@ export function SelfSignedDialog({
   const isLeaf = kind === 'self-leaf';
   const title = isLeaf ? t('certificatesPage.generateLeaf') : t('certificatesPage.generateCa');
   const errorOf = (field: string) => (errors[field] ? t(errors[field]) : undefined);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const localErrors = validateSelfSignedForm({
+    name: form.name,
+    commonName: form.commonName,
+    caId: form.caId,
+    requireCa: isLeaf,
+  });
+  if (isLeaf) {
+    const days = Number(form.days);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) localErrors.days = 'certificatesPage.validationDays';
+    if (!cleanEntries(form.dnsNames).length && !cleanEntries(form.ipAddresses).length) {
+      localErrors.dnsNames = 'certificatesPage.validationIdentityRequired';
+    }
+  } else {
+    const years = Number(form.years);
+    if (!Number.isInteger(years) || years < 1 || years > 30) localErrors.years = 'certificatesPage.validationYears';
+  }
+  const invalid = Object.keys(localErrors).length > 0;
+  useEffect(() => {
+    if (open && Object.keys(errors).length > 0) focusFirstInvalid(formRef.current);
+  }, [errors, open]);
 
   return (
     <Dialog
@@ -326,7 +366,7 @@ export function SelfSignedDialog({
           <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" loading={saving} disabled={isLeaf && caOptions.length === 0}>
+          <Button type="submit" form={formId} variant="primary" loading={saving} disabled={(isLeaf && caOptions.length === 0) || invalid}>
             {t('common.create')}
           </Button>
         </div>
@@ -334,6 +374,7 @@ export function SelfSignedDialog({
     >
       <form
         id={formId}
+        ref={formRef}
         className="page-form-stack"
         noValidate
         onSubmit={(event) => {
@@ -506,6 +547,31 @@ export function AssetDialog({
   const isTls = effectiveType === 'tls_certificate';
   const needsCommonName = !isSsh;
   const needsParent = isTls;
+  const formRef = useRef<HTMLFormElement | null>(null);
+  // Required fields keep the primary action disabled until the form is valid (UI-CERT-005/009).
+  const localErrors = validateKeyAssetForm({
+    name: form.name,
+    commonName: form.commonName,
+    requireCommonName: needsCommonName,
+    parentAssetId: form.parentAssetId,
+    requireParent: needsParent,
+  });
+  const keySize = Number(form.keySize);
+  if (form.algorithm === 'rsa' && (!Number.isInteger(keySize) || keySize < 1024 || keySize > 8192)) {
+    localErrors.keySize = 'certificatesPage.validationKeySize';
+  }
+  if (kind === 'asset-ca') {
+    const years = Number(form.years);
+    if (!Number.isInteger(years) || years < 1 || years > 30) localErrors.years = 'certificatesPage.validationYears';
+  }
+  if (kind === 'asset-tls') {
+    const days = Number(form.days);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) localErrors.days = 'certificatesPage.validationDays';
+  }
+  const invalid = Object.keys(localErrors).length > 0;
+  useEffect(() => {
+    if (open && Object.keys(errors).length > 0) focusFirstInvalid(formRef.current);
+  }, [errors, open]);
   const algorithmOptions: SelectOptionItem[] = [
     { value: 'ed25519', label: 'Ed25519' },
     { value: 'rsa', label: 'RSA' },
@@ -532,7 +598,7 @@ export function AssetDialog({
           <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" loading={saving}>
+          <Button type="submit" form={formId} variant="primary" loading={saving} disabled={invalid}>
             {t('common.save')}
           </Button>
         </div>
@@ -540,6 +606,7 @@ export function AssetDialog({
     >
       <form
         id={formId}
+        ref={formRef}
         className="page-form-stack"
         noValidate
         onSubmit={(event) => {

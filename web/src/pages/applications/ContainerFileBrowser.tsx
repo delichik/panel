@@ -323,7 +323,7 @@ export function ContainerFileBrowser({ applicationId, instances, loading = false
                     compact
                     icon={<FolderOpen size={20} />}
                     title={selected ? t('applicationsPage.containerFilesEmptyDir') : t('appsUi.containerFiles.selectInstance')}
-                    description={selected ? t('applicationsPage.containerFilesEmptyDirHint') : t('appsUi.containerFiles.instance')}
+                    description={selected ? t('applicationsPage.containerFilesEmptyDirHint') : t('appsUi.containerFiles.selectInstanceHint')}
                   />
                 </td>
               </tr>

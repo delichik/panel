@@ -16,12 +16,14 @@ import {
   Button,
   ConfirmDialog,
   Dialog,
+  Drawer,
   EmptyState,
   FormField,
   IconButton,
   InfoBar,
   Input,
   Menu,
+  PropertyList,
   SearchInput,
   Select,
   Skeleton,
@@ -142,6 +144,17 @@ function codeOf(error: unknown): string {
   return '';
 }
 
+/** Delete failures use one channel (the blocking dialog) and keep the server's reason. */
+function deleteFailureMessage(
+  error: unknown,
+  name: string,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  if (codeOf(error) === 'image_registry_default_immutable') return t('registriesPage.deleteDefaultHint');
+  const fallback = statusOf(error) === 409 ? t('registriesPage.deleteConflict', { name }) : t('common.operationFailed');
+  return errorMessage(error, fallback);
+}
+
 function formFromRegistry(item: ImageRegistryDto): RegistryForm {
   return {
     name: item.name,
@@ -225,6 +238,7 @@ export default function RegistriesPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
+  const selectedId = searchParams.get('selected') ?? '';
 
   const [items, setItems] = useState<ImageRegistryDto[]>([]);
   const [credentials, setCredentials] = useState<CredentialDto[]>([]);
@@ -244,7 +258,6 @@ export default function RegistriesPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<ImageRegistryDto | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
 
   const [testingId, setTestingId] = useState('');
   const [testState, setTestState] = useState<TestState | null>(null);
@@ -307,6 +320,34 @@ export default function RegistriesPage() {
     setSearchParams(next, { replace: true });
   };
 
+  /** Opening a registry detail pushes `?selected=`; closing replaces it away. */
+  const openDetail = (item: ImageRegistryDto) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('selected', item.id);
+      return next;
+    });
+  };
+
+  const closeDetail = () => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('selected');
+      return next;
+    }, { replace: true });
+  };
+
+  // Drop a selection that no longer matches a loaded registry (deleted or bad link).
+  useEffect(() => {
+    if (loading || loadError || !selectedId) return;
+    if (items.some((item) => item.id === selectedId)) return;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('selected');
+      return next;
+    }, { replace: true });
+  }, [items, loadError, loading, selectedId, setSearchParams]);
+
   // If the list reloads while a test result is showing, keep it only when the row still exists.
   useEffect(() => {
     if (testState && !items.some((item) => item.id === testState.id)) setTestState(null);
@@ -360,8 +401,14 @@ export default function RegistriesPage() {
       setFormOpen(true);
       return;
     }
+    if (saving) return;
+    if (formDirty) {
+      // Keep the form mounted underneath the confirm so Esc on the confirm
+      // only dismisses the confirm and the draft survives (UI-SHELL-038).
+      setPendingDiscard(true);
+      return;
+    }
     setFormOpen(false);
-    if (formDirty) setPendingDiscard(true);
   }
 
   function keepEditing() {
@@ -371,6 +418,7 @@ export default function RegistriesPage() {
 
   function discardDraft() {
     setPendingDiscard(false);
+    setFormOpen(false);
     setEditing(null);
     setForm(EMPTY_FORM);
     setInitialForm(EMPTY_FORM);
@@ -458,20 +506,16 @@ export default function RegistriesPage() {
     } catch (error) {
       const status = statusOf(error);
       const code = codeOf(error);
-      if (status === 409) {
+      if (status === 409 || code === 'image_registry_prefix_conflict') {
+        // Field-level conflicts stay inline on the prefix field only.
         const message = t('registriesPage.validation.prefixDuplicate');
         setErrors((prev) => ({ ...prev, prefix: message }));
-        setFormError(message);
-        focusFirstError({ prefix: message });
-      } else if (code === 'image_registry_prefix_conflict') {
-        const message = t('registriesPage.validation.prefixDuplicate');
-        setErrors((prev) => ({ ...prev, prefix: message }));
-        setFormError(message);
+        setFormError('');
         focusFirstError({ prefix: message });
       } else {
-        const message = errorMessage(error, t('common.saveFailed'));
-        setFormError(message);
-        toast.error(errorMessage(error, t('common.saveFailed')));
+        // Blocking action failure: one channel, the global error dialog.
+        setFormError('');
+        toast.error(errorMessage(error, t('common.saveFailed')), t('registriesPage.saveErrorTitle'));
       }
     } finally {
       if (mounted.current) setSaving(false);
@@ -495,24 +539,22 @@ export default function RegistriesPage() {
 
   function requestDelete(item: ImageRegistryDto) {
     if (item.isDefault) return;
-    setDeleteError('');
     setDeleteTarget(item);
   }
 
   async function confirmDelete() {
     if (!deleteTarget || deleting) return;
     setDeleting(true);
-    setDeleteError('');
     try {
       await registriesApi.remove(deleteTarget.id);
       toast.success(t('common.deleted'));
       if (testState?.id === deleteTarget.id) setTestState(null);
+      if (selectedId === deleteTarget.id) closeDetail();
       setDeleteTarget(null);
       await load('refresh');
     } catch (error) {
-      const message = statusOf(error) === 409 ? t('registriesPage.deleteConflict', { name: deleteTarget.name }) : errorMessage(error, t('common.operationFailed'));
-      setDeleteError(message);
-      toast.error(message);
+      // Blocking action failure: global error dialog only, no inline duplicate.
+      toast.error(deleteFailureMessage(error, deleteTarget.name, t), t('common.deleteFailed'));
     } finally {
       if (mounted.current) setDeleting(false);
     }
@@ -533,6 +575,7 @@ export default function RegistriesPage() {
   }
 
   const testItem = testState ? items.find((item) => item.id === testState.id) : undefined;
+  const selectedItem = selectedId ? items.find((item) => item.id === selectedId) ?? null : null;
   const testResult = testState?.result;
   const testMirror = testResult?.mirror;
 
@@ -691,17 +734,13 @@ export default function RegistriesPage() {
                   <tr key={item.id} className={`reg-row${item.isDefault ? ' reg-row--default' : ''}`}>
                     <th scope="row" className="reg-col-name reg-cell-name">
                       <div className="reg-name-cell">
-                        {canManage ? (
-                          <button
-                            type="button"
-                            className="ui-table-link reg-name-cell__title"
-                            onClick={() => openEdit(item)}
-                          >
-                            {item.name}
-                          </button>
-                        ) : (
-                          <span className="reg-name-cell__title">{item.name}</span>
-                        )}
+                        <button
+                          type="button"
+                          className="ui-table-link reg-name-cell__title"
+                          onClick={() => openDetail(item)}
+                        >
+                          {item.name}
+                        </button>
                         <span className="reg-name-cell__prefix u-mono">{item.prefix}</span>
                         <div className="reg-name-cell__badges">
                           {item.isDefault ? (
@@ -783,6 +822,13 @@ export default function RegistriesPage() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          onClick={() => openDetail(item)}
+                        >
+                          {t('v3.common.details')}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
                           icon={<Wifi aria-hidden="true" />}
                           loading={testingId === item.id}
                           disabled={Boolean(testingId) && testingId !== item.id}
@@ -790,6 +836,16 @@ export default function RegistriesPage() {
                         >
                           {t('registriesPage.test')}
                         </Button>
+                        {canManage ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Pencil size={14} aria-hidden="true" />}
+                            onClick={() => openEdit(item)}
+                          >
+                            {t('common.edit')}
+                          </Button>
+                        ) : null}
                         {canManage ? (
                           <Menu
                             trigger={
@@ -802,18 +858,12 @@ export default function RegistriesPage() {
                             }
                             items={[
                               {
-                                label: t('common.edit'),
-                                icon: <Pencil size={15} aria-hidden="true" />,
-                                onSelect: () => openEdit(item),
-                              },
-                              {
                                 label: item.isDefault
                                   ? `${t('common.delete')} (${t('registriesPage.deleteDefaultHint')})`
                                   : t('common.delete'),
                                 icon: <Trash2 size={15} aria-hidden="true" />,
                                 danger: true,
                                 disabled: item.isDefault,
-                                separatorBefore: true,
                                 onSelect: () => requestDelete(item),
                               },
                             ] satisfies MenuItem[]}
@@ -1063,6 +1113,91 @@ export default function RegistriesPage() {
         </form>
       </Dialog>
 
+      <Drawer
+        open={Boolean(selectedItem)}
+        onOpenChange={(next) => { if (!next) closeDetail(); }}
+        title={selectedItem?.name}
+        description={selectedItem ? <code className="u-mono">{selectedItem.prefix}</code> : undefined}
+        width={460}
+        closeLabel={t('common.close')}
+        footer={selectedItem && canManage ? (
+          <div className="reg-detail-footer">
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<Pencil size={14} aria-hidden="true" />}
+              onClick={() => openEdit(selectedItem)}
+            >
+              {t('common.edit')}
+            </Button>
+          </div>
+        ) : undefined}
+      >
+        {selectedItem ? (
+          <div className="reg-detail">
+            {selectedItem.isDefault ? (
+              <div>
+                <Badge tone="info" size="sm" icon={<ShieldCheck aria-hidden="true" />}>
+                  {t('registriesPage.defaultBadge')}
+                </Badge>
+              </div>
+            ) : null}
+            <PropertyList
+              columns={1}
+              items={[
+                { label: t('registriesPage.scheme'), value: selectedItem.scheme.toUpperCase() },
+                {
+                  label: t('registriesPage.tls'),
+                  value: selectedItem.insecureSkipVerify
+                    ? t('registriesPage.tlsSkipVerify')
+                    : selectedItem.caCertPem
+                      ? t('registriesPage.tlsCustomCa')
+                      : t('registriesPage.verifyTls'),
+                },
+                {
+                  label: t('registriesPage.auth'),
+                  value: selectedItem.credentialId
+                    ? `${selectedItem.credentialName || t('registriesPage.credentialAssigned')}${selectedItem.credentialUsername ? ` · ${selectedItem.credentialUsername}` : ''}`
+                    : t('registriesPage.authAnonymous'),
+                },
+                ...(selectedItem.caCertPem
+                  ? [{ label: t('registriesPage.caCertPem'), value: <pre className="reg-detail__ca">{selectedItem.caCertPem}</pre>, wide: true }]
+                  : []),
+                ...(selectedItem.isDefault
+                  ? [
+                      {
+                        label: t('registriesPage.mirror'),
+                        value: selectedItem.mirrorEndpoint || t('registriesPage.mirrorDirect'),
+                        mono: Boolean(selectedItem.mirrorEndpoint),
+                      },
+                      ...(selectedItem.mirrorEndpoint
+                        ? [
+                            { label: t('registriesPage.scheme'), value: selectedItem.mirrorScheme.toUpperCase() },
+                            {
+                              label: t('registriesPage.tls'),
+                              value: selectedItem.mirrorInsecureSkipVerify
+                                ? t('registriesPage.tlsSkipVerify')
+                                : selectedItem.mirrorCaCertPem
+                                  ? t('registriesPage.tlsCustomCa')
+                                  : t('registriesPage.verifyTls'),
+                            },
+                            {
+                              label: t('registriesPage.mirrorCredential'),
+                              value: selectedItem.mirrorCredentialId
+                                ? selectedItem.mirrorCredentialName || t('registriesPage.credentialAssigned')
+                                : t('registriesPage.authAnonymous'),
+                            },
+                          ]
+                        : []),
+                    ]
+                  : []),
+                { label: t('registriesPage.columnUpdated'), value: formatWhen(selectedItem.updatedAt) },
+              ]}
+            />
+          </div>
+        ) : null}
+      </Drawer>
+
       <ConfirmDialog
         open={pendingDiscard}
         onOpenChange={(open) => {
@@ -1081,7 +1216,6 @@ export default function RegistriesPage() {
         onOpenChange={(open) => {
           if (!open && !deleting) {
             setDeleteTarget(null);
-            setDeleteError('');
           }
         }}
         title={t('registriesPage.deleteTitle')}
@@ -1094,11 +1228,6 @@ export default function RegistriesPage() {
       >
         <div className="reg-delete-body">
           <p className="reg-delete-note">{t('registriesPage.deleteImpact')}</p>
-          {deleteError ? (
-            <InfoBar tone="danger" title={t('common.deleteFailed')}>
-              {deleteError}
-            </InfoBar>
-          ) : null}
         </div>
       </ConfirmDialog>
     </Page>

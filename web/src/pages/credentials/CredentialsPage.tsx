@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Cable,
   Eye,
@@ -38,6 +38,7 @@ import {
 import { Page, PageBody, PageHeader, PageToolbar } from '@/components/layout/Page';
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
+import { ApiError } from '@/api/client';
 import { credentialsApi } from '@/api/credentials';
 import { registriesApi } from '@/api/registries';
 import { serversApi } from '@/api/servers';
@@ -102,12 +103,17 @@ const FOCUS_ORDER: Array<[keyof CredentialFormErrors, string]> = [
 ];
 
 function focusFirstError(errors: CredentialFormErrors) {
-  for (const [key, id] of FOCUS_ORDER) {
-    if (errors[key]) {
-      document.getElementById(id)?.focus();
-      return;
-    }
-  }
+  const first = FOCUS_ORDER.find(([key]) => Boolean(errors[key]));
+  if (first) focusCredentialField(first[0]);
+}
+
+function focusCredentialField(key: keyof CredentialFormErrors) {
+  const entry = FOCUS_ORDER.find(([item]) => item === key);
+  if (!entry) return;
+  const element = document.getElementById(entry[1]);
+  if (!element) return;
+  element.focus();
+  element.scrollIntoView?.({ block: 'nearest' });
 }
 
 export default function CredentialsPage() {
@@ -123,12 +129,15 @@ export default function CredentialsPage() {
   const canViewRegistries = sessionReady && permissions.includes('registries.view');
 
   // ------------------------------ list state ------------------------------
+  const navigate = useNavigate();
+  const rawPage = searchParams.get('page');
+  const page = normalizePage(rawPage);
+  const search = searchParams.get('search') ?? '';
   const [credentials, setCredentials] = useState<CredentialDto[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [page, setPage] = useState(() => normalizePage(searchParams.get('page')));
-  const [search, setSearch] = useState(() => searchParams.get('search') ?? '');
+  const [searchInput, setSearchInput] = useState(search);
   const [selectedId, setSelectedId] = useState(() => searchParams.get('credential') ?? '');
 
   // ----------------------------- detail state -----------------------------
@@ -148,6 +157,9 @@ export default function CredentialsPage() {
   const [submitted, setSubmitted] = useState(false);
   const [actionError, setActionError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [formBaseline, setFormBaseline] = useState<CredentialFormState>(() => emptyCredentialInput());
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [leaveHref, setLeaveHref] = useState<string | null>(null);
 
   // ----------------------------- delete state -----------------------------
   const [deleteTarget, setDeleteTarget] = useState<CredentialDto | null>(null);
@@ -168,7 +180,6 @@ export default function CredentialsPage() {
   const listGuard = useRef(createLatestRequestGuard()).current;
   const detailGuard = useRef(createLatestRequestGuard()).current;
   const revealGuard = useRef(createLatestRequestGuard()).current;
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   /** Mirrors of state that async work / debounced timers read after an await. */
   const live = useRef({ page, search, selectedId, searchParams });
@@ -223,18 +234,14 @@ export default function CredentialsPage() {
   const typeChanged = Boolean(editing && editing.type !== form.type);
   const validation = validateCredentialInput(form, Boolean(editing), typeChanged);
   const validationKeys = ['name', 'username', 'password', 'usages', 'privateKey'] as const;
-  const validationMessages = validationKeys
-    .map((key) => validation[key])
-    .filter((key): key is string => Boolean(key))
-    .map((key) => t(key));
   const visibleValidation = validationKeys.reduce<typeof validation>((acc, key) => {
     if ((submitted || touched[key]) && validation[key]) acc[key] = validation[key];
     return acc;
   }, {});
-  const visibleValidationMessages = validationKeys
-    .map((key) => visibleValidation[key])
-    .filter((key): key is string => Boolean(key))
-    .map((key) => t(key));
+  const visibleValidationItems = validationKeys
+    .filter((key) => Boolean(visibleValidation[key]))
+    .map((key) => ({ key, message: t(visibleValidation[key] as string) }));
+  const formDirty = dialogOpen && JSON.stringify(form) !== JSON.stringify(formBaseline);
 
   function referenceLabel(credential: CredentialDto): string {
     return t('credentialsPage.referenceCount', { count: allReferencesFor(credential.id).length });
@@ -267,12 +274,6 @@ export default function CredentialsPage() {
         const result = listResult.value;
         setCredentials(result.items);
         setTotal(result.total);
-        const current = live.current.selectedId;
-        if (current && !result.items.some((item) => item.id === current)) {
-          live.current.selectedId = '';
-          setSelectedId('');
-          setSearchParams(queryWith({ credential: undefined }), { replace: true });
-        }
       } else if (!isAbortError(listResult.reason)) {
         firstError = errorText(listResult.reason, t('credentialsPage.loadFailed'));
       }
@@ -303,27 +304,40 @@ export default function CredentialsPage() {
       if (live.current.selectedId === id) setCredentialDetail(result);
     } catch (err) {
       if (!detailGuard.isCurrent(requestId) || isAbortError(err)) return;
-      if (live.current.selectedId === id) {
+      if (live.current.selectedId !== id) return;
+      if (err instanceof ApiError && err.status === 404) {
+        // UI-SHELL-059: only a missing credential clears the selection; other
+        // failures keep the deep link and show the local retry state.
+        live.current.selectedId = '';
+        setSelectedId('');
         setCredentialDetail(null);
-        setDetailError(errorText(err, t('credentialsPage.loadFailed')));
+        setDetailError('');
+        setSearchParams(queryWith({ credential: undefined }), { replace: true });
+        return;
       }
+      setCredentialDetail(null);
+      setDetailError(errorText(err, t('credentialsPage.loadFailed')));
     } finally {
       if (detailGuard.isCurrent(requestId)) setDetailLoading(false);
     }
   }
   loadDetailRef.current = loadDetail;
 
-  // Initial load + URL-driven detail load.
+  // Reload when URL-derived paging/search changes (mount, popstate, forward/back).
   useEffect(() => {
     void loadRef.current();
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
+  }, [page, search]);
+
+  // Unmount cleanup.
+  useEffect(
+    () => () => {
       listGuard.invalidate();
       detailGuard.invalidate();
       revealGuard.invalidate();
-    };
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    [],
+  );
 
   useEffect(() => {
     void loadDetailRef.current(selectedId);
@@ -334,6 +348,40 @@ export default function CredentialsPage() {
   useEffect(() => {
     setSelectedId((current) => (current === credentialParam ? current : credentialParam));
   }, [credentialParam]);
+
+  // Search input mirrors the URL; typing updates the URL after a short pause.
+  const lastPushedSearch = useRef(search);
+  useEffect(() => {
+    if (search !== lastPushedSearch.current) {
+      lastPushedSearch.current = search;
+      setSearchInput(search);
+    }
+  }, [search]);
+  useEffect(() => {
+    if (searchInput === search) return undefined;
+    const timer = window.setTimeout(() => {
+      lastPushedSearch.current = searchInput;
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (searchInput) next.set('search', searchInput);
+        else next.delete('search');
+        next.delete('page');
+        return next;
+      }, { replace: true });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search, setSearchParams]);
+
+  // UI-SHELL-035: normalize illegal page queries back to a positive integer (1).
+  useEffect(() => {
+    if (rawPage === null || rawPage === String(page)) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (page <= 1) next.delete('page');
+      else next.set('page', String(page));
+      return next;
+    }, { replace: true });
+  }, [page, rawPage, setSearchParams]);
 
   // --------------------------------- navigation ---------------------------------
   function openDetail(credential: CredentialDto) {
@@ -353,22 +401,12 @@ export default function CredentialsPage() {
 
   function changePage(next: number) {
     const target = Math.max(1, next);
-    live.current.page = target;
-    setPage(target);
-    setSearchParams(queryWith({ page: target > 1 ? target : undefined }), { replace: true });
-    void loadRef.current();
-  }
-
-  function handleSearchChange(value: string) {
-    live.current.search = value;
-    setSearch(value);
-    setSearchParams(queryWith({ search: value || undefined }), { replace: true });
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => {
-      searchTimer.current = undefined;
-      if (live.current.page !== 1) changePage(1);
-      else void loadRef.current();
-    }, SEARCH_DEBOUNCE_MS);
+    setSearchParams((previous) => {
+      const nextParams = new URLSearchParams(previous);
+      if (target > 1) nextParams.set('page', String(target));
+      else nextParams.delete('page');
+      return nextParams;
+    }, { replace: true });
   }
 
   // ----------------------------------- form -----------------------------------
@@ -386,8 +424,10 @@ export default function CredentialsPage() {
   }
 
   function openCreate() {
+    const initial = emptyCredentialInput(['ssh']);
     setEditing(null);
-    setForm(emptyCredentialInput(['ssh']));
+    setForm(initial);
+    setFormBaseline(initial);
     setTouched({});
     setSubmitted(false);
     setActionError('');
@@ -395,8 +435,7 @@ export default function CredentialsPage() {
   }
 
   function openEdit(credential: CredentialDto) {
-    setEditing(credential);
-    setForm({
+    const initial: CredentialFormState = {
       name: credential.name ?? '',
       type: credential.type === 'private_key' ? 'private_key' : 'password',
       username: credential.username ?? '',
@@ -404,23 +443,77 @@ export default function CredentialsPage() {
       password: '',
       privateKey: '',
       passphrase: '',
-    });
+    };
+    setEditing(credential);
+    setForm(initial);
+    setFormBaseline(initial);
     setTouched({});
     setSubmitted(false);
     setActionError('');
     setDialogOpen(true);
   }
 
+  function closeFormDialog() {
+    setDialogOpen(false);
+    setEditing(null);
+    setTouched({});
+    setSubmitted(false);
+    setActionError('');
+    setDiscardOpen(false);
+    setLeaveHref(null);
+  }
+
   function handleDialogOpenChange(open: boolean) {
     if (saving) return;
-    setDialogOpen(open);
-    if (!open) {
-      setEditing(null);
-      setTouched({});
-      setSubmitted(false);
-      setActionError('');
+    if (open) {
+      setDialogOpen(true);
+      return;
     }
+    if (formDirty) {
+      setLeaveHref(null);
+      setDiscardOpen(true);
+      return;
+    }
+    closeFormDialog();
   }
+
+  function confirmDiscardForm() {
+    const href = leaveHref;
+    closeFormDialog();
+    if (href) navigate(href);
+  }
+
+  // UI-SHELL-038: warn before unload while there are unsaved local edits.
+  useEffect(() => {
+    if (!formDirty) return undefined;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [formDirty]);
+
+  // Intercept in-app link navigation while dirty so the prompt is shown.
+  useEffect(() => {
+    if (!formDirty) return undefined;
+    const handleClick = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target as Element | null;
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor || anchor.hasAttribute('download')) return;
+      if (anchor.target && anchor.target !== '_self') return;
+      const href = anchor.getAttribute('href');
+      if (!href || href.startsWith('#') || /^(?:https?:|mailto:|tel:)/i.test(href)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLeaveHref(href);
+      setDiscardOpen(true);
+    };
+    document.addEventListener('click', handleClick, true);
+    return () => document.removeEventListener('click', handleClick, true);
+  }, [formDirty]);
 
   function toggleFormUsage(usage: CredentialUsage, checked: boolean) {
     setTouched((current) => (current.usages ? current : { ...current, usages: true }));
@@ -689,8 +782,8 @@ export default function CredentialsPage() {
               <PageToolbar className="cred-toolbar">
                 <SearchInput
                   className="cred-search"
-                  value={search}
-                  onChange={handleSearchChange}
+                  value={searchInput}
+                  onChange={setSearchInput}
                   placeholder={t('credentialsPage.searchPlaceholder')}
                   ariaLabel={t('common.search')}
                 />
@@ -797,7 +890,7 @@ export default function CredentialsPage() {
                           title={t('common.filterEmpty')}
                           description={t('common.filterEmptyHint')}
                           action={(
-                            <Button variant="secondary" size="sm" onClick={() => handleSearchChange('')}>
+                            <Button variant="secondary" size="sm" onClick={() => setSearchInput('')}>
                               {t('common.clearSearch')}
                             </Button>
                           )}
@@ -847,6 +940,10 @@ export default function CredentialsPage() {
                                 {credential.name}
                               </button>
                               <span className="cred-name__type">{t(typeLabelKey(credential.type))}</span>
+                              <span className="cred-name__meta">
+                                <span className="cred-name__meta-username">{credential.username || '—'}</span>
+                                <span className="cred-name__meta-refs">{referenceLabel(credential)}</span>
+                              </span>
                             </span>
                           </div>
                         </td>
@@ -876,16 +973,24 @@ export default function CredentialsPage() {
                             >
                               {t('common.details')}
                             </Button>
-                            <Button
-                              className="cred-action--test"
-                              size="sm"
-                              variant="ghost"
-                              icon={<Cable aria-hidden="true" />}
-                              disabled={serverRefCount === 0}
-                              onClick={() => openTest(credential)}
-                            >
-                              {t('credentialsPage.test')}
-                            </Button>
+                            <span title={serverRefCount === 0 ? t('credentialsPage.testUnavailableReason') : undefined}>
+                              <Button
+                                className="cred-action--test"
+                                size="sm"
+                                variant="ghost"
+                                icon={<Cable aria-hidden="true" />}
+                                disabled={serverRefCount === 0}
+                                aria-describedby={serverRefCount === 0 ? `cred-test-reason-${credential.id}` : undefined}
+                                onClick={() => openTest(credential)}
+                              >
+                                {t('credentialsPage.test')}
+                              </Button>
+                            </span>
+                            {serverRefCount === 0 ? (
+                              <span id={`cred-test-reason-${credential.id}`} className="sr-only">
+                                {t('credentialsPage.testUnavailableReason')}
+                              </span>
+                            ) : null}
                             <Menu
                               align="end"
                               ariaLabel={t('common.moreActions')}
@@ -902,12 +1007,6 @@ export default function CredentialsPage() {
                                   icon: <Pencil aria-hidden="true" />,
                                   onSelect: () => openEdit(credential),
                                 }] : []),
-                                {
-                                  label: t('credentialsPage.test'),
-                                  icon: <Cable aria-hidden="true" />,
-                                  disabled: serverRefCount === 0,
-                                  onSelect: () => openTest(credential),
-                                },
                                 ...(managePermission ? [{
                                   label: t('common.delete'),
                                   icon: <Trash2 aria-hidden="true" />,
@@ -1052,7 +1151,7 @@ export default function CredentialsPage() {
               form="credential-form"
               variant="primary"
               loading={saving}
-              disabled={saving || validationMessages.length > 0}
+              disabled={saving}
             >
               {editing ? t('common.save') : t('common.create')}
             </Button>
@@ -1192,8 +1291,19 @@ export default function CredentialsPage() {
           ) : editing ? (
             <InfoBar tone="info">{t('credentialsPage.blankSecretKeepsCurrent')}</InfoBar>
           ) : null}
-          {visibleValidationMessages.length > 0 ? (
-            <InfoBar tone="warning">{visibleValidationMessages[0]}</InfoBar>
+          {visibleValidationItems.length > 0 ? (
+            <div className="cred-form__summary" role="alert">
+              <div className="cred-form__summary-title">{t('credentialsPage.validationSummary')}</div>
+              <ul className="cred-form__summary-list">
+                {visibleValidationItems.map((item) => (
+                  <li key={item.key}>
+                    <button type="button" className="cred-form__summary-link" onClick={() => focusCredentialField(item.key)}>
+                      {item.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {actionError ? <InfoBar tone="danger">{actionError}</InfoBar> : null}
         </form>
@@ -1295,6 +1405,20 @@ export default function CredentialsPage() {
       </Dialog>
 
       {/* ---------------------------- secret reveal ---------------------------- */}
+      <ConfirmDialog
+        open={discardOpen}
+        onOpenChange={(open) => {
+          if (open) return;
+          setDiscardOpen(false);
+          setLeaveHref(null);
+        }}
+        title={t('credentialsPage.unsavedChangesTitle')}
+        description={t('credentialsPage.unsavedChangesDescription')}
+        confirmLabel={t('credentialsPage.discardChanges')}
+        cancelLabel={t('credentialsPage.keepEditing')}
+        tone="danger"
+        onConfirm={confirmDiscardForm}
+      />
       <SecretRevealDialog
         open={secretRevealOpen}
         onOpenChange={handleSecretRevealOpenChange}

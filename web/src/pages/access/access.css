@@ -486,9 +486,13 @@
 
   .access-table-region .ui-table-wrap.fill-scroll {
     flex: 0 0 auto;
-    max-height: none;
+    /* UI-SHELL-013: the card list scrolls inside a viewport-height cap so the
+       pagination footer stays reachable instead of sitting after 20 cards. */
+    max-height: 60dvh;
     min-height: 0;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: auto;
     border: 0;
     background: transparent;
   }

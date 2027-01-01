@@ -85,7 +85,8 @@ export function ServersPage() {
 
   // ── URL state ──────────────────────────────────────────────────────────────
   const q = normalizeQ(searchParams.get('q'));
-  const page = normalizePage(searchParams.get('page'));
+  const rawPage = searchParams.get('page');
+  const page = normalizePage(rawPage);
   const rawServer = searchParams.get('server') ?? searchParams.get('serverId') ?? '';
   const rawTab = searchParams.get('tab');
   const rawSubtab = searchParams.get('subtab');
@@ -100,18 +101,29 @@ export function ServersPage() {
           : null;
 
   const updateQuery = useCallback(
-    (mutate: (params: URLSearchParams) => void) => {
+    (mutate: (params: URLSearchParams) => void, options?: { replace?: boolean }) => {
+      // Default to replace (tabs/paging/filters); explicit opens push so Back
+      // returns to the list instead of leaving /servers.
       setSearchParams(
         (previous) => {
           const next = new URLSearchParams(previous);
           mutate(next);
           return next;
         },
-        { replace: true },
+        { replace: options?.replace ?? true },
       );
     },
     [setSearchParams],
   );
+
+  // UI-SHELL-035: normalize illegal page queries back to a positive integer (1).
+  useEffect(() => {
+    if (rawPage === null || rawPage === String(page)) return;
+    updateQuery((params) => {
+      if (page <= 1) params.delete('page');
+      else params.set('page', String(page));
+    });
+  }, [page, rawPage, updateQuery]);
 
   // ── List ───────────────────────────────────────────────────────────────────
   const [items, setItems] = useState<ServerDto[]>([]);
@@ -200,7 +212,7 @@ export function ServersPage() {
     const requestId = guard.begin();
     setCredentialsLoading(true);
     try {
-      const list = await credentialsApi.list();
+      const list = await credentialsApi.list({ usage: 'ssh' });
       if (!guard.isCurrent(requestId)) return;
       setCredentials(Array.isArray(list) ? list : []);
       setCredentialsError(null);
@@ -291,7 +303,7 @@ export function ServersPage() {
         params.delete('serverId');
         params.delete('tab');
         params.delete('subtab');
-      });
+      }, { replace: false });
     },
     [updateQuery],
   );
@@ -452,7 +464,7 @@ export function ServersPage() {
             params.delete('serverId');
             params.delete('tab');
             params.delete('subtab');
-          });
+          }, { replace: false });
         }
         setRefreshToken((value) => value + 1);
         void reloadList({ silent: true });
@@ -468,7 +480,7 @@ export function ServersPage() {
           params.delete('serverId');
           params.delete('tab');
           params.delete('subtab');
-        });
+        }, { replace: false });
       }
       void reloadList({ silent: true });
     },
@@ -484,7 +496,6 @@ export function ServersPage() {
   const [deleteTarget, setDeleteTarget] = useState<ServerDto | null>(null);
   const [deleteCleanData, setDeleteCleanData] = useState(false);
   const [deleteCleanConfirmed, setDeleteCleanConfirmed] = useState(false);
-  const [deleteHint, setDeleteHint] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const deleteTargetRef = useRef<ServerDto | null>(null);
 
@@ -493,7 +504,6 @@ export function ServersPage() {
     setDeleteTarget(server);
     setDeleteCleanData(false);
     setDeleteCleanConfirmed(false);
-    setDeleteHint(null);
   }, []);
 
   const handleDeleteOpenChange = useCallback(
@@ -502,7 +512,6 @@ export function ServersPage() {
       if (!open) {
         setDeleteTarget(null);
         deleteTargetRef.current = null;
-        setDeleteHint(null);
       }
     },
     [deleteBusy],
@@ -511,19 +520,16 @@ export function ServersPage() {
   const handleDeleteToggleClean = useCallback((checked: boolean) => {
     setDeleteCleanData(checked);
     setDeleteCleanConfirmed(false);
-    setDeleteHint(null);
   }, []);
 
   const handleDeleteToggleConfirmed = useCallback((checked: boolean) => {
     setDeleteCleanConfirmed(checked);
-    if (checked) setDeleteHint(null);
   }, []);
 
   const handleDeleteConfirm = useCallback(async () => {
     const target = deleteTargetRef.current;
     if (!target) return;
     if (deleteCleanData && !deleteCleanConfirmed) {
-      setDeleteHint(t('serversPage.confirmCleanDataCheckbox'));
       return;
     }
     setDeleteBusy(true);
@@ -541,7 +547,6 @@ export function ServersPage() {
       setDeleteTarget(null);
       setDeleteCleanData(false);
       setDeleteCleanConfirmed(false);
-      setDeleteHint(null);
       if (wasSelected) {
         setDetail(null);
         closeDetail();
@@ -928,6 +933,7 @@ export function ServersPage() {
         cancelLabel={t('common.cancel')}
         tone="danger"
         loading={deleteBusy}
+        confirmDisabled={deleteCleanData && !deleteCleanConfirmed}
         onConfirm={handleDeleteConfirm}
       >
         <p className="srv-confirm-impact">
@@ -949,11 +955,6 @@ export function ServersPage() {
               label={t('serversPage.confirmCleanDataCheckbox')}
               disabled={deleteBusy}
             />
-            {deleteHint ? (
-              <p className="srv-error-text" role="alert">
-                {deleteHint}
-              </p>
-            ) : null}
           </div>
         ) : null}
       </ConfirmDialog>

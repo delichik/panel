@@ -306,3 +306,26 @@ describe('DnsPage – domain list and records', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
   });
 });
+
+describe('DnsPage – record detail header and provider badge', () => {
+  it('edits the domain from the record detail header and renders the provider as a neutral label (FAC F-06/F-13)', async () => {
+    const user = userEvent.setup();
+    const domains = [makeDomain({ id: 'd1' })];
+    mocks.dns.listDomainPage.mockResolvedValue(domainPage(domains));
+    mocks.dns.listDomains.mockResolvedValue(domains);
+    mocks.dns.listRecords.mockResolvedValue({ items: [], observedAt: NOW, stale: false, refreshing: false });
+    mocks.dns.updateDomain.mockResolvedValue({ ...domains[0], name: 'renamed.example.com' });
+
+    renderPage('/dns?domain=d1');
+
+    const detail = await screen.findByRole('dialog', { name: /example\.com/ });
+    const provider = (await within(detail).findByText('cloudflare')).closest('.ui-badge');
+    expect(provider).toHaveClass('ui-badge--neutral');
+    expect(provider).not.toHaveClass('ui-badge--success');
+
+    await user.click(within(detail).getByRole('button', { name: 'Edit' }));
+    const editDialog = await screen.findByRole('dialog', { name: 'Edit domain' });
+    expect(within(editDialog).getByLabelText(/^Domain name\b/)).toHaveValue('example.com');
+    expect(mocks.dns.updateDomain).not.toHaveBeenCalled();
+  });
+});

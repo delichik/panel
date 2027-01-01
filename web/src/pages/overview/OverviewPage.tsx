@@ -327,7 +327,13 @@ export function OverviewPage() {
         // First load failure → page error state. Refresh failure → keep stale data and say so.
         setPageError(err instanceof Error ? err.message : tRef.current('common.loadFailed'));
       } finally {
-        loadInFlight.current = false;
+        // Only the run that still owns the controller may release the lock:
+        // an aborted earlier run (StrictMode's first mount, or a replaced
+        // request) must never clear the in-flight state of the current run.
+        if (controllerRef.current === request) {
+          controllerRef.current = null;
+          loadInFlight.current = false;
+        }
         if (seq === loadSeq.current) {
           setPageLoading(false);
           setRefreshing(false);
@@ -341,7 +347,13 @@ export function OverviewPage() {
     void load({ initial: true, includeUpdates: true });
     autoRefresh.start(() => load({ includeUpdates: false }));
     return () => {
+      // Release the lock and invalidate the run before aborting so the
+      // aborted request's finally cannot clobber the next mount's load.
+      loadSeq.current += 1;
+      probeSeq.current += 1;
       controllerRef.current?.abort();
+      controllerRef.current = null;
+      loadInFlight.current = false;
     };
     // Start once on mount; load/autoRefresh read the newest state through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -376,11 +388,15 @@ export function OverviewPage() {
   const initialLoading = pageLoading && servers.length === 0;
 
   function changeProbeSource(value: string) {
-    probeSourceIdRef.current = value;
-    setProbeSourceId(value);
-    syncProbeQuery(value);
+    // With candidates present the selector must never put the page into a
+    // "no probe source" state (UI-OVR-015): an empty/invalid choice falls
+    // back to the first candidate instead of dropping `?probe=`.
+    const next = candidateIds.includes(value) ? value : candidateIds[0] ?? '';
+    probeSourceIdRef.current = next;
+    setProbeSourceId(next);
+    syncProbeQuery(next);
     const request = new AbortController();
-    void loadProbeResults(value, request.signal);
+    void loadProbeResults(next, request.signal);
   }
 
   function manualRefresh() {
@@ -412,7 +428,7 @@ export function OverviewPage() {
                 value={probeSourceId}
                 options={probeSourceOptions}
                 disabled={probeSourceOptions.length === 0}
-                placeholder={t('overviewPage.probeSourcePlaceholder')}
+                placeholder={probeSourceOptions.length === 0 ? t('overviewPage.probeSourcePlaceholder') : undefined}
                 aria-label={t('overviewPage.probeSource')}
                 onChange={(event) => changeProbeSource(event.target.value)}
               />

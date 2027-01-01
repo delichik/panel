@@ -391,7 +391,11 @@
   }
 }
 
-@media (min-width: 1400px) {
+/* Three columns only once a card keeps enough content width (>= ~380px even
+   with the PageBody scrollbar) for the five SM-03 rows to stay two-up. At
+   1400-1519px a third column would shrink the content box to ~358px and trip
+   the container fallback below into ten single-column rows. */
+@media (min-width: 1520px) {
   .ov-cards {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -792,9 +796,9 @@
   }
 
   .ov-hero__art {
-    right: -28px;
+    right: 0;
     bottom: -10px;
-    width: 64%;
+    width: 58%;
     opacity: 0.32;
   }
 
