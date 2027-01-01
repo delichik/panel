@@ -190,11 +190,8 @@ func New(cfg config.Config) (*App, error) {
 	}
 	gatewayAuthSvc, err = gatewayauth.NewService(store.AppDB(), secretStore, authSvc,
 		gatewayauth.WithPanelAuthorizeBase(func() string {
-			domain := strings.TrimSpace(settingsSvc.Runtime().Panel.Domain)
-			if domain == "" {
-				return ""
-			}
-			return "https://" + domain
+			runtime := settingsSvc.Runtime()
+			return gatewayauth.PanelAuthorizeBaseURL(runtime.Panel.Domain, runtime.ListenAddress)
 		}),
 	)
 	if err != nil {

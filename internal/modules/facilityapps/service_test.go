@@ -511,11 +511,14 @@ func TestContainerProxyTargetDefersUpstreamResolution(t *testing.T) {
 		"set $panel_proxy_upstream panel-cpa-private;",
 		"proxy_pass http://$panel_proxy_upstream:8080;",
 		"error_page 502 503 504 @panel_upstream_unavailable;",
+		"error_page 404 @panel_upstream_unavailable;",
 		"location @panel_upstream_unavailable {",
 		"root /etc/panel-nginx/errors;",
 		"ssi on;",
 		"add_header X-Request-Id $request_id always;",
 		"try_files /upstream-unavailable.html =404;",
+		"ngx.ctx.panel_not_found_body = html",
+		"body_filter_by_lua_file /etc/panel-nginx/errors/not-found-body.lua;",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("nginx config missing %q:\n%s", want, text)
@@ -536,12 +539,22 @@ func TestContainerProxyTargetDefersUpstreamResolution(t *testing.T) {
 	if page != string(proxyUpstreamUnavailablePageContent()) {
 		t.Fatalf("upstream unavailable page missing expected copy:\n%s", page)
 	}
+	filterFound := false
+	for _, file := range files {
+		if file.Path == proxyNotFoundBodyFilterPath && string(file.Content) == proxyNotFoundBodyFilterLua {
+			filterFound = true
+		}
+	}
+	if !filterFound {
+		t.Fatalf("404 body filter missing from managed files: %#v", files)
+	}
 	for _, want := range []string{
 		`data-status="<!--# echo var="status" default="502" -->"`,
 		`data-request-id="<!--# echo var="request_id" default="" -->"`,
 		"Service temporarily unavailable",
 		"Bad Gateway",
 		"Gateway Timeout",
+		"Page not found",
 		"\u8bf7\u7a0d\u540e\u91cd\u8bd5",
 	} {
 		if !strings.Contains(page, want) {

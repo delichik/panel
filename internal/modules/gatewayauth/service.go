@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"sort"
 	"strings"
 	"sync"
@@ -540,6 +541,22 @@ func (s *Service) panelAuthorizeURL(ctx context.Context) (string, error) {
 		return base, nil
 	}
 	return base + AuthorizePath, nil
+}
+
+// PanelAuthorizeBaseURL builds the public Panel origin used by gateway login.
+// Panel's TLS domain setting cannot carry a port, so a non-default Panel
+// listener port must be included explicitly; otherwise the browser is sent to
+// https://<domain> on 443 even when Panel itself listens on another port.
+func PanelAuthorizeBaseURL(domain, listenAddress string) string {
+	domain = strings.TrimSpace(domain)
+	if domain == "" {
+		return ""
+	}
+	host := domain
+	if _, port, err := net.SplitHostPort(strings.TrimSpace(listenAddress)); err == nil && port != "" && port != "443" {
+		host = net.JoinHostPort(domain, port)
+	}
+	return "https://" + host
 }
 
 func (s *Service) revokedJTIs(ctx context.Context, now time.Time) ([]string, error) {

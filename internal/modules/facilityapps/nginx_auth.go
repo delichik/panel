@@ -78,6 +78,7 @@ func writeGatewayAuthCookieFilter(b *strings.Builder, indent string) {
 	b.WriteString(indent + "            ngx.header[\"Set-Cookie\"] = kept\n")
 	b.WriteString(indent + "        end\n")
 	b.WriteString(indent + "    end\n")
+	writeNotFoundHeaderLua(b, indent+"    ")
 	b.WriteString(indent + "}\n")
 }
 
@@ -147,7 +148,7 @@ func forceGatewayAuthServerDirectives(directives []nginxDirective) []nginxDirect
 		switch directive.Name {
 		case "error_page":
 			reserved := false
-			for _, token := range []string{"401", "500", "502", "503", "504"} {
+			for _, token := range []string{"401", "404", "500", "502", "503", "504"} {
 				if containsDirectiveToken(directive.Args, token) {
 					reserved = true
 					break
@@ -163,6 +164,7 @@ func forceGatewayAuthServerDirectives(directives []nginxDirective) []nginxDirect
 	}
 	out = append(out,
 		nginxDirective{Name: "error_page", Args: "502 503 504 @panel_upstream_unavailable"},
+		nginxDirective{Name: "error_page", Args: "404 @panel_upstream_unavailable"},
 		// auth_request 把 Agent 的 503/超时等非 2xx/401/403 子请求结果折叠为
 		// 500；受保护入口把它映射回 503 fail-closed 页面，不改变业务源站自身的
 		// 500（proxy_intercept_errors off）。

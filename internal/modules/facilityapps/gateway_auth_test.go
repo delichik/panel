@@ -484,6 +484,7 @@ func TestRenderNginxGatewayAuthConfigProtectedHost(t *testing.T) {
 	}
 	for _, want := range []string{
 		"error_page 401 = @pgw_login;",
+		"error_page 404 @panel_upstream_unavailable;",
 		"error_page 500 =503 @panel_upstream_unavailable;",
 		"error_page 502 503 504 @panel_upstream_unavailable;",
 		"proxy_intercept_errors off;",
@@ -504,6 +505,8 @@ func TestRenderNginxGatewayAuthConfigProtectedHost(t *testing.T) {
 		"proxy_set_header Cookie $pgw_upstream_cookie;",
 		"header_filter_by_lua_block {",
 		`ngx.header["Set-Cookie"] = kept`,
+		"ngx.ctx.panel_not_found_body = html",
+		"body_filter_by_lua_file /etc/panel-nginx/errors/not-found-body.lua;",
 		"proxy_cache off;",
 	} {
 		if !strings.Contains(config, want) {
@@ -550,7 +553,7 @@ func TestRenderNginxGatewayAuthConfigProtectedHost(t *testing.T) {
 	}
 }
 
-func TestRenderNginxGatewayAuthConfigUnprotectedHostUnchanged(t *testing.T) {
+func TestRenderNginxGatewayAuthConfigUnprotectedHostAvoidsGatewayAuth(t *testing.T) {
 	svc := &Service{servers: facilityTestServers{items: map[string]server.Server{}}}
 	cfg := ReverseProxyConfig{
 		DeploymentServers: []string{"srv-a"},
@@ -570,10 +573,14 @@ func TestRenderNginxGatewayAuthConfigUnprotectedHostUnchanged(t *testing.T) {
 			config += string(file.Content)
 		}
 	}
-	for _, forbidden := range []string{"auth_request", "header_filter_by_lua_block", "@pgw_login", "/run/panel-gateway-auth"} {
+	for _, forbidden := range []string{"auth_request", "@pgw_login", "/run/panel-gateway-auth"} {
 		if strings.Contains(config, forbidden) {
 			t.Fatalf("auth disabled config must not contain %q:\n%s", forbidden, config)
 		}
+	}
+	if !strings.Contains(config, "error_page 404 @panel_upstream_unavailable;") ||
+		!strings.Contains(config, "ngx.ctx.panel_not_found_body = html") {
+		t.Fatalf("auth disabled proxy must still render the custom 404 page:\n%s", config)
 	}
 }
 

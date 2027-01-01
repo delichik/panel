@@ -103,30 +103,30 @@ type CertificateProvider interface {
 }
 
 type Service struct {
-	db              *sql.DB
-	securityDB      *sql.DB
-	dataRoot        string
-	agent           AgentRuntimeClient
-	servers         ServerProvider
-	apps            ApplicationProvider
-	certificates    CertificateProvider
-	agentErrors     AgentErrorHandler
-	queue           ContainerOperationQueue
-	reconciler      ApplicationReconcileTrigger
-	dns             DNSProxySyncer
-	tasks           *tasks.Service
-	imageResolver   ProxyImageResolver
-	proxyImageMu    sync.Mutex
+	db            *sql.DB
+	securityDB    *sql.DB
+	dataRoot      string
+	agent         AgentRuntimeClient
+	servers       ServerProvider
+	apps          ApplicationProvider
+	certificates  CertificateProvider
+	agentErrors   AgentErrorHandler
+	queue         ContainerOperationQueue
+	reconciler    ApplicationReconcileTrigger
+	dns           DNSProxySyncer
+	tasks         *tasks.Service
+	imageResolver ProxyImageResolver
+	proxyImageMu  sync.Mutex
 	// proxyImageLineMigrated records whether startup migrated legacy image-line
 	// states; bootstrap consumes it once to schedule a gateway reconcile.
 	proxyImageLineMigrated bool
-	editCleanupOnce sync.Once
-	editSessionDir  string
-	editCommitMu    sync.Mutex
-	storageMu       sync.Mutex
-	banReloadMu     sync.Mutex
-	lastBanReload   time.Time
-	ssh             sshx.RemoteExecutor
+	editCleanupOnce        sync.Once
+	editSessionDir         string
+	editCommitMu           sync.Mutex
+	storageMu              sync.Mutex
+	banReloadMu            sync.Mutex
+	lastBanReload          time.Time
+	ssh                    sshx.RemoteExecutor
 	// updateIntervalSleeper 注入滚动更新相邻网关之间的等待实现；默认是
 	// context-aware timer，测试可替换为即时记录实现。
 	updateIntervalSleeper updateIntervalSleeper
@@ -967,6 +967,7 @@ func (s *Service) renderNginxConfig(ctx context.Context, serverID string, cfg Re
 		appendManagedFile(&files, appruntime.ManagedFile{Path: nginxDomainConfigPath(domain), Content: []byte(domainConfig.String()), Mode: "0644"})
 	}
 	appendManagedFile(&files, appruntime.ManagedFile{Path: proxyErrorPagePath, Content: proxyUpstreamUnavailablePageContent(), Mode: "0644"})
+	appendManagedFile(&files, appruntime.ManagedFile{Path: proxyNotFoundBodyFilterPath, Content: []byte(proxyNotFoundBodyFilterLua), Mode: "0644"})
 	return mainConfig, mounts, files, nil
 }
 
@@ -1333,6 +1334,7 @@ func writeProxyServer(b *strings.Builder, domain string, host *proxyHost, server
 			serverAddHeaders = append(serverAddHeaders, applications.HTTPHeader{Name: header.Name, Value: token})
 		}
 		directives = append(directives, nginxDirective{Name: "error_page", Args: "502 503 504 @panel_upstream_unavailable"})
+		directives = append(directives, nginxDirective{Name: "error_page", Args: "404 @panel_upstream_unavailable"})
 	}
 	directives = mergeNginxDirectives(directives, host.CustomDirectives)
 	authProtected := host.AuthEnabled
@@ -1529,7 +1531,10 @@ func writeFacilityProxyLocation(b *strings.Builder, pathValue, target, sourceMod
 	applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
 	if protected {
 		writeGatewayAuthCookieIsolation(b, "            ")
+	} else {
+		writeNotFoundHeaderFilter(b, "            ")
 	}
+	writeNotFoundBodyFilter(b, "            ")
 	b.WriteString("        }\n")
 }
 
@@ -1554,7 +1559,10 @@ func writeProxyLocations(b *strings.Builder, route applications.ReverseProxyRout
 		applications.WriteNginxWebSocketOptions(b, options.WebSocketMode, "            ")
 		if protected {
 			writeGatewayAuthCookieIsolation(b, "            ")
+		} else {
+			writeNotFoundHeaderFilter(b, "            ")
 		}
+		writeNotFoundBodyFilter(b, "            ")
 		b.WriteString("        }\n")
 	}
 }

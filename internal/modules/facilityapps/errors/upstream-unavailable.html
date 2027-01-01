@@ -518,7 +518,7 @@ h1 {
 (function () {
   var body = document.body;
   var rawStatus = (body.getAttribute('data-status') || '').trim();
-  var status = (rawStatus === '502' || rawStatus === '503' || rawStatus === '504') ? rawStatus : '502';
+  var status = (rawStatus === '404' || rawStatus === '502' || rawStatus === '503' || rawStatus === '504') ? rawStatus : '502';
 
   var rawReqId = (body.getAttribute('data-request-id') || '').trim();
   var requestId = (rawReqId && rawReqId.indexOf('<!--') === -1 && rawReqId !== '(none)') ? rawReqId : '';
@@ -531,6 +531,20 @@ h1 {
   document.documentElement.lang = zh ? 'zh-CN' : 'en';
 
   var CATALOG = {
+    '404': {
+      reason: 'Not Found',
+      tone: 'warning',
+      zh: {
+        title: '页面不存在',
+        desc: '入口网关已连接到源站服务，但源站没有找到这个地址。请检查链接，或返回站点首页。',
+        originState: '未找到页面'
+      },
+      en: {
+        title: 'Page not found',
+        desc: 'The entrance gateway reached the origin service, but it has no content at this address. Check the link or return to the site home page.',
+        originState: 'Not found'
+      }
+    },
     '502': {
       reason: 'Bad Gateway',
       tone: 'danger',

@@ -63,6 +63,8 @@
 
 ## 5. 变更影响矩阵
 
+修复网关认证登录端口遗漏并补 404 错误页（2027-01-01，仅后端渲染/启动装配 + 验收文档）：Panel 监听在非默认端口时，`panel_authorize_url` 现在带实际监听端口（如 `:8443`），不再把登录跳向 443 的无关 404；入口网关新增 404 Seamark 故障页，浏览器 HTML 导航收到的网关/源站 404 保持状态码 404 并展示统一页面，API 404 与源站 401/403/500 保持原响应。见 [网关统一认证](gateway-auth.md) `GWA-AUTH-003`、`GWA-GW-004`、[应用与设施应用](applications-and-facilities.md) `FAC-RP-008` 与 [覆盖基线](coverage-matrix.md)。
+
 修复网关认证的 Nginx 命名 location 语法（2027-01-01，仅后端渲染 + 验收文档）：`@pgw_login` 内改为先 `rewrite ^ /begin-login? break;` 再对不带 URI 的 Unix Socket 地址执行 `proxy_pass`，避免 `proxy_pass cannot have URI part ... in named location` 导致镜像预检失败；回调与 verify 的精确 location 不变，`X-Original-URI` 仍使用原始 `$request_uri`。见 [网关统一认证](gateway-auth.md) `GWA-GW-003`、[应用与设施应用](applications-and-facilities.md) `FAC-RP-024`、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
 
 入口网关自动同步暂停原因与恢复入口（2026-12-31，纯前端 + i18n/验收文档，无后端 API、表、后台任务、权限或前端路由变化）：入口网关页从既有节点 `operation` 直接显示最近失败节点、步骤、错误摘要与 `errorDetail` 原始输出；设施目录与首页共用同一提取逻辑，不再只给“连续失败后已暂停”的通用句。普通只读详情视图中持有 `facilities.manage` 的用户也可直接点“同步网关”，无权限或请求中才禁用；配置编辑仍走配置模式。见 [逐页面验收](ui-pages.md) `UI-FAC-003`、`UI-FAC-012`、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。

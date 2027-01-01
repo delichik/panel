@@ -10,6 +10,8 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- **网关认证登录端口与 404 错误页（2027-01-01，仅后端渲染/启动装配 + 验收文档，无 API、数据库、后台任务、权限或前端路由变化）**：登录授权地址改为读取 Panel 监听地址的非默认端口（如 `panel.imiku.moe:8443`），修复网关把浏览器跳到 443 的 Cloudflare 404 而导致 Jackett 登录链路中断的问题；`PanelAuthorizeBaseURL` 仅在监听端口存在且不为 443 时拼接端口。新增 `error_page 404 @panel_upstream_unavailable` 及 OpenResty `header_filter_by_lua_block`/`body_filter_by_lua_file`：网关生成的 404 与浏览器 HTML 导航收到的源站 404 均以原状态码展示同一 Seamark 故障页，API 404、源站 401/403/500 保持原样；故障页支持 404 中英文文案。补充 Panel 端口推导、受保护/非受保护网关 404 渲染断言，更新 `GWA-AUTH-003`、`GWA-GW-004`、`FAC-RP-008`。
+
 - **网关认证命名 location 的 Nginx 语法修复（2027-01-01，仅后端渲染 + 验收文档，无 API、数据库、后台任务、权限或前端路由变化）**：镜像预检报 `proxy_pass cannot have URI part ... in named location`，根因是受保护域名的 `location @pgw_login` 将 `/begin-login` 拼进 Unix Socket 的 `proxy_pass` URI，Nginx 配置检查直接失败。现改为命名 location 内 `rewrite ^ /begin-login? break;` 后用不带 URI 的 socket 地址 `proxy_pass`；`$request_uri` 仍保留原始请求供 `X-Original-URI` 使用，回调/verify 精确 location 行为不变。补充 `TestRenderNginxGatewayAuthConfigProtectedHost` 对命名 location 的生成断言，更新 `GWA-GW-003`、`FAC-RP-024`。
 
 - **网关自动同步暂停原因与恢复入口（2026-12-31，纯前端 + i18n 文案/验收文档，无 API、数据库、后台任务、权限或路由变化）**：入口网关页不再只显示“连续失败后已暂停自动部署”，而是从既有 `operation`/`deployments[].operation` 直接展示失败节点、阶段、错误及 `errorDetail` 原始输出（例如镜像预检的 nginx 输出），并保留无详情时的明确空态；入口网关、设施目录和首页共用同一失败提取逻辑。修复只读详情视图中有 `facilities.manage` 权限但“同步网关”被禁用的问题：同步为显式恢复动作，普通视图可直接点击，配置编辑仍走配置模式；按钮仅在无权限或请求进行中禁用。补充 `gatewayFailure.test.ts` 与 `FacilitiesPage.test.tsx` 回归，更新 `UI-FAC-003`、`UI-FAC-012`。

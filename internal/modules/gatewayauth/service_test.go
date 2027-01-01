@@ -910,3 +910,22 @@ func TestTransactionExpiryInAuthorize(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelAuthorizeBaseURLIncludesNonDefaultPort(t *testing.T) {
+	cases := []struct {
+		domain string
+		listen string
+		want   string
+	}{
+		{"panel.imiku.moe", "0.0.0.0:8443", "https://panel.imiku.moe:8443"},
+		{"panel.imiku.moe", "127.0.0.1:8443", "https://panel.imiku.moe:8443"},
+		{"panel.example.test", ":443", "https://panel.example.test"},
+		{"panel.example.test", "", "https://panel.example.test"},
+		{"", ":8443", ""},
+	}
+	for _, tc := range cases {
+		if got := PanelAuthorizeBaseURL(tc.domain, tc.listen); got != tc.want {
+			t.Fatalf("PanelAuthorizeBaseURL(%q, %q) = %q, want %q", tc.domain, tc.listen, got, tc.want)
+		}
+	}
+}
