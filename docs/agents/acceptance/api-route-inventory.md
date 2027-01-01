@@ -250,6 +250,6 @@
 | 229 | `PUT` | `/api/v1/image-registries/{id}` | [前端页面验收](ui-pages.md) `UI-SET-016` |
 | 230 | `DELETE` | `/api/v1/image-registries/{id}` | [前端页面验收](ui-pages.md) `UI-SET-016` |
 | 231 | `POST` | `/api/v1/image-registries/{id}/test` | [前端页面验收](ui-pages.md) `UI-SET-016` |
-| 232 | `GET` | `/api/v1/gateway-auth/authorize` | [身份、设置与系统](identity-settings-system.md) `ID-SES-010`；[网关统一认证](gateway-auth.md) `GWA-AUTH-002`（仅读取 `__Host-Panel-SSO`，无 Bearer 鉴权中间件，响应 `no-store`/`no-referrer`） |
+| 232 | `GET` | `/api/v1/gateway-auth/authorize` | [身份、设置与系统](identity-settings-system.md) `ID-SES-010`；[网关统一认证](gateway-auth.md) `GWA-AUTH-002`（仅读取 `__Secure-Panel-SSO`，无 Bearer 鉴权中间件，响应 `no-store`/`no-referrer`） |
 | 233 | `GET` | `/api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/status` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-023`；[网关统一认证](gateway-auth.md) `GWA-UI-001` |
 | 234 | `POST` | `/api/v1/facility-apps/reverse-proxy/config-records/{recordId}/gateway-auth/invalidate` | [应用与设施应用](applications-and-facilities.md) `FAC-RP-023`；[网关统一认证](gateway-auth.md) `GWA-AUTH-006` |

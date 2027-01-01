@@ -14,7 +14,10 @@ import (
 
 const (
 	// SSOCookieName is the host-only Panel session cookie read by Authorize.
-	SSOCookieName = "__Host-Panel-SSO"
+	// It uses the __Secure- prefix because the cookie is intentionally scoped
+	// to the authorize path; __Host- cookies must use Path=/ and would be
+	// rejected by browsers with a narrower path.
+	SSOCookieName = "__Secure-Panel-SSO"
 	// SSOCookiePath scopes the SSO cookie to the authorize endpoint only.
 	SSOCookiePath = "/api/v1/gateway-auth/authorize"
 	// AuthorizePath is the Panel endpoint that exchanges SSO for an auth code.

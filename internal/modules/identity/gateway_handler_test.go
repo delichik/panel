@@ -63,6 +63,9 @@ func TestGatewayLoginSetsSSOCookieForRegularSessionOnly(t *testing.T) {
 	if cookie.Path != gatewayauth.SSOCookiePath {
 		t.Fatalf("SSO cookie path = %q, want %q", cookie.Path, gatewayauth.SSOCookiePath)
 	}
+	if strings.HasPrefix(cookie.Name, "__Host-") && cookie.Path != "/" {
+		t.Fatalf("browser would reject %s with Path=%q", cookie.Name, cookie.Path)
+	}
 	if !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("SSO cookie flags = %#v", cookie)
 	}

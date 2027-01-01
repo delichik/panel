@@ -4,7 +4,7 @@
  * The gateway-auth authorize endpoint is a real API route that issues a 302 to
  * the original protected site (or to the Panel sign-in page). React Router must
  * not handle it as an in-app route: a full-page navigation is required so the
- * browser follows the redirect and the `__Host-Panel-SSO` cookie is used.
+ * browser follows the redirect and the `__Secure-Panel-SSO` cookie is used.
  */
 export const GATEWAY_AUTHORIZE_PATH = '/api/v1/gateway-auth/authorize';
 
