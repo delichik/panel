@@ -43,6 +43,8 @@ import { FacilityLayout } from './FacilityLayout';
 import { LoadError, LoadingBlock, MultiServerPicker, SectionCard, errorText, hasApiCode, isApiStatus, serverName } from './shared';
 import { RecordEditor } from './ReverseProxyRecordEditor';
 import { ReverseProxySecurityTab } from './ReverseProxySecurityTab';
+import { gatewayDeploymentFailure, gatewayReconcileFailure } from './gatewayFailure';
+import { operationStageLabel } from '@/pages/applications/statusText';
 
 type RpTab = 'proxy' | 'configs' | 'dns' | 'security' | 'settings';
 const RP_TABS: RpTab[] = ['proxy', 'configs', 'dns', 'security', 'settings'];
@@ -137,12 +139,14 @@ function ProxyTab({
   plane,
   servers,
   canManage,
+  canSync,
   onReload,
 }: {
   config: ReverseProxyConfig;
   plane: ReverseProxyConfig | null;
   servers: ServerDto[];
   canManage: boolean;
+  canSync: boolean;
   onReload: () => Promise<void>;
 }) {
   const { t } = useI18n();
@@ -172,6 +176,9 @@ function ProxyTab({
     if (config.deployments?.length) return config.deployments;
     return planeServers.map((serverId) => ({ serverId, serverName: serverName(servers, serverId), observedState: 'unknown', observedAt: undefined }));
   }, [config.deployments, planeServers, servers]);
+  const stopped = Boolean(plane?.reconcileStopped || config.reconcileStopped);
+  const failure = gatewayReconcileFailure(config);
+  const configError = (plane?.lastError || config.lastError || '').trim();
 
   async function savePlane() {
     if (!canManage) return;
@@ -198,7 +205,7 @@ function ProxyTab({
   }
 
   async function reconcile() {
-    if (!canManage) return;
+    if (!canSync) return;
     setReconciling(true);
     try {
       const result = await reverseProxyFacilityApi.reconcile({});
@@ -226,12 +233,49 @@ function ProxyTab({
 
   return (
     <div className="fac-stack">
-      {plane?.lastError || config.lastError ? (
+      {!stopped && configError ? (
         <InfoBar tone="danger" title={t('facilityDiagnostics.configError')}>
-          {plane?.lastError || config.lastError}
+          {configError}
         </InfoBar>
       ) : null}
-      {plane?.reconcileStopped || config.reconcileStopped ? <InfoBar tone="warning" title={t('facilityDiagnostics.stopped')} /> : null}
+      {stopped ? (
+        <InfoBar tone="warning" title={t('facilityDiagnostics.stopped')}>
+          <div className="fac-stack">
+            {failure ? (
+              <div className="fac-stack fac-rp-failure">
+                <div className="fac-rp-inline">
+                  {failure.serverName || failure.serverId ? (
+                    <strong>{failure.serverName || failure.serverId}</strong>
+                  ) : null}
+                  {failure.stage ? (
+                    <Badge tone="danger">{operationStageLabel(failure.stage, t)}</Badge>
+                  ) : null}
+                  {failure.code ? <code className="fac-rp-code">{failure.code}</code> : null}
+                </div>
+                {failure.error ? <p className="fac-rp-error">{failure.error}</p> : null}
+                {failure.detail ? <pre className="fac-rp-code">{failure.detail}</pre> : null}
+              </div>
+            ) : configError ? (
+              <p className="fac-rp-error">{configError}</p>
+            ) : (
+              <p className="fac-muted">{t('facilityDiagnostics.stoppedNoDetail')}</p>
+            )}
+            <div className="fac-actions">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<RefreshCw size={14} aria-hidden="true" />}
+                loading={reconciling}
+                disabled={!canSync || reconciling || saving}
+                onClick={() => void reconcile()}
+              >
+                {t('applicationsPage.reconcileGateway')}
+              </Button>
+              <span className="fac-muted">{t('facilityDiagnostics.stoppedHint')}</span>
+            </div>
+          </div>
+        </InfoBar>
+      ) : null}
 
       <SectionCard
         title={t('applicationsPage.proxyPlaneTitle')}
@@ -242,7 +286,7 @@ function ProxyTab({
             variant="secondary"
             icon={<RefreshCw size={14} aria-hidden="true" />}
             loading={reconciling}
-            disabled={!canManage || reconciling || saving}
+            disabled={!canSync || reconciling || saving}
             onClick={() => void reconcile()}
           >
             {t('applicationsPage.reconcileGateway')}
@@ -265,7 +309,11 @@ function ProxyTab({
             />
           </FormField>
           {planeError ? <InfoBar tone="danger">{planeError}</InfoBar> : null}
-          {!canManage ? <p className="fac-muted fac-readonly">{t('facilitiesPage.permissionDenied.manage')}</p> : null}
+          {!canSync ? (
+            <p className="fac-muted fac-readonly">{t('facilitiesPage.permissionDenied.manage')}</p>
+          ) : !canManage ? (
+            <p className="fac-muted fac-readonly">{t('facilityDiagnostics.readOnlyConfigHint')}</p>
+          ) : null}
           <div className="fac-actions">
             <Button
               variant="primary"
@@ -293,8 +341,9 @@ function ProxyTab({
               const entry = diag[dep.serverId];
               const data = entry?.data;
               const issues = data?.issues ?? [];
+              const nodeFailure = gatewayDeploymentFailure(dep);
               return (
-                <div key={dep.serverId} className="fac-rp-list__item">
+                <div key={dep.serverId} className="fac-rp-list__item fac-rp-node">
                   <div className="fac-rp-card__head">
                     <div className="fac-rp-inline">
                       <strong>{dep.serverName || serverName(servers, dep.serverId)}</strong>
@@ -316,7 +365,20 @@ function ProxyTab({
                       {t('facilityDiagnostics.checkedAt')}: {formatWhen(dep.observedAt)}
                     </p>
                   ) : null}
-                  {dep.observedState === 'failed' ? <p className="fac-muted">{t('facilityDiagnostics.deploymentFailedHint')}</p> : null}
+                  {nodeFailure ? (
+                    <div className="fac-stack fac-rp-failure">
+                      <div className="fac-rp-inline">
+                        {nodeFailure.stage ? (
+                          <Badge tone="danger">{operationStageLabel(nodeFailure.stage, t)}</Badge>
+                        ) : null}
+                        {nodeFailure.code ? <code className="fac-rp-code">{nodeFailure.code}</code> : null}
+                      </div>
+                      {nodeFailure.error ? <p className="fac-rp-error">{nodeFailure.error}</p> : null}
+                      {nodeFailure.detail ? <pre className="fac-rp-code">{nodeFailure.detail}</pre> : null}
+                    </div>
+                  ) : dep.observedState === 'failed' ? (
+                    <p className="fac-muted">{t('facilityDiagnostics.deploymentFailedHint')}</p>
+                  ) : null}
                   {entry?.error ? <InfoBar tone="danger">{entry.error}</InfoBar> : null}
                   {data ? (
                     <div className="fac-stack">
@@ -1574,7 +1636,11 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const permissions = useSessionStore((state) => state.permissions);
-  const canManage = configure && permissions.includes('facilities.manage');
+  const hasFacilityPermission = permissions.includes('facilities.manage');
+  // Detail views remain read-only for configuration edits, but gateway sync is
+  // an explicit recovery action and must stay reachable from the normal view.
+  const canManage = configure && hasFacilityPermission;
+  const canSync = hasFacilityPermission;
 
   const rawTab = searchParams.get('tab');
   const tab: RpTab = RP_TABS.includes(rawTab as RpTab) ? (rawTab as RpTab) : 'proxy';
@@ -1757,7 +1823,15 @@ export function ReverseProxyFacility({ configure }: { configure: boolean }) {
               many config records) stays reachable while the tab bar stays put. */}
           <div className="fac-scroll fac-rp-tab-panel">
             {tab === 'proxy' ? (
-              <ProxyTab key={config.version} config={config} plane={plane} servers={servers} canManage={canManage} onReload={reload} />
+              <ProxyTab
+                key={config.version}
+                config={config}
+                plane={plane}
+                servers={servers}
+                canManage={canManage}
+                canSync={canSync}
+                onReload={reload}
+              />
             ) : null}
             {tab === 'configs' ? (
               <ConfigsTab

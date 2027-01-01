@@ -1181,6 +1181,15 @@
   min-width: 0;
 }
 
+.fac-rp-node {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.fac-rp-failure {
+  width: 100%;
+}
+
 .fac-rp-kv {
   display: grid;
   grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);

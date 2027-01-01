@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 本轮网关自动同步暂停原因可见性（2026-12-31）：前端新增 `facilityDiagnostics.stoppedHint`、`facilityDiagnostics.stoppedNoDetail`、`facilityDiagnostics.readOnlyConfigHint` 与 `applicationOperationsPage.stage.image_preflight` 共 4 对 en/zh-CN 词条，更新 `facilityDiagnostics.stopped` 与首页 `overviewPage.facilityReconcileStoppedTitle/Action` 为更直接的“自动同步已暂停 / 查看并重试”措辞；复用既有阶段/节点/错误字段，无后端错误码变化。en / zh-CN 同键且非空，由 `i18n.test.ts` 与 `keyCoverage.test.ts` 校验。
+
 - 本轮全站 UI 收尾第二轮（2026-12-31）：新增词条集中在 `messages/access.ts`（内置角色描述）、`messages/certificates.ts`（有效/引用/未引用/长期有效状态）、`messages/applications.ts`（状态、操作阶段与错误摘要）、`messages/facilities.ts`（网络探测/指标/存储配置）、`messages/operations.ts`（事件筛选折叠）、`messages/settings.ts`（备份与 WebDAV 提示）及 `messages/servers.ts`（防火墙动作/策略、容器状态、网络访问提示、子视图提示清理）；同时修正 `i18n/index.ts` 中事件路由描述、自动更新时区提示与外观主题标签。新增/修改词条均 en / zh-CN 成对非空，由 `i18n.test.ts` 与 `keyCoverage.test.ts` 校验；无后端错误码变化。
 
 - 本轮全站 UI 设计复审（2026-12-31）：新增 `auth.defaultSubtitle`、`settingsPage.updateStatusUnavailable`、`settingsPage.confirm.jwt-secret.impact` 三对 en/zh-CN 词条（均非空、键集合一致）；调整 `settingsPage.confirm.jwt-secret.title` 中文为「重置 JWT 密钥？」、`appearance.theme.label` 中文为「主题」、`overviewPage.freshMetrics` 中英文改为「指标已上报 / Metrics reported」、`facilitiesPage.catalog.*`（标题、入口、aria 文案）按 UI-FAC-014 统一为「设施 / 管理设施」；同时修正设置确认弹窗、设施目录与登录副标题文案。新增键由 `i18n.test.ts`/`keyCoverage.test.ts` 校验；无后端错误码变化。

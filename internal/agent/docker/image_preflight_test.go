@@ -291,6 +291,9 @@ func TestReconcileImagePreflightFailureKeepsOldContainer(t *testing.T) {
 	if !strings.Contains(result.ErrorDetail, "unknown directive") || !strings.Contains(result.PreflightOutput, "test failed") {
 		t.Fatalf("probe output missing from result: detail=%q output=%q", result.ErrorDetail, result.PreflightOutput)
 	}
+	if !strings.Contains(result.ErrorMessage, `unknown directive "server_tokens"`) {
+		t.Fatalf("short failure summary must name the nginx error, got %q", result.ErrorMessage)
+	}
 	if result.ImageVersion != "" {
 		t.Fatalf("ImageVersion = %q, want empty when preflight failed", result.ImageVersion)
 	}

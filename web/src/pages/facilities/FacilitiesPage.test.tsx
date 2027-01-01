@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui';
 import { ErrorDialogHost } from '@/components/ui/errorDialog';
 import { translate } from '@/i18n';
 import FacilitiesPage from './FacilitiesPage';
+import { useSessionStore } from '@/stores/session';
 
 const mocks = vi.hoisted(() => ({
-  reverseProxy: { getConfig: vi.fn(), getDiagnostics: vi.fn(), listConfigRecords: vi.fn() },
+  reverseProxy: { getConfig: vi.fn(), getDiagnostics: vi.fn(), listConfigRecords: vi.fn(), reconcile: vi.fn() },
   storage: { get: vi.fn() },
   probe: { config: vi.fn(), results: vi.fn() },
   metrics: { config: vi.fn(), overview: vi.fn() },
@@ -38,6 +40,7 @@ function renderPage(entry: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useSessionStore.setState({ permissions: [] });
   mocks.servers.list.mockResolvedValue([{ id: 'srv-1', name: 'edge-sgp-01', host: '10.0.0.1' }]);
   mocks.reverseProxy.getConfig.mockResolvedValue({
     routeSummaries: [{ domain: 'a.example.com' }, { domain: 'b.example.com' }],
@@ -109,5 +112,77 @@ describe('FacilitiesPage', () => {
     expect(panel).toBeTruthy();
     expect(panel).toHaveClass('fac-scroll');
     expect(panel?.querySelector('.fac-stack')).toBeTruthy();
+  });
+
+  it('shows the actual failed node and nginx output in the facility catalog', async () => {
+    const operation = {
+      id: 'job-1',
+      applicationId: 'facility-reverse-proxy',
+      type: 'application_deploy',
+      status: 'failed_retryable',
+      generation: 1,
+      stage: 'image_preflight',
+      errorCode: 'image_preflight_failed',
+      error: 'image preflight command exited with code 1',
+      errorDetail: 'nginx: [emerg] unknown directive "server_tokens" in /etc/panel-nginx/conf.d/example.conf:1',
+      createdAt: '2026-12-31T04:00:00Z',
+      updatedAt: '2026-12-31T05:00:00Z',
+    };
+    mocks.reverseProxy.getConfig.mockResolvedValue({
+      routeSummaries: [],
+      deploymentServers: ['srv-1'],
+      staticAssets: [],
+      reconcileStopped: true,
+      deployments: [{ serverId: 'srv-1', serverName: 'edge-sgp-01', observedState: 'failed', operation }],
+      operation,
+    });
+    renderPage('/applications/facility-apps');
+
+    expect(await screen.findByText(/image preflight command exited with code 1.*unknown directive "server_tokens"/)).toBeTruthy();
+    expect(screen.queryByText(translate('facilityDiagnostics.stoppedNoDetail'))).toBeNull();
+  });
+
+  it('keeps gateway sync clickable in the read-only detail view for managers and shows the full failure', async () => {
+    const user = userEvent.setup();
+    useSessionStore.setState({ permissions: ['facilities.manage'] });
+    const operation = {
+      id: 'job-1',
+      applicationId: 'facility-reverse-proxy',
+      type: 'application_deploy',
+      status: 'failed_retryable',
+      generation: 1,
+      stage: 'image_preflight',
+      errorCode: 'image_preflight_failed',
+      error: 'image preflight command exited with code 1',
+      errorDetail: 'nginx: [emerg] cannot load certificate: No such file or directory',
+      createdAt: '2026-12-31T04:00:00Z',
+      updatedAt: '2026-12-31T05:00:00Z',
+    };
+    mocks.reverseProxy.getConfig.mockResolvedValue({
+      version: 1,
+      routeSummaries: [],
+      deploymentServers: ['srv-1'],
+      deployments: [{ serverId: 'srv-1', serverName: 'edge-sgp-01', observedState: 'failed', operation }],
+      operation,
+      reconcileStopped: true,
+      staticAssets: [],
+      updatedAt: '2026-12-31T05:00:00Z',
+    });
+    mocks.reverseProxy.listConfigRecords.mockResolvedValue([]);
+    mocks.reverseProxy.reconcile.mockResolvedValue({ config: {} });
+    renderPage('/applications/facility-apps/reverse-proxy');
+
+    const dialog = await screen.findByRole('dialog', { name: translate('applicationsPage.gatewayEditor') });
+    expect((await screen.findAllByText('image preflight command exited with code 1')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('nginx: [emerg] cannot load certificate: No such file or directory').length).toBeGreaterThan(0);
+    const syncButtons = screen.getAllByRole('button', { name: translate('applicationsPage.reconcileGateway') });
+    expect(syncButtons.length).toBeGreaterThanOrEqual(2);
+    for (const button of syncButtons) expect(button).toBeEnabled();
+    expect(dialog).toBeTruthy();
+
+    await user.click(syncButtons[0]);
+    await waitFor(() => {
+      expect(mocks.reverseProxy.reconcile).toHaveBeenCalledWith({});
+    });
   });
 });

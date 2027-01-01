@@ -998,6 +998,12 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 				return err
 			}
 			if probe.ExitCode != 0 {
+				// The exit code alone cannot identify a bad config or image. Put
+				// the first diagnostic line in the error summary so every caller
+				// (not only the full ErrorDetail) can show the actual cause.
+				if detail := firstProbeOutputLine(probe.Output); detail != "" {
+					return fmt.Errorf("image preflight command exited with code %d: %s", probe.ExitCode, detail)
+				}
 				return fmt.Errorf("image preflight command exited with code %d", probe.ExitCode)
 			}
 			return nil
@@ -1060,6 +1066,23 @@ func (r *LocalRuntime) Reconcile(ctx context.Context, req agentcontract.RuntimeR
 		return result, runErr
 	}
 	return verify(containerID, true)
+}
+
+// firstProbeOutputLine extracts the first non-empty line from a probe log for
+// use in the short error summary. The complete output remains in ErrorDetail.
+func firstProbeOutputLine(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		runes := []rune(line)
+		if len(runes) > 512 {
+			return string(runes[:512]) + "…"
+		}
+		return line
+	}
+	return ""
 }
 
 func reconcileStatusResponse(req agentcontract.RuntimeReconcileRequest, status appruntime.InstanceStatus, observedImageDigest string) agentcontract.RuntimeReconcileResponse {

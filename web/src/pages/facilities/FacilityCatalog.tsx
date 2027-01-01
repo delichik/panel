@@ -9,6 +9,7 @@ import { serversApi } from '@/api/servers';
 import { reverseProxyFacilityApi, storageShareFacilityApi } from '@/api/facilityApps';
 import { networkProbeFacilityApi } from '@/api/networkProbe';
 import { metricsFacilityApi } from '@/api/metricsFacility';
+import { gatewayFailureMessage, gatewayReconcileFailure } from './gatewayFailure';
 import './facilities.css';
 
 export type FacilityCatalogKind = 'reverse-proxy' | 'storage-share' | 'network-probe' | 'metrics';
@@ -180,7 +181,12 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
     if (proxyResult.ok) {
       const cfg = proxyResult.config;
       const stopped = Boolean(cfg?.reconcileStopped);
-      const error = typeof cfg?.lastError === 'string' ? cfg.lastError.trim() : '';
+      const failure = gatewayReconcileFailure(cfg);
+      const error = failure
+        ? gatewayFailureMessage(failure, t)
+        : typeof cfg?.lastError === 'string'
+          ? cfg.lastError.trim()
+          : '';
       setKind('reverse-proxy', 'ready', buildReverseProxyStats(cfg), stopped || error ? { stopped, error } : undefined);
     } else {
       setKind('reverse-proxy', 'error', {});
@@ -292,7 +298,7 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
                       </h2>
                       {alert?.stopped ? (
                         <Badge tone="warning" size="sm">
-                          {t('appsUi.list.reconcileStopped')}
+                          {t('facilityDiagnostics.stopped')}
                         </Badge>
                       ) : null}
                     </div>
@@ -321,7 +327,7 @@ export default function FacilityCatalog({ refreshToken = 0 }: FacilityCatalogPro
                 </div>
                 {status === 'ready' && (alert?.error || alert?.stopped) ? (
                   <p className="fac-cat-card__error" role="status">
-                    {alert.error || t('facilityDiagnostics.stopped')}
+                    {alert.error || t('facilityDiagnostics.stoppedNoDetail')}
                   </p>
                 ) : null}
                 {status === 'error' ? (

@@ -34,6 +34,7 @@ import type {
 } from '@/types/networkProbe';
 import type { ApplicationSummaryDto } from '@/types/applications';
 import { isAbortError } from '@/utils/requestState';
+import { gatewayFailureMessage, gatewayReconcileFailure, type GatewayFailure } from '@/pages/facilities/gatewayFailure';
 import {
   applicationRatio,
   buildServerCards,
@@ -109,7 +110,7 @@ export function OverviewPage() {
   const [applications, setApplications] = useState<ApplicationSummaryDto[]>([]);
   const [applicationsTotal, setApplicationsTotal] = useState(0);
   const [applicationsError, setApplicationsError] = useState(false);
-  const [reverseProxyAlert, setReverseProxyAlert] = useState<{ stopped: boolean; error: string } | null>(null);
+  const [reverseProxyAlert, setReverseProxyAlert] = useState<{ stopped: boolean; error: string; failure: GatewayFailure | null } | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pageError, setPageError] = useState('');
@@ -289,7 +290,8 @@ export function OverviewPage() {
         if (proxyResult.status === 'fulfilled') {
           const stopped = Boolean(proxyResult.value?.reconcileStopped);
           const error = typeof proxyResult.value?.lastError === 'string' ? proxyResult.value.lastError.trim() : '';
-          setReverseProxyAlert(stopped || error ? { stopped, error } : null);
+          const failure = gatewayReconcileFailure(proxyResult.value);
+          setReverseProxyAlert(stopped || error || failure ? { stopped, error, failure } : null);
         }
         // The application summary is independent: a failure marks only that group unavailable.
         if (applicationsResult.status === 'fulfilled') {
@@ -538,7 +540,9 @@ export function OverviewPage() {
                 <InfoBar tone="warning" title={t('overviewPage.facilityReconcileStoppedTitle')}>
                   <div className="ov-stale__body">
                     <span className="ov-stale__text">
-                      {reverseProxyAlert.error || t('facilityDiagnostics.stopped')}
+                      {reverseProxyAlert.failure
+                        ? gatewayFailureMessage(reverseProxyAlert.failure, t)
+                        : reverseProxyAlert.error || t('facilityDiagnostics.stoppedNoDetail')}
                     </span>
                     <Button
                       size="sm"
