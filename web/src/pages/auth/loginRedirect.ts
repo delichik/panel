@@ -14,6 +14,26 @@ export function isGatewayAuthorizeRedirect(target: string): boolean {
   return path === GATEWAY_AUTHORIZE_PATH;
 }
 
+export interface GatewayResumeState {
+  ready: boolean;
+  authenticated: boolean;
+  authKind: string;
+  mustChangePassword: boolean;
+}
+
+/**
+ * An already signed-in regular session can resume gateway authorization once
+ * /auth/session has refreshed the path-scoped SSO cookie. Temporary credentials
+ * cannot mint that cookie and forced password changes must finish first.
+ */
+export function shouldResumeGatewayAuthorize(session: GatewayResumeState, target: string): boolean {
+  return session.ready
+    && session.authenticated
+    && session.authKind === 'session'
+    && !session.mustChangePassword
+    && isGatewayAuthorizeRedirect(target);
+}
+
 /** Full-page redirect for gateway authorize targets, React Router navigation otherwise. */
 export function redirectAfterLogin<T>(
   target: string,

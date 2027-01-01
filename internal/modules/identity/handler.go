@@ -73,6 +73,14 @@ func (h *Handler) Session(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]any{"authenticated": false})
 		return
 	}
+	// Existing sessions predate the gateway SSO cookie, and the SPA stores its
+	// bearer token in localStorage rather than a readable cookie. Refresh the
+	// path-scoped SSO cookie whenever a valid regular session is restored so an
+	// already signed-in user can continue to gateway authorization without
+	// seeing a second sign-in form. Temporary credentials never receive it.
+	if sess.AuthKind == "session" {
+		setGatewaySSOCookie(w, token)
+	}
 	httpx.JSON(w, http.StatusOK, sessionPayload(sess, true))
 }
 

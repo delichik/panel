@@ -10,6 +10,8 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- **网关 SSO 无感续接（2027-01-01，跨后端会话恢复 + 前端路由 + i18n/验收文档，无新增 API 路由、数据库、后台任务或权限）**：已有常规 Seamark 会话调用 `GET /api/v1/auth/session` 恢复时同步刷新 `__Secure-Panel-SSO` Cookie；网关授权缺少该 Cookie 跳回登录页后，前端识别可用的常规会话并自动整页返回授权地址，不再要求二次输入账号密码。临时访问凭证不获发 SSO Cookie，也不再被送进授权循环，登录页明确提示改用账号密码。补充会话恢复 Cookie、临时凭证不写、自动续接条件与凭据登录处理的回归测试，更新 `GWA-AUTH-001/002`、`ID-SES-010`、`GWA-UI-001` 及前端 i18n 状态。
+
 - **网关 SSO Cookie 前缀修复（2027-01-01，仅后端 Cookie 名 + 验收文档，无 API 路由、数据库、后台任务、权限或前端路由变化）**：`__Host-Panel-SSO` 使用 `Path=/api/v1/gateway-auth/authorize`，违反 `__Host-` 前缀必须 `Path=/` 的浏览器规则，浏览器会拒收 Cookie，导致登录后授权接口反复跳回登录页。改为允许子路径的 `__Secure-Panel-SSO`，保持 host-only、Secure、HttpOnly、SameSite=Lax 与仅授权路径可见；补充前缀/路径兼容断言，更新 `GWA-AUTH-001/002`、`ID-SES-010` 及路由清单。该问题无法由 Go 单元测试发现，需按实际浏览器 Set-Cookie 规则验收。
 
 - **网关认证登录端口与 404 错误页（2027-01-01，仅后端渲染/启动装配 + 验收文档，无 API、数据库、后台任务、权限或前端路由变化）**：登录授权地址改为读取 Seamark 监听地址的非默认端口（如 `seamark.imiku.moe:8443`），修复网关把浏览器跳到 443 的 Cloudflare 404 而导致 Jackett 登录链路中断的问题；`PanelAuthorizeBaseURL` 仅在监听端口存在且不为 443 时拼接端口。新增 `error_page 404 @panel_upstream_unavailable` 及 OpenResty `header_filter_by_lua_block`/`body_filter_by_lua_file`：网关生成的 404 与浏览器 HTML 导航收到的源站 404 均以原状态码展示同一 Seamark 故障页，API 404、源站 401/403/500 保持原样；故障页支持 404 中英文文案。补充 Seamark 端口推导、受保护/非受保护网关 404 渲染断言，更新 `GWA-AUTH-003`、`GWA-GW-004`、`FAC-RP-008`。

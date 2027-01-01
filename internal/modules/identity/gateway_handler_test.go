@@ -110,6 +110,60 @@ func TestGatewayCredentialLoginDoesNotSetSSOCookie(t *testing.T) {
 	}
 }
 
+func TestGatewaySessionRestoreRefreshesSSOCookieForExistingSession(t *testing.T) {
+	svc := newTestService(t)
+	sess, err := svc.Login(context.Background(), "admin", "admin")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	handler := NewHandler(svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil)
+	req.Header.Set("Authorization", "Bearer "+sess.Token)
+	rec := httptest.NewRecorder()
+	handler.Session(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session restore status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	cookie, _ := cookieNamed(rec, gatewayauth.SSOCookieName)
+	if cookie == nil || cookie.Value != sess.Token {
+		t.Fatalf("session restore must refresh the gateway SSO cookie, headers=%v", rec.Header().Values("Set-Cookie"))
+	}
+	if cookie.Path != gatewayauth.SSOCookiePath || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("restored SSO cookie flags = %#v", cookie)
+	}
+	if strings.HasPrefix(cookie.Name, "__Host-") && cookie.Path != "/" {
+		t.Fatalf("browser would reject %s with Path=%q", cookie.Name, cookie.Path)
+	}
+}
+
+func TestGatewaySessionRestoreSkipsSSOCookieForCredential(t *testing.T) {
+	ctx := context.Background()
+	svc := newTestService(t)
+	admin, err := svc.Login(ctx, "admin", "admin")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	cred, err := svc.CreateAccessCredential(ctx, admin.UserID, AccessCredentialCreateInput{
+		Note: "temp", ExpiresInSeconds: 600, Scope: "readwrite", AllowManagement: false,
+	})
+	if err != nil {
+		t.Fatalf("create credential: %v", err)
+	}
+	handler := NewHandler(svc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil)
+	req.Header.Set("Authorization", "Bearer "+cred.Token)
+	rec := httptest.NewRecorder()
+	handler.Session(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("credential session restore status = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	for _, raw := range rec.Header().Values("Set-Cookie") {
+		if strings.HasPrefix(raw, gatewayauth.SSOCookieName+"=") {
+			t.Fatalf("temporary credential restore must not set SSO cookie: %q", raw)
+		}
+	}
+}
+
 func assertClearedSSOCookie(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	cookie, raw := cookieNamed(rec, gatewayauth.SSOCookieName)

@@ -14,7 +14,7 @@ import AppShell from '@/components/layout/AppShell';
 import RoutePageFallback from '@/components/layout/RoutePageFallback';
 import { defaultLandingPath } from '@/components/layout/navModel';
 import { pageKeyForPath } from '@/components/layout/routeMeta';
-import { isGatewayAuthorizeRedirect } from '@/pages/auth/loginRedirect';
+import { isGatewayAuthorizeRedirect, shouldResumeGatewayAuthorize } from '@/pages/auth/loginRedirect';
 import { useSessionStore } from '@/stores/session';
 import { lazyPage } from './lazyPage';
 import { pageLoaders } from './pageLoaders';
@@ -79,12 +79,18 @@ function RouterBridge() {
 function PublicGate() {
   const location = useLocation();
   const session = useSessionStore();
+  const redirect = location.pathname === '/login' ? new URLSearchParams(location.search).get('redirect') ?? '' : '';
+  const resumeGateway = shouldResumeGatewayAuthorize(session, redirect);
 
   useEffect(() => {
     const state = useSessionStore.getState();
     if (!state.ready) void state.restore();
     void state.ensureSetupStatus();
   }, []);
+
+  useEffect(() => {
+    if (resumeGateway) window.location.assign(redirect);
+  }, [resumeGateway, redirect]);
 
   if (session.setupRequired === null || !session.ready) return <RoutePageFallback />;
   const setupRequired = session.setupRequired;
@@ -97,13 +103,13 @@ function PublicGate() {
   }
   if (setupRequired) return <Navigate to="/setup" replace />;
   if (location.pathname === '/login' && session.authenticated && !session.mustChangePassword) {
-    const redirect = new URLSearchParams(location.search).get('redirect') ?? '';
-    // Gateway authorization requires a fresh, path-scoped SSO cookie. A user
-    // who already has an in-memory session from before the cookie existed must
-    // be allowed to sign in again instead of being bounced to the landing page.
     if (!isGatewayAuthorizeRedirect(redirect)) {
       return <Navigate to={defaultLandingPath(session.can)} replace />;
     }
+    // Session restore already refreshed the SSO cookie from the existing
+    // regular session; wait for the full-page redirect instead of showing
+    // the sign-in form again.
+    if (resumeGateway) return <RoutePageFallback />;
   }
   return <Outlet />;
 }

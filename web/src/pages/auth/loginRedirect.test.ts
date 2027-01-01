@@ -3,6 +3,7 @@ import {
   GATEWAY_AUTHORIZE_PATH,
   isGatewayAuthorizeRedirect,
   redirectAfterLogin,
+  shouldResumeGatewayAuthorize,
 } from './loginRedirect';
 
 describe('post-login gateway authorize redirect', () => {
@@ -65,5 +66,14 @@ describe('post-login gateway authorize redirect', () => {
 
     expect(navigate.mock.calls.map(([url]) => url)).toEqual(targets);
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('resumes authorization only for an existing regular session that is ready', () => {
+    const target = `${GATEWAY_AUTHORIZE_PATH}?tx_id=tx-123`;
+    expect(shouldResumeGatewayAuthorize({ ready: true, authenticated: true, authKind: 'session', mustChangePassword: false }, target)).toBe(true);
+    expect(shouldResumeGatewayAuthorize({ ready: false, authenticated: true, authKind: 'session', mustChangePassword: false }, target)).toBe(false);
+    expect(shouldResumeGatewayAuthorize({ ready: true, authenticated: true, authKind: 'credential', mustChangePassword: false }, target)).toBe(false);
+    expect(shouldResumeGatewayAuthorize({ ready: true, authenticated: true, authKind: 'session', mustChangePassword: true }, target)).toBe(false);
+    expect(shouldResumeGatewayAuthorize({ ready: true, authenticated: true, authKind: 'session', mustChangePassword: false }, '/applications/apps')).toBe(false);
   });
 });

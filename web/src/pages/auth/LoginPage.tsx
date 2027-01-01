@@ -6,7 +6,7 @@ import { Button, FormField, InfoBar, Input, SegmentedControl, useErrorDialog } f
 import { useI18n } from '@/i18n';
 import { useSessionStore } from '@/stores/session';
 import AuthLayout from './AuthLayout';
-import { redirectAfterLogin } from './loginRedirect';
+import { isGatewayAuthorizeRedirect, redirectAfterLogin } from './loginRedirect';
 import './auth.css';
 
 type LoginMode = 'password' | 'credential';
@@ -170,7 +170,15 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await session.signInWithCredential(token);
-      await redirectAfterLogin(safeRedirect(query.get('redirect')), (to) => navigate(to));
+      const target = safeRedirect(query.get('redirect'));
+      if (useSessionStore.getState().authKind !== 'session' && isGatewayAuthorizeRedirect(target)) {
+        await session.logout();
+        setLoginMode('password');
+        setCredentialToken('');
+        notifyError(t('auth.gatewayRequiresPassword'));
+        return;
+      }
+      await redirectAfterLogin(target, (to) => navigate(to));
     } catch (err) {
       notifyError(messageOf(err, t('auth.signInFailed')), err);
       if (mountedRef.current) setCredentialToken('');

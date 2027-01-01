@@ -60,15 +60,16 @@ beforeEach(() => {
   spies.publicBranding.mockResolvedValue({ loginTitle: '', loginSubtitle: '' });
   useSessionStore.setState({
     authenticated: false,
+    authKind: '',
     mustChangePassword: false,
     username: '',
     token: '',
     permissions: [],
     signIn: vi.fn(async () => {
-      useSessionStore.setState({ authenticated: true, username: 'admin', token: 'session-token' });
+      useSessionStore.setState({ authenticated: true, authKind: 'session', username: 'admin', token: 'session-token' });
     }),
     signInWithCredential: vi.fn(async () => {
-      useSessionStore.setState({ authenticated: true, username: 'admin', token: 'session-token' });
+      useSessionStore.setState({ authenticated: true, authKind: 'credential', username: 'admin', token: 'pac-token' });
     }),
   });
 });
@@ -93,7 +94,7 @@ describe('LoginPage gateway authorize redirect', () => {
     expect(screen.getByTestId('location').textContent).toBe(gatewayEntry);
   });
 
-  it('uses a full-page navigation to the gateway authorize URL after credential sign-in', async () => {
+  it('does not send a temporary credential into the gateway authorize loop', async () => {
     const user = userEvent.setup();
     await renderLoginWithBranding(gatewayEntry);
 
@@ -101,13 +102,10 @@ describe('LoginPage gateway authorize redirect', () => {
     await user.type(screen.getByLabelText(translate('auth.credential')), 'cred-token');
     await user.click(screen.getByRole('button', { name: translate('auth.signIn') }));
 
-    await waitFor(() => {
-      expect(spies.assign).toHaveBeenCalledWith(gatewayTarget);
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    expect(await screen.findByText(translate('auth.gatewayRequiresPassword'))).toBeTruthy();
+    expect(spies.assign).not.toHaveBeenCalled();
     expect(screen.getByTestId('location').textContent).toBe(gatewayEntry);
+    expect(screen.getByLabelText(translate('auth.username'))).toBeTruthy();
   });
 
   it('keeps in-app navigation for ordinary redirect targets', async () => {
