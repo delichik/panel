@@ -490,8 +490,9 @@ func TestRenderNginxGatewayAuthConfigProtectedHost(t *testing.T) {
 		"location = /_platform/auth/callback {",
 		"location = /_internal_pgw_verify {",
 		"location @pgw_login {",
+		"rewrite ^ /begin-login? break;",
 		"proxy_pass http://unix:/run/panel-gateway-auth/auth.sock:/verify;",
-		"proxy_pass http://unix:/run/panel-gateway-auth/auth.sock:/begin-login;",
+		"proxy_pass http://unix:/run/panel-gateway-auth/auth.sock;",
 		"proxy_pass http://unix:/run/panel-gateway-auth/auth.sock:/callback$is_args$args;",
 		"proxy_set_header X-Original-URI $request_uri;",
 		"proxy_set_header X-Original-Method $request_method;",
@@ -511,6 +512,9 @@ func TestRenderNginxGatewayAuthConfigProtectedHost(t *testing.T) {
 	}
 	if strings.Contains(config, "error_page 401 = /custom-denied;") {
 		t.Fatalf("custom directive overrode reserved 401 login redirect:\n%s", config)
+	}
+	if strings.Contains(config, "auth.sock:/begin-login") {
+		t.Fatalf("named login location must not put a URI in proxy_pass:\n%s", config)
 	}
 	// 回调保留路径必须先于业务 location 生成，且业务 location 不得吞掉它。
 	callbackIndex := strings.Index(config, "location = /_platform/auth/callback {")

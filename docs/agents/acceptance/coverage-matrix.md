@@ -10,6 +10,8 @@
 - `COV-004`：已存在但暂未在 UI 暴露的 API 或开发模式能力仍需服务端验收项，并在文档中标明可达条件。
 - `COV-005`：历史兼容入口在移除前必须有迁移/拒绝策略；清单移除不代表可直接删除旧数据或远端资源。
 
+- **网关认证命名 location 的 Nginx 语法修复（2027-01-01，仅后端渲染 + 验收文档，无 API、数据库、后台任务、权限或前端路由变化）**：镜像预检报 `proxy_pass cannot have URI part ... in named location`，根因是受保护域名的 `location @pgw_login` 将 `/begin-login` 拼进 Unix Socket 的 `proxy_pass` URI，Nginx 配置检查直接失败。现改为命名 location 内 `rewrite ^ /begin-login? break;` 后用不带 URI 的 socket 地址 `proxy_pass`；`$request_uri` 仍保留原始请求供 `X-Original-URI` 使用，回调/verify 精确 location 行为不变。补充 `TestRenderNginxGatewayAuthConfigProtectedHost` 对命名 location 的生成断言，更新 `GWA-GW-003`、`FAC-RP-024`。
+
 - **网关自动同步暂停原因与恢复入口（2026-12-31，纯前端 + i18n 文案/验收文档，无 API、数据库、后台任务、权限或路由变化）**：入口网关页不再只显示“连续失败后已暂停自动部署”，而是从既有 `operation`/`deployments[].operation` 直接展示失败节点、阶段、错误及 `errorDetail` 原始输出（例如镜像预检的 nginx 输出），并保留无详情时的明确空态；入口网关、设施目录和首页共用同一失败提取逻辑。修复只读详情视图中有 `facilities.manage` 权限但“同步网关”被禁用的问题：同步为显式恢复动作，普通视图可直接点击，配置编辑仍走配置模式；按钮仅在无权限或请求进行中禁用。补充 `gatewayFailure.test.ts` 与 `FacilitiesPage.test.tsx` 回归，更新 `UI-FAC-003`、`UI-FAC-012`。
 
 - **全站 UI 收尾第二轮（2026-12-31，纯前端 + i18n 文案/规范/验收文档，无 API、数据库、后台任务、权限或路由变化）**：

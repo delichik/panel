@@ -99,7 +99,16 @@ func writeGatewayAuthUnixLocation(b *strings.Builder, header, agentPath string, 
 	if accessLogOff {
 		b.WriteString("            access_log off;\n")
 	}
-	b.WriteString("            proxy_pass " + gatewayAuthProxyURL(agentPath) + ";\n")
+	if strings.HasPrefix(header, "location @") {
+		// Nginx rejects a proxy_pass with a URI part inside a named location.
+		// Rewrite to the Agent path first, then pass the rewritten URI to the
+		// bare Unix-socket upstream. $request_uri still holds the original
+		// client request for X-Original-URI below.
+		b.WriteString("            rewrite ^ " + agentPath + "? break;\n")
+		b.WriteString("            proxy_pass " + gatewayAuthSocketBaseURL + ";\n")
+	} else {
+		b.WriteString("            proxy_pass " + gatewayAuthProxyURL(agentPath) + ";\n")
+	}
 	b.WriteString("            proxy_http_version 1.1;\n")
 	b.WriteString("            proxy_set_header Connection \"\";\n")
 	b.WriteString("            proxy_pass_request_body off;\n")

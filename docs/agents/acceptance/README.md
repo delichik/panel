@@ -63,6 +63,8 @@
 
 ## 5. 变更影响矩阵
 
+修复网关认证的 Nginx 命名 location 语法（2027-01-01，仅后端渲染 + 验收文档）：`@pgw_login` 内改为先 `rewrite ^ /begin-login? break;` 再对不带 URI 的 Unix Socket 地址执行 `proxy_pass`，避免 `proxy_pass cannot have URI part ... in named location` 导致镜像预检失败；回调与 verify 的精确 location 不变，`X-Original-URI` 仍使用原始 `$request_uri`。见 [网关统一认证](gateway-auth.md) `GWA-GW-003`、[应用与设施应用](applications-and-facilities.md) `FAC-RP-024`、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
+
 入口网关自动同步暂停原因与恢复入口（2026-12-31，纯前端 + i18n/验收文档，无后端 API、表、后台任务、权限或前端路由变化）：入口网关页从既有节点 `operation` 直接显示最近失败节点、步骤、错误摘要与 `errorDetail` 原始输出；设施目录与首页共用同一提取逻辑，不再只给“连续失败后已暂停”的通用句。普通只读详情视图中持有 `facilities.manage` 的用户也可直接点“同步网关”，无权限或请求中才禁用；配置编辑仍走配置模式。见 [逐页面验收](ui-pages.md) `UI-FAC-003`、`UI-FAC-012`、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
 
 全站 UI 收尾第二轮（2026-12-31，纯前端 + i18n 文案 + 规范/验收文档，无后端 API、ORM 表、后台任务、权限或前端路由变化）：Access/证书/DNS/镜像仓库/Account 窄屏卡片化并取消横向滚动；证书类型与状态分离；事件/日志筛选可见标签、窄屏卡片行与筛选折叠；备份操作收进 Menu；应用详情操作收进 More Menu、状态与错误本地化；网络探测改为全部服务器卡片 + 每卡两张 24h 图；存储空态合并、范围改 Select、补六项指标阈值；Debug/WebDAV/服务器详情/320px 品牌等细节收口；MetricChart 支持按序列阈值线并接入指标四图（2×2）；Mock 测试环境补齐入口代理安全事件与封禁接口；网关配置五个标签页统一补内部滚动区，修复桌面端安全/设置等标签内容被裁切无法滚动；同时解除表格/日志代码块等内层滚动元素的纵向 `overscroll-behavior: contain`，修复滚轮落在无纵向溢出的内层滚动区时被吞、外层弹窗无法滚动的问题。验收补充见 [逐页面验收](ui-pages.md) §22、[覆盖基线](coverage-matrix.md) 与 [多语言翻译状态](../i18n-translation-status.md)。
